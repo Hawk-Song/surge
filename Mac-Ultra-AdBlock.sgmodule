@@ -1,0 +1,21 @@
+#!name=Mac 超强力去广告扩展
+#!desc=专为 Surge Mac 设计的海量广告/钓鱼/追踪规则扩展（叠加 Sukka reject_extra + reject_phishing + blackmatrix7 完整广告域名集）。由于体积较大，通过 #!system=mac 限定仅在 macOS 生效，避免同步到 iOS 时触发内存上限。
+#!system=mac
+#!category=AdBlock
+
+[Rule]
+# > 自定义白名单（注意：Surge 模块规则会插入到主配置 [Rule] 最顶部，
+# > 若有域名被本扩展误杀，请优先将白名单写在此处，或在菜单栏将「🔥 强力拦截」切换为 DIRECT）
+# DOMAIN-SUFFIX,example.com,DIRECT
+
+# > Sukka 额外扩展广告与追踪域名集（数十万条，深度补充欧美+全球广告）
+DOMAIN-SET,https://ruleset.skk.moe/List/domainset/reject_extra.conf,🔥 强力拦截,extended-matching
+# > Sukka 钓鱼与恶意诈骗网站拦截库
+DOMAIN-SET,https://ruleset.skk.moe/List/domainset/reject_phishing.conf,🔒 隐私防追踪,extended-matching
+# > blackmatrix7 完整版广告域名集
+DOMAIN-SET,https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Surge/Advertising/Advertising_Domain.list,🔥 强力拦截,extended-matching
+
+# > 【可选 · 极限 URL 正则拦截】
+# > 取消下行注释可进一步拦截 URL 路径级广告，但必须同时安装并启用
+# > https://ruleset.skk.moe/Modules/sukka_mitm_hostnames.sgmodule 且开启 MITM 证书解密。
+# RULE-SET,https://ruleset.skk.moe/List/non_ip/reject-url-regex.conf,🛡️ 广告拦截
