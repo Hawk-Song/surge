@@ -61,19 +61,20 @@
 
 ### 1. 同步与导入（iOS & macOS）
 
-- **方式一：通过 iCloud Drive 同步（推荐，便于随时编辑自定义白名单）**
-  将 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf) 和 [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule) 下载并放入 **iCloud Drive → Surge** 文件夹，即可在 iOS 与 macOS 之间同步。
+- **方式一：通过 iCloud Drive 同步（推荐，支持直接编辑本地配置与模块）**
+  将 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf) 和 [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule) 下载并放入 **iCloud Drive → Surge** 文件夹，即可在 iOS 与 macOS 之间同步，且可随时修改白名单或调整模块规则。
 - **方式二：直接从 URL 导入**
   在 Surge 中使用上方提供的 GitHub Raw 链接下载主配置或安装模块。
+  - 注意：通过「从 URL 安装模块」导入的 `Mac-Ultra-AdBlock.sgmodule` 在 Surge 中为只读状态；若后续需要向模块内添加白名单或取消第 21 行 `reject-url-regex.conf` 的注释，请改用方式一放入本地配置目录。
 
 导入后按设备完成以下设置：
 
 - **Surge Mac**：
-  1. 选中 `Surge-AdBlock-US` 配置；
+  1. 选中 `Surge-AdBlock-US` 配置，确认出站模式（Outbound Mode）为 **「规则判定 (Rule-Based)」**（切勿选择「直接连接 (Direct Outbound)」，否则会跳过全部去广告规则）；
   2. 同时开启 **「设置为系统代理 (Set as System Proxy)」** 与 **「增强模式 (Enhanced Mode)」**（增强模式负责接管所有不走系统代理的 App 流量）；
   3. 在 **模块 (Module)** 中勾选开启 `Mac 超强力去广告扩展`。
 - **Surge iOS**：
-  1. 选中 `Surge-AdBlock-US` 并启动即可；
+  1. 选中 `Surge-AdBlock-US`，确认出站模式为 **「规则判定 (Rule-Based)」** 并启动即可；
   2. **不需要**开启 `Mac 超强力去广告扩展`（该模块已通过 `#!system=mac` 限制仅在 macOS 生效）。
 
 > **重要提示（iCloud Private Relay）**：如果你在系统中开启了 Apple **「iCloud 专用代理 (Private Relay)」**，Safari 流量会绕过 Surge 导致网页去广告失效。建议直接在系统设置中关闭它，或取消 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L129-L130) 第 129–130 行（`mask.icloud.com`、`mask-h2.icloud.com`）的注释。
@@ -83,10 +84,10 @@
 纯域名/IP 规则无法拦截与正常内容**同域名**的 App 内置第一方广告（例如 YouTube 贴片广告、B站 / 微博 / 知乎信息流广告），可通过以下两步补齐：
 
 1. **开启 HTTPS 解密（MITM）**
-   - 在 iOS 和 Mac 的 Surge 中各自进入 **MITM → 配置根证书 → 生成新 CA 证书 → 安装并信任证书**：
-     - **iOS**：前往「设置 → 通用 → 关于本机 → 证书信任设置」手动开启完全信任；
+   - 在 iOS 和 Mac 的 Surge 中各自进入 **MITM → 配置根证书 → 生成新的 CA 证书 → 安装证书**：
+     - **iOS**：先前往系统「设置 → 已下载描述文件」（或「设置 → 通用 → VPN 与设备管理」）完成描述文件安装，再进入「设置 → 通用 → 关于本机 → 证书信任设置」将该根证书手动开启完全信任；
      - **macOS**：在「钥匙串访问」中将该证书设置为「始终信任」。
-   - 同时开启 **重写 (Rewrite)** 与 **脚本 (Scripting)** 开关。
+   - 返回 Surge，将 **MitM（HTTPS 解密）**、**重写 (Rewrite)** 与 **脚本 (Scripting)** 三个总开关全部开启。
 2. **按需安装远程 `.sgmodule` 模块**（在 Surge「模块 → 从 URL 安装」中粘贴）：
    - **YouTube / YouTube Music 去广告 + 后台播放 + 画中画（Maasea）**：
      ```text
@@ -124,7 +125,8 @@ Surge 负责在网络层拦截广告请求（主配置已设 `show-error-page-fo
     - 主配置误杀：写入 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L84-L99) 的 `[Rule]` 顶部自定义白名单区域；
     - Mac 扩展模块误杀：由于 Surge 模块的 `[Rule]` 会插入到主配置 `[Rule]` 最顶部，需将放行规则写在 [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule#L7-L9) 的 `[Rule]` 顶部。
 - **美区返利 / 购物推广链接被拦截**
-  - 主配置第 90–99 行已预置 Google Sponsored（`googleadservices.com`）、Rakuten（`rakuten.com` / `ebates.com`）、Slickdeals、CJ Affiliate 等常用白名单模板，按需取消注释即可放行。
+  - [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L90-L99) 第 90–99 行已预置 Google Sponsored（`googleadservices.com`）、Rakuten（`rakuten.com` / `ebates.com`）、Slickdeals、CJ Affiliate 等常用白名单模板，在 iOS（或未启用 Mac 扩展模块时）按需取消注释即可放行。
+  - 若在 **Mac** 上同时启用了 `Mac 超强力去广告扩展`，由于模块 `[Rule]` 优先级高于主配置，需将对应放行规则同步写入本地 [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule#L7-L9) 顶部，或在点击返利跳转时临时将 `🔥 强力拦截` 切为 `DIRECT`。
 - **开启上游 AdGuard DNS 双重拦截（可选）**
   - 注释 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L47-L50) 第 47 行并取消第 50 行注释即可切换为 AdGuard DoQ/DoH。
   - 注意：启用后，在 Surge 内加入 `DIRECT` 白名单的域名仍可能被上游 AdGuard DNS 拦截。
