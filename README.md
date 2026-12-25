@@ -81,11 +81,11 @@
 
 ### 1. 同步与导入（iOS & macOS）
 
-- **方式一：通过 iCloud Drive 同步（推荐，支持直接编辑本地配置与模块）**
-  将 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf) 和 [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule) 下载并放入 **iCloud Drive → Surge** 文件夹，即可在 iOS 与 macOS 之间同步，且可随时修改白名单或调整模块规则。
-- **方式二：直接从 URL 导入**
-  在 Surge 中使用上方提供的 GitHub Raw 链接下载主配置或安装模块。
-  - 注意：通过「从 URL 安装模块」导入的 `Mac-Ultra-AdBlock.sgmodule` 在 Surge 中为只读状态；若后续需要向模块内添加白名单或取消第 21 行 `reject-url-regex.conf` 的注释，请改用方式一放入本地配置目录。
+- **方式一：直接从 URL 导入托管配置（推荐，支持每日自动更新与一键更新）**
+  [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf) 首行已启用 `#!MANAGED-CONFIG`（`interval=86400 strict=false`），在 Surge 中选择 **「从 URL 下载配置」** 并粘贴上方 GitHub Raw 链接即可自动托管：后续每 24 小时自动同步最新规则，也可在配置列表中随时点击 **「更新」** 一键拉取；若临时断网导致更新失败仍会继续使用本地缓存（`strict=false`）。
+  - 注意：托管配置与「从 URL 安装」的模块在 Surge 中均为只读状态；如遇个别域名需长期放行，建议在本地新建一个个人白名单 `.sgmodule`（模块 `[Rule]` 优先级高于主配置，不受托管更新覆盖）。
+- **方式二：通过 iCloud Drive 同步（适合需要直接编辑主配置文本的场景）**
+  将 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf)（移除首行 `#!MANAGED-CONFIG` 即可转为普通本地配置）和 [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule) 放入 **iCloud Drive → Surge** 文件夹，即可在 iOS 与 macOS 之间同步并直接编辑文件。
 
 导入后按设备完成以下设置：
 
@@ -98,8 +98,8 @@
   2. **不需要**开启 `Mac 超强力去广告扩展`（该模块已通过 `#!system=mac` 限制仅在 macOS 生效）。
 
 > **重要提示（防止浏览器绕过 Surge）**：
-> - **Safari（iCloud 专用代理）**：如果开启了 Apple **「iCloud 专用代理 (Private Relay)」**，Safari 流量会绕过 Surge 导致网页去广告失效。建议直接在系统设置中关闭它，或取消 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L148-L149) 第 148–149 行（`mask.icloud.com`、`mask-h2.icloud.com`）的注释。
-> - **Chrome / Edge / Firefox（内置安全 DNS / DoH）**：如果浏览器开启了自带 DoH，域名会绕过 Surge DNS 直接解析为真实 IP，再走 **HTTP/3 (UDP/443)** 时无法被 `extended-matching`（仅嗅探 TCP 80/443）拦截。由于 Surge 已在全局启用加密 DNS，建议关闭浏览器内置安全 DNS，或按需取消 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L168-L171) 第 171 行 `UDP/443` 屏蔽规则的注释。
+> - **Safari（iCloud 专用代理）**：如果开启了 Apple **「iCloud 专用代理 (Private Relay)」**，Safari 流量会绕过 Surge 导致网页去广告失效。建议直接在系统设置中关闭它，或取消 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L149-L150) 第 149–150 行（`mask.icloud.com`、`mask-h2.icloud.com`）的注释。
+> - **Chrome / Edge / Firefox（内置安全 DNS / DoH）**：如果浏览器开启了自带 DoH，域名会绕过 Surge DNS 直接解析为真实 IP，再走 **HTTP/3 (UDP/443)** 时无法被 `extended-matching`（仅嗅探 TCP 80/443）拦截。由于 Surge 已在全局启用加密 DNS，建议关闭浏览器内置安全 DNS，或按需取消 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L169-L172) 第 172 行 `UDP/443` 屏蔽规则的注释。
 
 ### 2. 进阶极限去广告：开启 MITM + 按需安装 App 专用模块
 
@@ -242,18 +242,19 @@ python3 tools/discover_module_updates.py
 - **遇到网站或 App 误杀怎么办？**
   - **临时放行**：在 Surge 界面将 `🔥 强力拦截` 或 `🛡️ 广告拦截` 策略组一键切换为 `DIRECT` 即可快速定位。
   - **添加永久白名单**：
-    - 主配置误杀：写入 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L83-L99) 的 `[Rule]` 顶部自定义白名单区域；
-    - Mac 扩展模块误杀：由于 Surge 模块的 `[Rule]` 会插入到主配置 `[Rule]` 最顶部，需将放行规则写在 [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule#L7-L9) 的 `[Rule]` 顶部。
+    - 托管配置（推荐）：在 Surge 本地新建一个个人白名单 `.sgmodule`（如写入 `DOMAIN-SUFFIX,example.com,DIRECT`），其 `[Rule]` 会自动置顶且不受每日托管更新覆盖；
+    - 本地主配置：写入 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L84-L100) 的 `[Rule]` 顶部自定义白名单区域；
+    - Mac 扩展模块误杀：由于 Surge 模块的 `[Rule]` 会插入到主配置 `[Rule]` 最顶部，需将放行规则写在 [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule#L7-L9) 的 `[Rule]` 顶部（或个人白名单模块中）。
 - **美区返利 / 购物推广链接被拦截**
-  - [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L89-L99) 第 89–99 行已预置 Google Sponsored（`googleadservices.com`）、Rakuten（`rakuten.com` / `ebates.com`）、Slickdeals、CJ Affiliate、Partnerize（`prf.hn`）等常用白名单模板，在 iOS（或未启用 Mac 扩展模块时）按需取消注释即可放行。
+  - [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L90-L100) 第 90–100 行已预置 Google Sponsored（`googleadservices.com`）、Rakuten（`rakuten.com` / `ebates.com`）、Slickdeals、CJ Affiliate、Partnerize（`prf.hn`）等常用白名单模板，在本地副本中按需取消注释，或复制到个人白名单模块中即可放行。
   - 若在 **Mac** 上同时启用了 `Mac 超强力去广告扩展`，由于模块 `[Rule]` 优先级高于主配置，需将对应放行规则同步写入本地 [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule#L7-L9) 顶部，或在点击返利跳转时临时将 `🔥 强力拦截` 切为 `DIRECT`。
 - **开启上游 AdGuard DNS 双重拦截（可选）**
-  - 注释 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L46-L49) 第 46 行并取消第 49 行注释即可切换为 AdGuard DoQ/DoH。
+  - 注释 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L47-L50) 第 47 行并取消第 50 行注释即可切换为 AdGuard DoQ/DoH。
   - 注意：启用后，在 Surge 内加入 `DIRECT` 白名单的域名仍可能被上游 AdGuard DNS 拦截。
 - **给局域网其他设备（Apple TV / 游戏机等）共享去广告**
-  - 将 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L26) 中的 `allow-wifi-access` 修改为 `true`。
+  - 将 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L27) 中的 `allow-wifi-access` 修改为 `true`。
 - **HomeKit 摄像头兼容性**
-  - 若遇到 HomeKit 摄像头连接异常，可按需取消 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L64) 中 `compatibility-mode = 5` 的注释（可能影响部分去广告模块，请按需取舍）。
+  - 若遇到 HomeKit 摄像头连接异常，可按需取消 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L65) 中 `compatibility-mode = 5` 的注释（可能影响部分去广告模块，请按需取舍）。
 
 ---
 
