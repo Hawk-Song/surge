@@ -97,7 +97,9 @@
   1. 选中 `Surge-AdBlock-US`，确认出站模式为 **「规则判定 (Rule-Based)」** 并启动即可；
   2. **不需要**开启 `Mac 超强力去广告扩展`（该模块已通过 `#!system=mac` 限制仅在 macOS 生效）。
 
-> **重要提示（iCloud Private Relay）**：如果你在系统中开启了 Apple **「iCloud 专用代理 (Private Relay)」**，Safari 流量会绕过 Surge 导致网页去广告失效。建议直接在系统设置中关闭它，或取消 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L147-L148) 第 147–148 行（`mask.icloud.com`、`mask-h2.icloud.com`）的注释。
+> **重要提示（防止浏览器绕过 Surge）**：
+> - **Safari（iCloud 专用代理）**：如果开启了 Apple **「iCloud 专用代理 (Private Relay)」**，Safari 流量会绕过 Surge 导致网页去广告失效。建议直接在系统设置中关闭它，或取消 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L148-L149) 第 148–149 行（`mask.icloud.com`、`mask-h2.icloud.com`）的注释。
+> - **Chrome / Edge / Firefox（内置安全 DNS / DoH）**：如果浏览器开启了自带 DoH，域名会绕过 Surge DNS 直接解析为真实 IP，再走 **HTTP/3 (UDP/443)** 时无法被 `extended-matching`（仅嗅探 TCP 80/443）拦截。由于 Surge 已在全局启用加密 DNS，建议关闭浏览器内置安全 DNS，或按需取消 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L168-L171) 第 171 行 `UDP/443` 屏蔽规则的注释。
 
 ### 2. 进阶极限去广告：开启 MITM + 按需安装 App 专用模块
 
@@ -229,7 +231,9 @@ python3 tools/discover_module_updates.py
 - [AdBlock Tester](https://adblock-tester.com) — 综合测试横幅广告、上下文广告、分析追踪脚本等拦截得分
 - [AdBlock Tester（中文版）](https://adblocktester.pages.dev/zh) — 中文界面广告与追踪器拦截测试
 
-> **测试提示**：如需单独检验 Surge 的网络层拦截能力，建议测试前先关闭 Safari 的「iCloud 专用代理 (Private Relay)」并暂时停用浏览器广告拦截扩展；若需覆盖页面内静态元素类测试项，可再搭配 Safari 内容拦截扩展。
+> **测试提示**：
+> - 测试前建议关闭 Safari 的「iCloud 专用代理 (Private Relay)」及 Chrome / Edge / Firefox 的「内置安全 DNS (DoH)」，并使用无痕窗口（或清缓存刷新）避免旧缓存干扰；
+> - **纯 Surge 网络层边界**：上述测试站包含同源诱饵脚本（如 `/ads.js`、`/pagead.js`）、同源横幅图（`/banners/*`）以及 DOM/CSS 元素隐藏（Cosmetic Filter）测试项，且 `adblocktester.pages.dev` 包含 `www.facebook.com`、`graph.facebook.com` 等不应全局封锁的域名。因此仅开 Surge 时网络层可拦截几乎全部真实第三方广告/遥测域名，页面内的同源诱饵与 CSS 元素隐藏建议搭配浏览器内容拦截扩展补齐。
 
 ---
 
@@ -238,10 +242,10 @@ python3 tools/discover_module_updates.py
 - **遇到网站或 App 误杀怎么办？**
   - **临时放行**：在 Surge 界面将 `🔥 强力拦截` 或 `🛡️ 广告拦截` 策略组一键切换为 `DIRECT` 即可快速定位。
   - **添加永久白名单**：
-    - 主配置误杀：写入 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L83-L98) 的 `[Rule]` 顶部自定义白名单区域；
+    - 主配置误杀：写入 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L83-L99) 的 `[Rule]` 顶部自定义白名单区域；
     - Mac 扩展模块误杀：由于 Surge 模块的 `[Rule]` 会插入到主配置 `[Rule]` 最顶部，需将放行规则写在 [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule#L7-L9) 的 `[Rule]` 顶部。
 - **美区返利 / 购物推广链接被拦截**
-  - [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L89-L98) 第 89–98 行已预置 Google Sponsored（`googleadservices.com`）、Rakuten（`rakuten.com` / `ebates.com`）、Slickdeals、CJ Affiliate 等常用白名单模板，在 iOS（或未启用 Mac 扩展模块时）按需取消注释即可放行。
+  - [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L89-L99) 第 89–99 行已预置 Google Sponsored（`googleadservices.com`）、Rakuten（`rakuten.com` / `ebates.com`）、Slickdeals、CJ Affiliate、Partnerize（`prf.hn`）等常用白名单模板，在 iOS（或未启用 Mac 扩展模块时）按需取消注释即可放行。
   - 若在 **Mac** 上同时启用了 `Mac 超强力去广告扩展`，由于模块 `[Rule]` 优先级高于主配置，需将对应放行规则同步写入本地 [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule#L7-L9) 顶部，或在点击返利跳转时临时将 `🔥 强力拦截` 切为 `DIRECT`。
 - **开启上游 AdGuard DNS 双重拦截（可选）**
   - 注释 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L46-L49) 第 46 行并取消第 49 行注释即可切换为 AdGuard DoQ/DoH。
