@@ -1,0 +1,130 @@
+name: Sync Surge Resources with Security Audit
+
+on:
+  schedule:
+    # 每日 UTC 06:00（美西 22:00 / 北京时间 14:00）自动同步上游资源并执行后门安全审计
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "仅拉取并执行安全审计，不提交变更到 main 分支"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: sync-surge-resources
+  cancel-in-progress: false
+
+jobs:
+  sync-and-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run security auditor self-tests
+        run: python3 tools/test_security_audit.py
+
+      - name: Stage upstream resources and run backdoor security audit
+        id: sync
+        env:
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: |
+          set +e
+          ARGS=(--report-md /tmp/audit-report.md --report-json /tmp/audit-report.json)
+          if [ "$DRY_RUN" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          python3 tools/sync_resources.py "${ARGS[@]}"
+          EXIT_CODE=$?
+          echo "exit_code=${EXIT_CODE}" >> "$GITHUB_OUTPUT"
+          if [ -f /tmp/audit-report.md ]; then
+            cat /tmp/audit-report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit 0
+
+      - name: Alert via GitHub Issue if backdoor or security anomaly detected
+        if: steps.sync.outputs.exit_code == '2'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          gh label create "security-alert" \
+            --description "Triggered when upstream resource sync fails backdoor/integrity security audit" \
+            --color "d73a4a" 2>/dev/null || true
+
+          ISSUE_TITLE="[Security Alert] Surge 自动同步检测到异常或疑似后门（已阻止提交）"
+          {
+            echo "本次定时/手动同步触发了安全审计拦截，**已中止合并且未修改 \`main\` 分支任何文件**。"
+            echo ""
+            echo "- Workflow Run: ${RUN_URL}"
+            echo ""
+            cat /tmp/audit-report.md
+          } > /tmp/issue-body.md
+
+          EXISTING=$(gh issue list --state open --label "security-alert" --search "${ISSUE_TITLE} in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body-file /tmp/issue-body.md
+          else
+            gh issue create \
+              --title "${ISSUE_TITLE}" \
+              --label "security-alert" \
+              --body-file /tmp/issue-body.md
+          fi
+
+      - name: Fail job if sync or security audit failed
+        if: steps.sync.outputs.exit_code != '0'
+        run: |
+          echo "Sync exited with status ${{ steps.sync.outputs.exit_code }} (2 = security alert blocked, 3 = network error)."
+          exit ${{ steps.sync.outputs.exit_code }}
+
+      - name: Re-verify repository resources after promotion
+        if: inputs.dry_run != true
+        run: python3 tools/security_audit.py
+
+      - name: Commit and push verified resource updates
+        if: inputs.dry_run != true
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain rules/ modules/ scripts/)" ]; then
+            echo "No upstream resource changes detected."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add rules/ modules/ scripts/
+          CHANGED_FILES=$(git diff --cached --name-only)
+          CHANGED_COUNT=$(echo "$CHANGED_FILES" | wc -l | tr -d ' ')
+          DATE_UTC=$(date -u +"%Y-%m-%d")
+
+          {
+            echo "chore(sync): update ${CHANGED_COUNT} verified Surge resource(s) (${DATE_UTC})"
+            echo ""
+            echo "Security Audit: PASS (all ruleset grammar, MITM/module policy, and JS backdoor checks passed)"
+            echo ""
+            echo "Updated files:"
+            echo "$CHANGED_FILES" | sed 's/^/- /'
+          } > /tmp/commit-msg.txt
+
+          git commit -F /tmp/commit-msg.txt
+          git push origin HEAD:main

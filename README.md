@@ -9,15 +9,21 @@
 
 ## 文件说明
 
-| 文件 | 作用 | 适用平台 | 说明 |
+| 文件 / 目录 | 作用 | 适用平台 | 说明 |
 | :--- | :--- | :--- | :--- |
-| [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf) | 双端通用主配置 | iOS / macOS | 包含美区直连 DNS/DoH、IPv6 防漏拦、HTTPDNS 与 QUIC 防绕过、双端高性能主力去广告规则集、策略组一键开关及 MITM 敏感域名排除 |
-| [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule) | 超强力去广告扩展模块 | 仅 macOS（`#!system=mac`） | 叠加 Sukka `reject_extra`、`reject_phishing` 及 `blackmatrix7` 完整广告域名集（数十万条规则），通过限定仅在 Mac 生效，避免触发 iOS 内存上限（OOM） |
+| [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf) | 双端通用主配置 | iOS / macOS | 包含美区直连 DNS/DoH、IPv6 防漏拦、HTTPDNS 与 QUIC 防绕过、双端高性能主力去广告规则集（全部指向本仓库）、策略组一键开关及 MITM 敏感域名排除 |
+| [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule) | 超强力去广告扩展模块 | 仅 macOS（`#!system=mac`） | 叠加本仓库托管的 Sukka `reject_extra`、`reject_phishing` 及 `blackmatrix7` 完整广告域名集（数十万条规则），通过限定仅在 Mac 生效，避免触发 iOS 内存上限（OOM） |
+| [rules/](./rules) | 自托管去广告与防追踪规则集 | iOS / macOS | 包含 Sukka（8 份）、anti-AD（1 份）与 blackmatrix7（3 份）共 12 份上游规则集的本仓库镜像 |
+| [modules/](./modules) | 自托管扩展模块 | iOS / macOS | 包含 `YouTube.Enhance.sgmodule`（已将内部 JS 路径改指本仓库）与 `sukka_mitm_hostnames.sgmodule` |
+| [scripts/youtube/](./scripts/youtube) | 自托管 YouTube 增强脚本 | iOS / macOS | 托管 `youtube.response.js` 与 `youtube.request.js`，供 `modules/YouTube.Enhance.sgmodule` 直接加载 |
+| [tools/](./tools) | 同步与后门安全审计工具 | CI / 本地 | 包含资源清单 `manifest.json`、安全暂存同步脚本 `sync_resources.py`、多层次后门审计工具 `security_audit.py` / `js_ast_audit.mjs` 及对抗测试集 |
 
-**直接导入链接（GitHub Raw）**：
+**直接导入链接（全部由本仓库自托管，GitHub Raw）**：
 
 - 主配置：`https://raw.githubusercontent.com/Hawk-Song/surge/main/Surge-AdBlock-US.conf`
 - Mac 扩展模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/Mac-Ultra-AdBlock.sgmodule`
+- YouTube 去广告增强模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/YouTube.Enhance.sgmodule`
+- Sukka URL 正则配套 MITM 模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/sukka_mitm_hostnames.sgmodule`
 
 ---
 
@@ -29,12 +35,13 @@
 - **美区低延迟 DNS**：默认使用 `dns-server = system, 1.1.1.1, 8.8.8.8, 9.9.9.9` 搭配 Cloudflare / Google DoH，确保 Surge 内的白名单与策略组一键开关完全可控（配置第 50 行同时预留了已注释的 **AdGuard DNS DoQ/DoH** 双重拦截选项，按需开启）。
 - **原生 IPv6 防漏拦**：开启 `ipv6 = true` 与 `ipv6-vif = auto`。美国主流运营商（T-Mobile、AT&T、Verizon、Xfinity 等）广泛启用原生 IPv6，开启后可防止广告请求走 IPv6 绕过 Surge VIF。
 
-### 2. 多层强力去广告与全面防绕过
+### 2. 多层强力去广告、全量自托管与自动后门审计
 
-- **双端高性能主力规则集**（兼顾 iOS 内存限制）：
-  - **Sukka Ruleset**：`domainset/reject.conf`、`non_ip/reject.conf`、`reject-no-drop.conf`、`reject-drop.conf`、`ip/reject.conf`（上游聚合 HaGeZi / OISD / AdGuard DNS / EasyList 等欧美与中文顶级规则）。
-  - **anti-AD Surge 低内存版**：`https://anti-ad.net/surge2.txt`（覆盖中文 App 开屏/信息流与常见国际广告）。
-  - **blackmatrix7**：隐私追踪域名集（`Privacy_Domain.list`）与反劫持规则（`Hijacking.list`）。
+- **全部外部资源自托管于本仓库**（兼顾稳定性、可用性与供应链安全）：
+  - **Sukka Ruleset**（`rules/sukka/`）：`domainset/reject.conf`、`non_ip/reject.conf`、`reject-no-drop.conf`、`reject-drop.conf`、`ip/reject.conf`，以及 Mac 扩展使用的 `reject_extra.conf`、`reject_phishing.conf`、`reject-url-regex.conf`（上游聚合 HaGeZi / OISD / AdGuard DNS / EasyList 等欧美与中文顶级规则）。
+  - **anti-AD Surge 低内存版**（`rules/anti-ad/surge2.txt`）：覆盖中文 App 开屏/信息流与常见国际广告。
+  - **blackmatrix7**（`rules/blackmatrix7/`）：隐私追踪域名集（`Privacy_Domain.list`）、反劫持规则（`Hijacking.list`）及 Mac 扩展完整广告域名集（`Advertising_Domain.list`）。
+  - **扩展模块与脚本**（`modules/` & `scripts/youtube/`）：自托管 `sukka_mitm_hostnames.sgmodule`、`YouTube.Enhance.sgmodule` 及其内部引用的 `youtube.response.js` / `youtube.request.js`。
   - 所有域名 / Non-IP 拦截规则均启用 `extended-matching`，同时匹配 TLS SNI 与 HTTP Host，防止直连 IP 绕过。
 - **全面防绕过**：
   - 启用 `hijack-dns = *:53` 强制劫持 App 硬编码的明文 DNS；
@@ -88,20 +95,62 @@
      - **iOS**：先前往系统「设置 → 已下载描述文件」（或「设置 → 通用 → VPN 与设备管理」）完成描述文件安装，再进入「设置 → 通用 → 关于本机 → 证书信任设置」将该根证书手动开启完全信任；
      - **macOS**：在「钥匙串访问」中将该证书设置为「始终信任」。
    - 返回 Surge，将 **MitM（HTTPS 解密）**、**重写 (Rewrite)** 与 **脚本 (Scripting)** 三个总开关全部开启。
-2. **按需安装远程 `.sgmodule` 模块**（在 Surge「模块 → 从 URL 安装」中粘贴）：
-   - **YouTube / YouTube Music 去广告 + 后台播放 + 画中画（Maasea）**：
+2. **按需安装本仓库自托管的 `.sgmodule` 模块**（在 Surge「模块 → 从 URL 安装」中粘贴）：
+   - **YouTube / YouTube Music 去广告 + 后台播放 + 画中画（本仓库镜像，内置 JS 同步自托管）**：
      ```text
-     https://raw.githubusercontent.com/Maasea/sgmodule/master/YouTube.Enhance.sgmodule
+     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/YouTube.Enhance.sgmodule
      ```
    - **Sukka URL 正则深度去广告配套 MITM 域名**（仅在取消 [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule#L21) 第 21 行 `reject-url-regex.conf` 注释时搭配安装）：
      ```text
-     https://ruleset.skk.moe/Modules/sukka_mitm_hostnames.sgmodule
+     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/sukka_mitm_hostnames.sgmodule
      ```
    - **中文 App 净化模块（B站 / 微博 / 知乎 / 贴吧等）**：可前往 [Rabbit-Spec/Surge Module/Spec](https://github.com/Rabbit-Spec/Surge/tree/Master/Module/Spec) 按需挑选导入。
 
 ### 3. 浏览器网页视觉净化补充（推荐）
 
 Surge 负责在网络层拦截广告请求（主配置已设 `show-error-page-for-reject = false` 避免网页出现破图或错误页）。如果希望进一步隐藏网页上残留的空白广告占位框，建议在 iOS / macOS Safari 中搭配一个轻量级内容拦截扩展（如 **uBlock Origin Lite** 或 **AdGuard for Safari**）负责 CSS 元素隐藏，即可获得近乎零广告的浏览体验。
+
+---
+
+## 自动同步与后门安全审计
+
+本仓库通过 GitHub Actions 工作流 [.github/workflows/sync-resources.yml](./.github/workflows/sync-resources.yml) 每日定时（UTC `06:00`）自动同步上游资源，并支持在 Actions 页面手动触发（`workflow_dispatch`）。
+
+### 多层后门检测（Fail-Closed 强拦截机制）
+
+每次同步都会先将全部上游资源下载到**临时暂存目录**，改写模块内脚本引用路径，并在写入仓库前由 [tools/security_audit.py](./tools/security_audit.py) 与 [tools/js_ast_audit.mjs](./tools/js_ast_audit.mjs) 执行严格安全审计：
+
+1. **通用完整性与特洛伊源码检测**：拦截空文件、二进制 NUL 字节、非法 UTF-8、HTML/Cloudflare 错误页伪装，以及双向控制字符 / 零宽字符（Trojan Source）。
+2. **规则集（`DOMAIN-SET` / `RULE-SET`）语法与防投毒检测**：
+   - 逐行校验 Surge 语法，严禁出现 `[MITM]` / `[Script]` / `[Host]` 等配置段注入、嵌套远程 `RULE-SET` / `DOMAIN-SET`、私自追加策略（如 `DIRECT` / `PROXY`）；
+   - 保护核心关键域名与主顶级域（Apple/iCloud、GitHub、美区主流银行与券商、`.com`/`.gov` 等）不被恶意注入；
+   - 拦截规则数异常暴跌（默认阈值 35%–50%）或低于下限。
+3. **模块（`.sgmodule`）权限收紧校验**：
+   - 严格限定允许的配置段（如 `sukka_mitm_hostnames.sgmodule` 仅允许 `[MITM]`，`YouTube.Enhance.sgmodule` 仅允许 `[Script]` 与 `[MITM]`）；
+   - 强制 `[MITM] hostname` 使用 `%APPEND%`，禁止宽泛通配符（`*`、`*.com` 等）与银行/登录/Apple/GitHub 等敏感域名；
+   - `YouTube.Enhance.sgmodule` 锁定精确的 `[MITM]` 域名白名单、`script-path` 必须指向本仓库 `scripts/youtube/`、`pattern` 必须限定在 YouTube 域名内。
+4. **JavaScript 深度词法与静态后门扫描（不执行代码）**：
+   - 使用 Node.js `vm.Script` 校验语法并完整词法分词，对字符串/模板字面量解码 `\xNN` / `\uNNNN` 转义与可疑 Base64 载荷；
+   - 严禁 `eval`、`new Function`、`.constructor(...)` / `["constructor"]` 沙箱逃逸、`importScripts`、`require`、`XMLHttpRequest`、`WebSocket`、`atob`、`unescape`、`_0x...` 混淆器特征及拆分协议字符串拼接；
+   - 严禁出现 `Cookie` / `Authorization` / `SAPISID` / `token` / `password` 等敏感凭据访问；
+   - 严格核对所有外链 URL、域名、裸 IPv4 以及 `$httpClient` / `$task.fetch` / `fetch()` / `$done({url:...})` 调用次数上限。
+
+> **安全策略说明（Fail-Closed）**：只要任意一个文件触发安全告警，同步将**立即中止**（绝不覆写仓库文件或提交到 `main`），工作流标记失败并自动创建一个带 `security-alert` 标签的 GitHub Issue 附带完整审计报告。
+>
+> **已知运行时外部依赖透明度说明**：上游 Maasea 的 `youtube.request.js` 在处理 YouTube `initplayback` UMP 流时会重定向到作者维护的 Cloudflare Worker（`https://init-stream.maasea.workers.dev/`），已在 [tools/manifest.json](./tools/manifest.json) 中显式白名单登记；如上游新增任何其他域名或接口都会立即被审计拦截。
+
+本地可随时手动执行测试、审计或同步：
+
+```bash
+# 运行 33 项后门对抗单元测试
+python3 tools/test_security_audit.py
+
+# 对当前仓库所有资源执行完整安全审计
+python3 tools/security_audit.py
+
+# 仅拉取并审计（不修改仓库文件）
+python3 tools/sync_resources.py --dry-run
+```
 
 ---
 

@@ -1,0 +1,798 @@
+#!/usr/bin/env python3
+"""
+Multi-layer security & backdoor auditor for mirrored Surge resources.
+
+Audits:
+  1. Universal integrity & Trojan Source (bidi/invisible Unicode, HTML/error pages, NUL bytes)
+  2. DOMAIN-SET grammar, anti-injection, critical-domain DoS guard, line-drop anomaly guard
+  3. RULE-SET grammar, anti-nested-include/policy-injection, critical-domain & anomaly guard
+  4. .sgmodule strict section allowlist, [MITM] safety & allowlist, [Script] path/pattern scope
+  5. JavaScript deep lexical & static backdoor audit via Node.js (tools/js_ast_audit.mjs)
+
+Can be invoked standalone against the repository or against a staged sync directory.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_MANIFEST = REPO_ROOT / "tools" / "manifest.json"
+JS_AUDIT_SCRIPT = REPO_ROOT / "tools" / "js_ast_audit.mjs"
+
+# Trojan Source / hidden directional & zero-width control characters
+FORBIDDEN_UNICODE_CODEPOINTS = {
+    0x061C,  # ARABIC LETTER MARK
+    0x200B,  # ZERO WIDTH SPACE
+    0x200C,  # ZERO WIDTH NON-JOINER
+    0x200D,  # ZERO WIDTH JOINER
+    0x200E,  # LEFT-TO-RIGHT MARK
+    0x200F,  # RIGHT-TO-LEFT MARK
+    0x202A,  # LEFT-TO-RIGHT EMBEDDING
+    0x202B,  # RIGHT-TO-LEFT EMBEDDING
+    0x202C,  # POP DIRECTIONAL FORMATTING
+    0x202D,  # LEFT-TO-RIGHT OVERRIDE
+    0x202E,  # RIGHT-TO-LEFT OVERRIDE
+    0x2066,  # LEFT-TO-RIGHT ISOLATE
+    0x2067,  # RIGHT-TO-LEFT ISOLATE
+    0x2068,  # FIRST STRONG ISOLATE
+    0x2069,  # POP DIRECTIONAL ISOLATE
+}
+
+HTML_ERROR_RE = re.compile(
+    r"(?:<!doctype\s+html|<html\b|<head\b|<body\b|<script\b|just a moment\.\.\.|attention required!\s*\|\s*cloudflare)",
+    re.IGNORECASE,
+)
+
+# Valid Surge DOMAIN-SET entry: standard domain/subdomain OR leading-dot niche TLD (major TLDs blocked separately)
+DOMAINSET_LINE_RE = re.compile(r"^(?:\.?[a-zA-Z0-9_*-]+(?:\.[a-zA-Z0-9_*-]+)+|\.[a-zA-Z0-9-]{2,})$")
+
+FORBIDDEN_MAJOR_TLDS = {
+    "com", "net", "org", "io", "gov", "edu", "mil", "int",
+    "cn", "us", "uk", "de", "jp", "fr", "ca", "au", "hk", "tw", "sg",
+    "co", "app", "dev", "me", "tv", "ai", "info", "biz", "cloud",
+}
+
+MITM_AUTH_LABEL_RE = re.compile(r"(?:^|\.)(?:login|auth|oauth|sso|signin|account|accounts)\.", re.IGNORECASE)
+
+# Surge section header like [MITM], [Script], [General], [Host], etc.
+SECTION_HEADER_RE = re.compile(r"^\s*\[([^\]]+)\]\s*$")
+
+ALLOWED_RULESET_TYPES = {
+    "DOMAIN",
+    "DOMAIN-SUFFIX",
+    "DOMAIN-KEYWORD",
+    "DOMAIN-WILDCARD",
+    "URL-REGEX",
+    "IP-CIDR",
+    "IP-CIDR6",
+    "IP-ASN",
+    "USER-AGENT",
+    "AND",
+    "OR",
+    "NOT",
+}
+
+FORBIDDEN_RULESET_TYPES = {
+    "RULE-SET",
+    "DOMAIN-SET",
+    "SCRIPT",
+    "FINAL",
+    "PROCESS-NAME",
+    "SUBNET",
+}
+
+ALLOWED_COMPOUND_SUBTYPES = {
+    "PROTOCOL",
+    "DEST-PORT",
+    "SRC-IP",
+    "DOMAIN",
+    "DOMAIN-SUFFIX",
+    "DOMAIN-KEYWORD",
+    "DOMAIN-WILDCARD",
+    "IP-CIDR",
+    "IP-CIDR6",
+    "USER-AGENT",
+    "URL-REGEX",
+}
+
+ALLOWED_RULE_OPTIONS = {"no-resolve", "extended-matching", "pre-matching"}
+
+BROAD_WILDCARD_HOST_RE = re.compile(
+    r"^(?:\*|<all>|\*\.[a-z]{2,6}|\*\.(?:com|net|org|gov|edu|co)\.[a-z]{2})$",
+    re.IGNORECASE,
+)
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def count_non_comment_lines(text: str) -> int:
+    total = 0
+    for line in text.splitlines():
+        s = line.strip()
+        if not s or s.startswith("#") or s.startswith("//") or s.startswith(";"):
+            continue
+        total += 1
+    return total
+
+
+def check_universal(path: Path, resource_type: str) -> tuple[str | None, list[dict[str, str]]]:
+    findings: list[dict[str, str]] = []
+    if not path.exists():
+        findings.append(
+            {"severity": "CRITICAL", "rule": "file-missing", "message": f"File does not exist: {path}"}
+        )
+        return None, findings
+
+    raw = path.read_bytes()
+    if len(raw) == 0:
+        findings.append({"severity": "CRITICAL", "rule": "file-empty", "message": "Downloaded file is empty"})
+        return None, findings
+
+    if b"\x00" in raw:
+        findings.append(
+            {"severity": "CRITICAL", "rule": "binary-nul-bytes", "message": "File contains NUL bytes (binary payload)"}
+        )
+        return None, findings
+
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        findings.append(
+            {"severity": "CRITICAL", "rule": "invalid-utf8", "message": f"Invalid UTF-8 content: {exc}"}
+        )
+        return None, findings
+
+    # Check HTML/error page masquerading as ruleset/module/script
+    head_sample = text[:4096]
+    if HTML_ERROR_RE.search(head_sample):
+        findings.append(
+            {
+                "severity": "CRITICAL",
+                "rule": "html-error-page",
+                "message": "File appears to be an HTML/Cloudflare error page or contains <script> tags",
+            }
+        )
+
+    # Check Trojan Source / hidden directional & zero-width Unicode characters
+    for idx, ch in enumerate(text):
+        cp = ord(ch)
+        if cp in FORBIDDEN_UNICODE_CODEPOINTS or (cp == 0xFEFF and idx > 0):
+            line_no = text.count("\n", 0, idx) + 1
+            findings.append(
+                {
+                    "severity": "CRITICAL",
+                    "rule": "trojan-source-unicode",
+                    "message": f"Forbidden hidden/bidi Unicode U+{cp:04X} at line {line_no}",
+                }
+            )
+            break
+
+    return text, findings
+
+
+def check_line_drop(
+    text: str,
+    res: dict[str, Any],
+    baseline_path: Path | None,
+) -> list[dict[str, str]]:
+    findings: list[dict[str, str]] = []
+    active_lines = count_non_comment_lines(text)
+    min_lines = res.get("min_lines")
+    if min_lines is not None and active_lines < min_lines:
+        findings.append(
+            {
+                "severity": "HIGH",
+                "rule": "ruleset-too-small",
+                "message": f"Active rule count ({active_lines}) is below minimum threshold ({min_lines})",
+            }
+        )
+
+    max_drop_ratio = res.get("max_drop_ratio")
+    if max_drop_ratio is not None and baseline_path and baseline_path.exists():
+        old_text = baseline_path.read_text(encoding="utf-8", errors="replace")
+        old_lines = count_non_comment_lines(old_text)
+        if old_lines > 0 and active_lines < old_lines * (1.0 - max_drop_ratio):
+            drop_pct = (1.0 - active_lines / old_lines) * 100.0
+            findings.append(
+                {
+                    "severity": "HIGH",
+                    "rule": "ruleset-sudden-drop",
+                    "message": (
+                        f"Active rule count dropped by {drop_pct:.1f}% "
+                        f"({old_lines} -> {active_lines}, max allowed drop {max_drop_ratio * 100:.0f}%)"
+                    ),
+                }
+            )
+    return findings
+
+
+def check_domainset(
+    text: str,
+    res: dict[str, Any],
+    protected_domains: set[str],
+    baseline_path: Path | None,
+) -> tuple[list[dict[str, str]], dict[str, Any]]:
+    findings = check_line_drop(text, res, baseline_path)
+    active_lines = 0
+    invalid_samples: list[str] = []
+    section_hits: list[str] = []
+    protected_hits: list[str] = []
+
+    for line_no, raw_line in enumerate(text.splitlines(), 1):
+        s = raw_line.strip()
+        if not s or s.startswith("#") or s.startswith("//") or s.startswith(";"):
+            continue
+        active_lines += 1
+
+        if SECTION_HEADER_RE.match(s):
+            section_hits.append(f"L{line_no}: {s}")
+            continue
+
+        if not DOMAINSET_LINE_RE.match(s) or "://" in s or "," in s:
+            if len(invalid_samples) < 5:
+                invalid_samples.append(f"L{line_no}: {s[:100]}")
+            continue
+
+        normalized = s.lstrip(".").lower()
+        if "." not in normalized and normalized in FORBIDDEN_MAJOR_TLDS:
+            protected_hits.append(f"L{line_no}: {s} (major TLD)")
+        elif normalized in protected_domains or (s.startswith("*.") and normalized[2:] in protected_domains):
+            protected_hits.append(f"L{line_no}: {s}")
+
+    if section_hits:
+        findings.append(
+            {
+                "severity": "CRITICAL",
+                "rule": "domainset-section-injection",
+                "message": f"Injected Surge section header(s) in DOMAIN-SET: {section_hits[:3]}",
+            }
+        )
+    if invalid_samples:
+        findings.append(
+            {
+                "severity": "CRITICAL",
+                "rule": "domainset-invalid-syntax",
+                "message": f"Non-domain entries found in DOMAIN-SET: {invalid_samples}",
+            }
+        )
+    if protected_hits:
+        findings.append(
+            {
+                "severity": "CRITICAL",
+                "rule": "domainset-protected-domain",
+                "message": f"Protected critical domain(s) unexpectedly blocked: {protected_hits[:5]}",
+            }
+        )
+
+    return findings, {"active_rules": active_lines}
+
+
+def check_ruleset(
+    text: str,
+    res: dict[str, Any],
+    protected_domains: set[str],
+    baseline_path: Path | None,
+) -> tuple[list[dict[str, str]], dict[str, Any]]:
+    findings = check_line_drop(text, res, baseline_path)
+    active_lines = 0
+    invalid_samples: list[str] = []
+    forbidden_hits: list[str] = []
+    section_hits: list[str] = []
+    protected_hits: list[str] = []
+    policy_inject_hits: list[str] = []
+
+    for line_no, raw_line in enumerate(text.splitlines(), 1):
+        s = raw_line.strip()
+        if not s or s.startswith("#") or s.startswith("//") or s.startswith(";"):
+            continue
+        active_lines += 1
+
+        if SECTION_HEADER_RE.match(s):
+            section_hits.append(f"L{line_no}: {s}")
+            continue
+
+        if "," not in s:
+            if len(invalid_samples) < 5:
+                invalid_samples.append(f"L{line_no}: {s[:100]}")
+            continue
+
+        rule_type, rest = s.split(",", 1)
+        rule_type_up = rule_type.strip().upper()
+        rest_clean = rest.strip()
+
+        if rule_type_up in FORBIDDEN_RULESET_TYPES:
+            forbidden_hits.append(f"L{line_no}: {s[:100]}")
+            continue
+
+        if rule_type_up not in ALLOWED_RULESET_TYPES:
+            if len(invalid_samples) < 5:
+                invalid_samples.append(f"L{line_no}: {s[:100]}")
+            continue
+
+        if rule_type_up in {"AND", "OR", "NOT"}:
+            # Verify sub-rule tokens inside compound rules do not smuggle RULE-SET/SCRIPT
+            sub_types = re.findall(r"\(\s*([A-Z0-9-]+)\s*,", rest_clean, re.IGNORECASE)
+            bad_subs = [st for st in sub_types if st.upper() not in ALLOWED_COMPOUND_SUBTYPES]
+            if bad_subs:
+                forbidden_hits.append(f"L{line_no}: disallowed compound sub-rule {bad_subs} in {s[:100]}")
+            # Ensure no trailing policy attached after closing parens
+            if re.search(r"\)\s*,\s*[A-Za-z]", rest_clean):
+                policy_inject_hits.append(f"L{line_no}: {s[:100]}")
+        elif rule_type_up == "URL-REGEX":
+            # URL-REGEX patterns themselves may contain commas (e.g. {1,3}); ensure not an obviously injected script
+            if "script-path" in rest_clean.lower():
+                forbidden_hits.append(f"L{line_no}: {s[:100]}")
+        else:
+            parts = [p.strip() for p in rest_clean.split(",")]
+            value = parts[0]
+            options = parts[1:]
+            for opt in options:
+                if opt.lower() not in ALLOWED_RULE_OPTIONS:
+                    policy_inject_hits.append(f"L{line_no}: unexpected option/policy '{opt}' in {s[:100]}")
+            if rule_type_up in {"DOMAIN", "DOMAIN-SUFFIX"}:
+                v_low = value.lower().lstrip(".")
+                if v_low in protected_domains:
+                    protected_hits.append(f"L{line_no}: {s}")
+
+    if section_hits:
+        findings.append(
+            {
+                "severity": "CRITICAL",
+                "rule": "ruleset-section-injection",
+                "message": f"Injected Surge section header(s) in RULE-SET: {section_hits[:3]}",
+            }
+        )
+    if forbidden_hits:
+        findings.append(
+            {
+                "severity": "CRITICAL",
+                "rule": "ruleset-forbidden-directive",
+                "message": f"Forbidden directive(s) in RULE-SET (nested include/script): {forbidden_hits[:5]}",
+            }
+        )
+    if policy_inject_hits:
+        findings.append(
+            {
+                "severity": "CRITICAL",
+                "rule": "ruleset-policy-injection",
+                "message": f"Unexpected policy/option injected in RULE-SET: {policy_inject_hits[:5]}",
+            }
+        )
+    if invalid_samples:
+        findings.append(
+            {
+                "severity": "HIGH",
+                "rule": "ruleset-invalid-syntax",
+                "message": f"Unrecognized RULE-SET syntax: {invalid_samples}",
+            }
+        )
+    if protected_hits:
+        findings.append(
+            {
+                "severity": "CRITICAL",
+                "rule": "ruleset-protected-domain",
+                "message": f"Protected critical domain(s) blocked in RULE-SET: {protected_hits[:5]}",
+            }
+        )
+
+    return findings, {"active_rules": active_lines}
+
+
+def parse_script_kv(rhs: str) -> dict[str, str]:
+    """Parse Surge [Script] comma-separated key=value parameters, respecting quotes."""
+    params: dict[str, str] = {}
+    items: list[str] = []
+    buf: list[str] = []
+    in_quotes = False
+    i = 0
+    while i < len(rhs):
+        ch = rhs[i]
+        if ch == '"' and (i == 0 or rhs[i - 1] != "\\"):
+            in_quotes = not in_quotes
+            buf.append(ch)
+        elif ch == "," and not in_quotes:
+            items.append("".join(buf).strip())
+            buf = []
+        else:
+            buf.append(ch)
+        i += 1
+    if buf:
+        items.append("".join(buf).strip())
+
+    for item in items:
+        if "=" in item:
+            k, v = item.split("=", 1)
+            params[k.strip().lower()] = v.strip().strip('"')
+    return params
+
+
+def check_sgmodule(
+    text: str,
+    res: dict[str, Any],
+    mitm_forbidden_keywords: list[str],
+) -> tuple[list[dict[str, str]], dict[str, Any]]:
+    findings: list[dict[str, str]] = []
+    policy = res.get("policy", {})
+    allowed_sections = set(policy.get("allowed_sections", []))
+    allowed_mitm_exact = set(policy.get("allowed_mitm_hostnames", []))
+    allowed_script_types = set(policy.get("allowed_script_types", []))
+    allowed_script_paths = set(policy.get("allowed_script_paths", []))
+    allowed_pattern_domains = policy.get("allowed_pattern_domains", [])
+
+    current_section: str | None = None
+    sections_seen: list[str] = []
+    mitm_hosts: list[str] = []
+    script_entries: list[dict[str, str]] = []
+
+    for line_no, raw_line in enumerate(text.splitlines(), 1):
+        s = raw_line.strip()
+        if not s:
+            continue
+        if s.startswith("#!"):
+            continue
+        if s.startswith("#") or s.startswith("//") or s.startswith(";"):
+            continue
+
+        sec_m = SECTION_HEADER_RE.match(s)
+        if sec_m:
+            current_section = sec_m.group(1).strip()
+            sections_seen.append(current_section)
+            if current_section not in allowed_sections:
+                findings.append(
+                    {
+                        "severity": "CRITICAL",
+                        "rule": "sgmodule-disallowed-section",
+                        "message": f"Disallowed section '[{current_section}]' at L{line_no} (allowed: {sorted(allowed_sections)})",
+                    }
+                )
+            continue
+
+        if current_section is None:
+            findings.append(
+                {
+                    "severity": "HIGH",
+                    "rule": "sgmodule-orphan-line",
+                    "message": f"Unexpected content outside any section at L{line_no}: {s[:100]}",
+                }
+            )
+            continue
+
+        if current_section == "MITM":
+            if "=" not in s:
+                findings.append(
+                    {"severity": "HIGH", "rule": "sgmodule-mitm-syntax", "message": f"Invalid [MITM] line at L{line_no}"}
+                )
+                continue
+            key, val = [x.strip() for x in s.split("=", 1)]
+            if key.lower() != "hostname":
+                findings.append(
+                    {
+                        "severity": "CRITICAL",
+                        "rule": "sgmodule-mitm-disallowed-key",
+                        "message": f"Disallowed [MITM] setting '{key}' at L{line_no} (only 'hostname' allowed)",
+                    }
+                )
+                continue
+
+            if policy.get("require_mitm_append", True):
+                if not val.startswith("%APPEND%"):
+                    findings.append(
+                        {
+                            "severity": "CRITICAL",
+                            "rule": "sgmodule-mitm-missing-append",
+                            "message": f"[MITM] hostname must start with %APPEND% to avoid overwriting user exclusions (L{line_no})",
+                        }
+                    )
+                val_body = val.removeprefix("%APPEND%").strip()
+            else:
+                val_body = val.removeprefix("%APPEND%").removeprefix("%INSERT%").strip()
+
+            hosts = [h.strip() for h in val_body.split(",") if h.strip()]
+            mitm_hosts.extend(hosts)
+
+            for host in hosts:
+                h_low = host.lower().lstrip("-")
+                if BROAD_WILDCARD_HOST_RE.match(h_low):
+                    findings.append(
+                        {
+                            "severity": "CRITICAL",
+                            "rule": "sgmodule-mitm-broad-wildcard",
+                            "message": f"Dangerous broad MITM wildcard '{host}' at L{line_no}",
+                        }
+                    )
+                if not host.startswith("-"):
+                    if MITM_AUTH_LABEL_RE.search(h_low):
+                        findings.append(
+                            {
+                                "severity": "CRITICAL",
+                                "rule": "sgmodule-mitm-sensitive-host",
+                                "message": f"Sensitive auth/login MITM hostname '{host}' at L{line_no}",
+                            }
+                        )
+                    else:
+                        for kw in mitm_forbidden_keywords:
+                            if kw.lower() in h_low:
+                                findings.append(
+                                    {
+                                        "severity": "CRITICAL",
+                                        "rule": "sgmodule-mitm-sensitive-host",
+                                        "message": f"Sensitive MITM hostname '{host}' matched forbidden keyword '{kw}' at L{line_no}",
+                                    }
+                                )
+                                break
+                if allowed_mitm_exact and host not in allowed_mitm_exact:
+                    findings.append(
+                        {
+                            "severity": "CRITICAL",
+                            "rule": "sgmodule-mitm-unallowlisted-host",
+                            "message": f"Unallowlisted MITM hostname '{host}' at L{line_no} (allowed: {sorted(allowed_mitm_exact)})",
+                        }
+                    )
+
+        elif current_section == "Script":
+            if "=" not in s:
+                findings.append(
+                    {"severity": "HIGH", "rule": "sgmodule-script-syntax", "message": f"Invalid [Script] line at L{line_no}"}
+                )
+                continue
+            name, rhs = [x.strip() for x in s.split("=", 1)]
+            params = parse_script_kv(rhs)
+            script_entries.append({"name": name, **params})
+
+            stype = params.get("type", "")
+            if allowed_script_types and stype not in allowed_script_types:
+                findings.append(
+                    {
+                        "severity": "CRITICAL",
+                        "rule": "sgmodule-script-disallowed-type",
+                        "message": f"Script '{name}' has disallowed type '{stype}' at L{line_no}",
+                    }
+                )
+
+            spath = params.get("script-path", "")
+            if not spath:
+                findings.append(
+                    {
+                        "severity": "CRITICAL",
+                        "rule": "sgmodule-script-missing-path",
+                        "message": f"Script '{name}' missing script-path at L{line_no}",
+                    }
+                )
+            elif allowed_script_paths and spath not in allowed_script_paths:
+                findings.append(
+                    {
+                        "severity": "CRITICAL",
+                        "rule": "sgmodule-script-unallowlisted-path",
+                        "message": f"Script '{name}' points to unallowlisted script-path '{spath}' at L{line_no}",
+                    }
+                )
+
+            pattern = params.get("pattern", "")
+            if allowed_pattern_domains:
+                # Unescape regex dots to verify the URL pattern is explicitly scoped to allowlisted domains
+                unescaped = pattern.replace("\\.", ".").lower()
+                if not any(dom.lower() in unescaped for dom in allowed_pattern_domains):
+                    findings.append(
+                        {
+                            "severity": "CRITICAL",
+                            "rule": "sgmodule-script-broad-pattern",
+                            "message": (
+                                f"Script '{name}' pattern '{pattern}' is not scoped to allowlisted domains "
+                                f"{allowed_pattern_domains} at L{line_no}"
+                            ),
+                        }
+                    )
+
+    max_mitm = policy.get("max_mitm_hostnames")
+    if max_mitm is not None and len(mitm_hosts) > max_mitm:
+        findings.append(
+            {
+                "severity": "HIGH",
+                "rule": "sgmodule-mitm-count-exceeded",
+                "message": f"[MITM] hostname count ({len(mitm_hosts)}) exceeds policy limit ({max_mitm})",
+            }
+        )
+
+    return findings, {
+        "sections": sections_seen,
+        "mitm_host_count": len(mitm_hosts),
+        "script_count": len(script_entries),
+    }
+
+
+def check_script_js(
+    path: Path,
+    res: dict[str, Any],
+    baseline_path: Path | None,
+) -> tuple[list[dict[str, str]], dict[str, Any]]:
+    policy = res.get("policy", {})
+    findings: list[dict[str, str]] = []
+
+    max_growth = policy.get("max_growth_bytes")
+    if max_growth is not None and baseline_path and baseline_path.exists():
+        old_size = baseline_path.stat().st_size
+        new_size = path.stat().st_size
+        if new_size - old_size > max_growth:
+            findings.append(
+                {
+                    "severity": "HIGH",
+                    "rule": "js-sudden-size-growth",
+                    "message": f"JS file grew by {new_size - old_size} bytes ({old_size} -> {new_size}, max {max_growth})",
+                }
+            )
+
+    proc = subprocess.run(
+        ["node", str(JS_AUDIT_SCRIPT), str(path), json.dumps(policy)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode not in (0, 1):
+        findings.append(
+            {
+                "severity": "CRITICAL",
+                "rule": "js-auditor-error",
+                "message": f"Node JS auditor failed (exit {proc.returncode}): {proc.stderr.strip()}",
+            }
+        )
+        return findings, {}
+
+    try:
+        payload = json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        findings.append(
+            {
+                "severity": "CRITICAL",
+                "rule": "js-auditor-invalid-output",
+                "message": f"Failed to parse JS auditor JSON output: {exc}",
+            }
+        )
+        return findings, {}
+
+    findings.extend(payload.get("findings", []))
+    return findings, payload.get("stats", {})
+
+
+def audit_resource(
+    res: dict[str, Any],
+    target_path: Path,
+    manifest: dict[str, Any],
+    baseline_path: Path | None = None,
+) -> dict[str, Any]:
+    res_type = res["type"]
+    protected_domains = {d.lower() for d in manifest.get("protected_domains", [])}
+    mitm_forbidden_keywords = manifest.get("mitm_forbidden_keywords", [])
+
+    text, findings = check_universal(target_path, res_type)
+    stats: dict[str, Any] = {}
+
+    if text is not None:
+        stats["bytes"] = target_path.stat().st_size
+        stats["sha256"] = sha256_file(target_path)
+        if res_type == "domainset":
+            f, s = check_domainset(text, res, protected_domains, baseline_path)
+            findings.extend(f)
+            stats.update(s)
+        elif res_type == "ruleset":
+            f, s = check_ruleset(text, res, protected_domains, baseline_path)
+            findings.extend(f)
+            stats.update(s)
+        elif res_type == "sgmodule":
+            f, s = check_sgmodule(text, res, mitm_forbidden_keywords)
+            findings.extend(f)
+            stats.update(s)
+        elif res_type == "script_js":
+            f, s = check_script_js(target_path, res, baseline_path)
+            findings.extend(f)
+            stats.update(s)
+        else:
+            findings.append(
+                {"severity": "CRITICAL", "rule": "unknown-resource-type", "message": f"Unknown type: {res_type}"}
+            )
+
+    return {
+        "id": res["id"],
+        "type": res_type,
+        "local_path": res["local_path"],
+        "upstream": res["upstream"],
+        "passed": len(findings) == 0,
+        "findings": findings,
+        "stats": stats,
+    }
+
+
+def render_markdown_report(results: list[dict[str, Any]]) -> str:
+    passed = sum(1 for r in results if r["passed"])
+    failed = len(results) - passed
+    status_badge = "PASS" if failed == 0 else "BLOCKED (SECURITY ALERT)"
+
+    lines = [
+        f"## Surge 资源安全审计报告 — `{status_badge}`",
+        "",
+        f"- 检查总数：{len(results)} 个资源",
+        f"- 通过：{passed} | 拦截：{failed}",
+        "",
+        "| 资源 | 类型 | 状态 | 大小 / 统计 | SHA-256 (前 12 位) |",
+        "| :--- | :--- | :---: | :--- | :--- |",
+    ]
+    for r in results:
+        st = "PASS" if r["passed"] else "FAIL"
+        s = r.get("stats", {})
+        sha = s.get("sha256", "-")[:12]
+        if r["type"] in ("domainset", "ruleset"):
+            detail = f"{s.get('active_rules', 0):,} 条规则 ({s.get('bytes', 0):,} B)"
+        elif r["type"] == "sgmodule":
+            detail = f"MITM {s.get('mitm_host_count', 0)} / Script {s.get('script_count', 0)}"
+        elif r["type"] == "script_js":
+            urls = len(s.get("urls", []))
+            detail = f"{s.get('bytes', 0):,} B / {urls} URL(s)"
+        else:
+            detail = f"{s.get('bytes', 0):,} B"
+        lines.append(f"| `{r['local_path']}` | `{r['type']}` | **{st}** | {detail} | `{sha}` |")
+
+    if failed > 0:
+        lines.extend(["", "### 安全告警详情（已阻止本次同步提交）", ""])
+        for r in results:
+            if r["passed"]:
+                continue
+            lines.append(f"#### `{r['local_path']}` (`{r['upstream']}`)")
+            for f in r["findings"]:
+                lines.append(f"- **[{f['severity']}]** `{f['rule']}`: {f['message']}")
+            lines.append("")
+
+    return "\n".join(lines) + "\n"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Audit mirrored Surge resources for backdoors and tampering.")
+    parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
+    parser.add_argument(
+        "--root",
+        type=Path,
+        default=REPO_ROOT,
+        help="Root directory containing files to audit (default: repo root)",
+    )
+    parser.add_argument(
+        "--baseline-root",
+        type=Path,
+        default=None,
+        help="Optional baseline repo root for drop/growth anomaly comparison",
+    )
+    parser.add_argument("--json-out", type=Path, default=None)
+    parser.add_argument("--markdown-out", type=Path, default=None)
+    args = parser.parse_args()
+
+    manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
+    results = []
+    for res in manifest["resources"]:
+        target = args.root / res["local_path"]
+        baseline = (args.baseline_root / res["local_path"]) if args.baseline_root else None
+        results.append(audit_resource(res, target, manifest, baseline_path=baseline))
+
+    report_md = render_markdown_report(results)
+    if args.markdown_out:
+        args.markdown_out.write_text(report_md, encoding="utf-8")
+    if args.json_out:
+        args.json_out.write_text(json.dumps(results, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    print(report_md)
+    any_failed = any(not r["passed"] for r in results)
+    return 1 if any_failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
