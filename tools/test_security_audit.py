@@ -215,6 +215,25 @@ class SecurityAuditAdversarialTests(unittest.TestCase):
         bad = "\n".join([".com"] + [f".ad{i}.example.net" for i in range(10005)])
         self.assertBlocked("blackmatrix7-privacy-domain", bad, "domainset-protected-domain")
 
+    def test_js_blocks_cloudflare_worker_endpoint(self) -> None:
+        self.assertBlocked(
+            "youtube-request-js",
+            'const w = "https://init-stream.maasea.workers.dev/"; $done({ url: w });',
+            "js-exfil-host-hint",
+        )
+        self.assertBlocked(
+            "youtube-response-js",
+            'const w = "https://proxy.example.workers.dev/api";',
+            "js-exfil-host-hint",
+        )
+
+    def test_js_blocks_redirect_in_request_script(self) -> None:
+        self.assertBlocked(
+            "youtube-request-js",
+            "$done({ url: nextUrl });",
+            "js-api-count-exceeded",
+        )
+
     def test_ruleset_blocks_sudden_drop(self) -> None:
         old = "\n".join([f"DOMAIN,ad{i}.example.net" for i in range(200)])
         new = "\n".join([f"DOMAIN,ad{i}.example.net" for i in range(60)])

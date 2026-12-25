@@ -100,9 +100,22 @@ def main() -> int:
         download_errors: list[str] = []
         rewrite_findings: list[dict[str, Any]] = []
 
-        print(f"Downloading {len(resources)} upstream resources into staging directory...")
+        synced_count = sum(1 for r in resources if r.get("sync", True))
+        local_count = len(resources) - synced_count
+        print(
+            f"Downloading {synced_count} upstream resources (+ auditing {local_count} local-owned resources)..."
+        )
         for res in resources:
             staged_path = stage_root / res["local_path"]
+            if not res.get("sync", True):
+                local_src = REPO_ROOT / res["local_path"]
+                if not local_src.exists():
+                    download_errors.append(f"{res['local_path']} (local): missing local-owned file")
+                    continue
+                staged_path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(local_src, staged_path)
+                continue
+
             try:
                 download_with_retry(res["upstream"], staged_path)
             except Exception as exc:
@@ -184,6 +197,8 @@ def main() -> int:
 
         changed: list[str] = []
         for res in resources:
+            if not res.get("sync", True):
+                continue
             staged_path = stage_root / res["local_path"]
             dest_path = REPO_ROOT / res["local_path"]
             dest_path.parent.mkdir(parents=True, exist_ok=True)

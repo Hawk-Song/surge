@@ -57,6 +57,12 @@ const EXFIL_HOST_HINTS = [
   "ceye.io",
   "clawcloud",
   "trycloudflare.com",
+  "workers.dev",
+  "pages.dev",
+  "vercel.app",
+  "netlify.app",
+  "fly.dev",
+  "onrender.com",
 ];
 
 const COMMON_TLDS =

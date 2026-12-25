@@ -197,14 +197,9 @@
     {
       "id": "youtube-enhance-module",
       "type": "sgmodule",
-      "upstream": "https://raw.githubusercontent.com/Maasea/sgmodule/master/YouTube.Enhance.sgmodule",
+      "sync": false,
+      "upstream": "local",
       "local_path": "modules/YouTube.Enhance.sgmodule",
-      "rewrites": [
-        {
-          "from": "https://raw.githubusercontent.com/Maasea/sgmodule/master/Script/Youtube/",
-          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/youtube/"
-        }
-      ],
       "policy": {
         "allowed_sections": ["Script", "MITM"],
         "require_mitm_append": true,
@@ -227,6 +222,7 @@
     {
       "id": "youtube-response-js",
       "type": "script_js",
+      "sync": true,
       "upstream": "https://raw.githubusercontent.com/Maasea/sgmodule/master/Script/Youtube/youtube.response.js",
       "local_path": "scripts/youtube/youtube.response.js",
       "policy": {
@@ -254,30 +250,24 @@
     {
       "id": "youtube-request-js",
       "type": "script_js",
-      "upstream": "https://raw.githubusercontent.com/Maasea/sgmodule/master/Script/Youtube/youtube.request.js",
+      "sync": false,
+      "upstream": "local",
       "local_path": "scripts/youtube/youtube.request.js",
       "policy": {
-        "max_bytes": 200000,
-        "max_growth_bytes": 80000,
-        "allowed_urls": [
-          "https://github.com/timostamm/protobuf-ts/blob/v1.0.8/MANUAL.md#bigint-support",
-          "https://init-stream.maasea.workers.dev/"
-        ],
-        "allowed_domains": [
-          "github.com",
-          "init-stream.maasea.workers.dev",
-          "maasea.workers.dev"
-        ],
+        "max_bytes": 4096,
+        "max_growth_bytes": 2048,
+        "allowed_urls": [],
+        "allowed_domains": [],
         "max_api_counts": {
-          "$httpClient": 1,
-          "$task.fetch": 1,
-          "$persistentStore": 2,
-          "$prefs": 2,
-          "$notification": 1,
-          "$notify": 1,
-          "fromCharCode": 1,
+          "$httpClient": 0,
+          "$task.fetch": 0,
+          "$persistentStore": 0,
+          "$prefs": 0,
+          "$notification": 0,
+          "$notify": 0,
+          "fromCharCode": 0,
           "fetch_call_outside_method_def": 0,
-          "redirect_done_url": 1
+          "redirect_done_url": 0
         }
       }
     }

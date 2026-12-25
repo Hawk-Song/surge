@@ -133,16 +133,16 @@ Surge 负责在网络层拦截广告请求（主配置已设 `show-error-page-fo
    - 使用 Node.js `vm.Script` 校验语法并完整词法分词，对字符串/模板字面量解码 `\xNN` / `\uNNNN` 转义与可疑 Base64 载荷；
    - 严禁 `eval`、`new Function`、`.constructor(...)` / `["constructor"]` 沙箱逃逸、`importScripts`、`require`、`XMLHttpRequest`、`WebSocket`、`atob`、`unescape`、`_0x...` 混淆器特征及拆分协议字符串拼接；
    - 严禁出现 `Cookie` / `Authorization` / `SAPISID` / `token` / `password` 等敏感凭据访问；
-   - 严格核对所有外链 URL、域名、裸 IPv4 以及 `$httpClient` / `$task.fetch` / `fetch()` / `$done({url:...})` 调用次数上限。
+   - 严禁任何第三方 Cloudflare Worker（`workers.dev`）及其他 Serverless 外链转发、裸 IPv4、运行时外链请求或 `$done({url:...})` 请求重定向。
 
 > **安全策略说明（Fail-Closed）**：只要任意一个文件触发安全告警，同步将**立即中止**（绝不覆写仓库文件或提交到 `main`），工作流标记失败并自动创建一个带 `security-alert` 标签的 GitHub Issue 附带完整审计报告。
 >
-> **已知运行时外部依赖透明度说明**：上游 Maasea 的 `youtube.request.js` 在处理 YouTube `initplayback` UMP 流时会重定向到作者维护的 Cloudflare Worker（`https://init-stream.maasea.workers.dev/`），已在 [tools/manifest.json](./tools/manifest.json) 中显式白名单登记；如上游新增任何其他域名或接口都会立即被审计拦截。
+> **零第三方运行时依赖保证**：[modules/YouTube.Enhance.sgmodule](./modules/YouTube.Enhance.sgmodule) 与 [scripts/youtube/youtube.request.js](./scripts/youtube/youtube.request.js) 由本仓库本地维护（同步任务不会覆盖），已彻底移除上游的 Cloudflare Worker 转发逻辑，仅在本地对 `initplayback` 返回空 `200` 响应以触发 YouTube 自动回退至 `/youtubei/v1/player`，全程在设备端本地由 [scripts/youtube/youtube.response.js](./scripts/youtube/youtube.response.js) 完成去广告，不向任何第三方服务器转发请求或密钥。
 
 本地可随时手动执行测试、审计或同步：
 
 ```bash
-# 运行 33 项后门对抗单元测试
+# 运行 35 项后门对抗单元测试
 python3 tools/test_security_audit.py
 
 # 对当前仓库所有资源执行完整安全审计
