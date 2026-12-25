@@ -783,25 +783,11 @@
     {
       "id": "xiaohongshu-module",
       "type": "sgmodule",
-      "sync": true,
-      "upstream": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Surge/module/split/partX/Xiaohongshu.sgmodule",
+      "sync": false,
+      "upstream": "local",
       "local_path": "modules/app/Xiaohongshu.sgmodule",
-      "rewrites": [
-        {
-          "from": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/icons/apps/xiaohongshu.png",
-          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Xiaohongshu.png"
-        },
-        {
-          "from": "https://github.com/fmz200/wool_scripts/raw/main/Surge/module/split/partX/Xiaohongshu.sgmodule",
-          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Xiaohongshu.sgmodule"
-        },
-        {
-          "from": "https://github.com/fmz200/wool_scripts/raw/main/Scripts/xiaohongshu/xiaohongshu.js",
-          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/xiaohongshu/xiaohongshu.js"
-        }
-      ],
       "policy": {
-        "allowed_sections": ["Rule", "Map Local", "Script", "MITM"],
+        "allowed_sections": ["Rule", "URL Rewrite", "Map Local", "Script", "MITM"],
         "require_mitm_append": true,
         "allowed_mitm_hostnames": [
           "edith.xiaohongshu.com",
@@ -809,11 +795,13 @@
           "ci.xiaohongshu.com",
           "rec.xiaohongshu.com",
           "so.xiaohongshu.com",
+          "mediacloud.xiaohongshu.com",
           "edith.rnote.com",
           "www.rnote.com",
           "ci.rnote.com",
+          "rec.rnote.com",
           "so.rnote.com",
-          "rec.rnote.com"
+          "mediacloud.rnote.com"
         ],
         "allowed_script_types": ["http-response"],
         "allowed_script_paths": [
@@ -828,20 +816,19 @@
     {
       "id": "xiaohongshu-js",
       "type": "script_js",
-      "sync": true,
-      "upstream": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Scripts/xiaohongshu/xiaohongshu.js",
+      "sync": false,
+      "upstream": "local",
       "local_path": "scripts/xiaohongshu/xiaohongshu.js",
-      "sanitizers": ["strip_chavy_env"],
       "policy": {
-        "max_bytes": 80000,
-        "max_growth_bytes": 40000,
+        "max_bytes": 40000,
+        "max_growth_bytes": 20000,
         "allowed_urls": [],
         "allowed_domains": [],
         "max_api_counts": {
           "$httpClient": 0,
           "$task.fetch": 0,
-          "$persistentStore": 4,
-          "$prefs": 4,
+          "$persistentStore": 2,
+          "$prefs": 0,
           "$notification": 0,
           "$notify": 0,
           "$environment": 0,

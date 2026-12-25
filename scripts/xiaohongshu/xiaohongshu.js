@@ -1,600 +1,882 @@
 /**
- * @author fmz200
- * @function 小红书去广告、净化、解除下载限制、画质增强等
- * @date 2026-06-05 16:00:00
+ * 小红书 / RedNote 综合去广告、净化、去水印与画质增强脚本（本地维护增强版）
+ *
+ * 合并自开源社区优秀实践并修复已知缺陷：
+ * - fmz200/wool_scripts：搜索/开屏/信息流/评论区去水印与画质增强基础框架
+ * - RuCu6 / Repcz：v4 视频流广告过滤、UI 节日侧边栏净化、详情页新增挂件清理、下载按钮置顶解锁
+ * - zirawell/R-Store：纯净移除 red_id、全版本路由兼容
+ * - xchun5678/surge：修复 9.55+ 评论区实况照片与视频去水印（递归收割原流 + 有界统一缓存，根治 else-if 互斥 Bug）
+ * - elliotl1l & master-zen：零日志刷屏、按需序列化（modified 标记）、完整广告字段识别与 fail-open 保护
+ * - meichiny/rednote-feed-time：可选首页信息流笔记发布时间显示（本地 ObjectId 解码）
+ *
+ * 安全保证：纯本地 JSON 转换，0 外部网络请求，无 eval / 动态代码执行，无凭据读取。
  */
 
-const $ = new Env('小红书');
-const url = $request.url;
-let rsp_body = $response.body;
-if (!rsp_body) {
-  $done({});
-}
-let obj = JSON.parse(rsp_body);
+(() => {
+  "use strict";
 
-if (url.includes("/search/banner_list")) {
-  obj.data = {};
-} 
+  const STORE_LIVE_PHOTO = "xhs_live_photo_map";
+  const STORE_VIDEO_FEED = "xhs_video_feed_map";
+  const STORE_COMMENT_MEDIA = "xhs_comment_media_map";
 
-if (url.includes("/search/hot_list")) {
-  // 热搜列表
-  obj.data.items = [];
-}
+  const SPLASH_FUTURE_START = 3818332800; // 2090-12-31 00:00:00 UTC
+  const SPLASH_FUTURE_END = 3818419199;   // 2090-12-31 23:59:59 UTC
+  const MIN_VALID_NOTE_TS = 1356998400;   // 2013-01-01 00:00:00 UTC
 
-if (url.includes("/search/hint")) {
-  // 搜索栏填充词
-  obj.data.hint_words = [];
-}
+  const AD_MODEL_TYPES = new Set([
+    "ad",
+    "ads",
+    "advertisement",
+    "sponsored",
+    "ad_card",
+    "brand_ad",
+  ]);
 
-if (url.includes("/search/trending?")) {
-  // 搜索栏
-  obj.data.queries = [];
-  obj.data.hint_word = {};
-}
+  const COMMENT_DOWNLOAD_URL_FIELDS = [
+    "video_url",
+    "download_url",
+    "master_url",
+    "origin_url",
+    "url",
+  ];
 
-if (url.includes("/search/notes?")) {
-  // 搜索结果
-  if (obj.data.items?.length > 0) {
-    obj.data.items = obj.data.items.filter((i) => i.model_type === "note");
+  function isPlainObject(val) {
+    return val !== null && typeof val === "object" && !Array.isArray(val);
   }
-}
 
-if (url.includes("/system_service/config?")) {
-  // 整体配置
-  const item = ["app_theme", "loading_img", "splash", "store"];
-  if (obj.data) {
-    for (let i of item) {
-      delete obj.data[i];
+  function hasOwn(obj, key) {
+    return isPlainObject(obj) && Object.prototype.hasOwnProperty.call(obj, key);
+  }
+
+  function isTruthyFlag(val) {
+    return val === true || val === 1 || val === "1";
+  }
+
+  function parseBool(val, fallback) {
+    if (typeof val === "boolean") return val;
+    if (typeof val !== "string") return fallback;
+    const s = val.trim().toLowerCase();
+    if (!s || (s.startsWith("{{{") && s.endsWith("}}}"))) return fallback;
+    if (s === "true" || s === "1" || s === "on" || s === "yes") return true;
+    if (s === "false" || s === "0" || s === "off" || s === "no") return false;
+    return fallback;
+  }
+
+  function parseQuality(val, fallback) {
+    if (typeof val !== "string") return fallback;
+    const s = val.trim().toLowerCase();
+    if (s === "2k" || s === "original" || s === "off") return s;
+    return fallback;
+  }
+
+  function parseArgs(rawArg) {
+    const cfg = {
+      removeWatermark: true,
+      imageQuality: "2k",
+      showFeedTime: false,
+    };
+    if (!rawArg) return cfg;
+
+    if (typeof rawArg === "object") {
+      cfg.removeWatermark = parseBool(rawArg.removeWatermark, cfg.removeWatermark);
+      cfg.imageQuality = parseQuality(rawArg.imageQuality, cfg.imageQuality);
+      cfg.showFeedTime = parseBool(rawArg.showFeedTime, cfg.showFeedTime);
+      return cfg;
     }
-  }
-}
 
-if (url.includes("/system_service/splash_config")) {
-  // 开屏广告
-  if (obj?.data?.ads_groups?.length > 0) {
-    for (let i of obj.data.ads_groups) {
-      i.start_time = 3818332800; // Unix 时间戳 2090-12-31 00:00:00
-      i.end_time = 3818419199; // Unix 时间戳 2090-12-31 23:59:59
-      if (i?.ads?.length > 0) {
-        for (let ii of i.ads) {
-          ii.start_time = 3818332800; // Unix 时间戳 2090-12-31 00:00:00
-          ii.end_time = 3818419199; // Unix 时间戳 2090-12-31 23:59:59
+    if (typeof rawArg !== "string") return cfg;
+    const trimmed = rawArg.trim();
+    if (!trimmed) return cfg;
+
+    if (trimmed.startsWith("{")) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (isPlainObject(parsed)) {
+          cfg.removeWatermark = parseBool(parsed.removeWatermark, cfg.removeWatermark);
+          cfg.imageQuality = parseQuality(parsed.imageQuality, cfg.imageQuality);
+          cfg.showFeedTime = parseBool(parsed.showFeedTime, cfg.showFeedTime);
+          return cfg;
         }
-      }
+      } catch (_) {}
     }
-  }
-}
 
-if (url.includes("/note/imagefeed?") || url.includes("/note/feed?")) {
-  console.log('打印原body：' + JSON.stringify(obj));
-  // 信息流 图片
-  if (obj?.data?.length > 0) {
-    if (obj.data[0]?.note_list?.length > 0) {
-      for (let item of obj.data[0].note_list) {
-        if (item?.media_save_config) {
-          // 水印开关
-          item.media_save_config.disable_save = false;
-          item.media_save_config.disable_watermark = true;
-          item.media_save_config.disable_weibo_cover = true;
-        }
-        if (item?.share_info?.function_entries?.length > 0) {
-          // 下载限制
-          const addItem = {type: "video_download"};
-          let func = item.share_info.function_entries[0];
-          if (func?.type !== "video_download") {
-            // 向数组开头添加对象
-            item.share_info.function_entries.unshift(addItem);
-          }
-        }
-        // 新版下载限制
-        if (Array.isArray(item.function_switch)) {
-          item.function_switch.forEach(item => {
-            if (item?.type === 'image_download') {
-              item.enable = true;
-            }
-          });
-        }
-        // 复制权限
-        const options = item.note_text_press_options;
-        if (Array.isArray(options)) {
-          const hasCopy = options.some(item => item.key === 'copy');
-          if (!hasCopy) {
-            options.push({
-              key: 'copy',
-              extra: ''
-            });
-          }
-        }
-
-        // 处理帖子引用的标签
-        if (item.hash_tag) {
-          item.hash_tag = item.hash_tag.filter(tag => tag.type !== "interact_vote");
-        }
-      }
-
-      const images_list = obj.data[0].note_list[0].images_list;
-      // 画质增强
-      obj.data[0].note_list[0].images_list = imageEnhance(JSON.stringify(images_list));
-      // 保存无水印信息
-      $.setdata(JSON.stringify(images_list), "fmz200.xiaohongshu.feed.rsp");
-      console.log('已存储无水印信息♻️');
-    }
-  }
-} 
-
-if (url.includes("/note/live_photo/save")) {
-  console.log('原body：' + rsp_body);
-  const rsp = $.getdata("fmz200.xiaohongshu.feed.rsp");
-  console.log("读取缓存key[fmz200.xiaohongshu.feed.rsp]的值：" + rsp);
-  // console.log("读取缓存val：" + rsp);
-  if (rsp == null || rsp.length === 0) {
-    console.log('缓存无内容，返回原body');
-    $done({body: rsp_body});
-  }
-  const cache_body = JSON.parse(rsp);
-  let new_data = [];
-  for (const images of cache_body) {
-    if (images.live_photo_file_id) {
-      const item = {
-        file_id: images.live_photo_file_id,
-        video_id: images.live_photo.media.video_id,
-        url: images.live_photo.media.stream.h265[0].master_url
-      };
-      new_data.push(item);
-    }
-  }
-  if (obj.data.datas) {
-    replaceUrlContent(obj.data.datas, new_data);
-  } else {
-    obj = {"code": 0, "success": true, "msg": "fmz200创建响应体成功", "data": {"datas": new_data}};
-  }
-  console.log('新body：' + JSON.stringify(obj));
-} 
-
-if (url.includes("/note/widgets")) {
-  const item = ["cooperate_binds", "generic", "note_next_step", "widget_list"];
-  if (obj?.data) {
-    for (let i of item) {
-      delete obj.data[i];
-    }
-  }
-} 
-
-if (url.includes("/v3/note/videofeed?")) {
-  // 信息流 视频
-  if (obj?.data?.length > 0) {
-    for (let item of obj.data) {
-      if (item?.media_save_config) {
-        // 水印
-        item.media_save_config.disable_save = false;
-        item.media_save_config.disable_watermark = true;
-        item.media_save_config.disable_weibo_cover = true;
-      }
-      if (item?.share_info?.function_entries?.length > 0) {
-        // 下载限制
-        const addItem = {type: "video_download"};
-        let func = item.share_info.function_entries[0];
-        if (func?.type !== "video_download") {
-          // 向数组开头添加对象
-          item.share_info.function_entries.unshift(addItem);
-        }
+    const pairs = trimmed.split("&");
+    for (const pair of pairs) {
+      const idx = pair.indexOf("=");
+      if (idx <= 0) continue;
+      const k = pair.slice(0, idx).trim();
+      const v = pair.slice(idx + 1).trim();
+      if (k === "removeWatermark") {
+        cfg.removeWatermark = parseBool(v, cfg.removeWatermark);
+      } else if (k === "imageQuality") {
+        cfg.imageQuality = parseQuality(v, cfg.imageQuality);
+      } else if (k === "showFeedTime") {
+        cfg.showFeedTime = parseBool(v, cfg.showFeedTime);
       }
     }
+    return cfg;
   }
-}
 
-// 信息流 视频
-if (url.includes("/v4/note/videofeed")) {
-  let videoData = [];
-  if (obj.data?.length > 0) {
-    for (let item of obj.data) {
-      // 强制开启权限
-      if (item?.media_save_config) {
-        item.media_save_config.disable_save = false;
-        item.media_save_config.disable_watermark = true;
-        item.media_save_config.disable_weibo_cover = true;
-      }
-
-      // 处理 function_switch (修复按钮置灰)
-      if (item?.function_switch?.length > 0) {
-        for (let switchItem of item.function_switch) {
-          if (switchItem.type === "video_download") {
-            switchItem.enable = true;
-            if (switchItem.reason) delete switchItem.reason;
-          }
-        }
-      }
-
-      // 添加下载按钮（如果未存在）
-      if (item?.share_info?.function_entries?.length > 0) {
-        const hasDownload = item.share_info.function_entries.some(entry => entry.type === "video_download");
-        if (!hasDownload) {
-          console.log(`添加下载按钮: ${item.id}`);
-          item.share_info.function_entries.push({type: "video_download"});
-        }
-      }
-
-      // 提取最佳视频流 (修复逻辑：分辨率相同优先选码率高的)
-      const h265List = item?.video_info_v2?.media?.stream?.h265 || [];
-      const h264List = item?.video_info_v2?.media?.stream?.h264 || [];
-
-      const selectedStream = selectBestStream(h265List, h264List);
-      // 存入缓存数组
-      if (item?.id && selectedStream?.master_url) {
-        const data = {
-          id: item.id,
-          url: selectedStream.master_url
-        };
-        console.log(`提取成功 ➜ ${item.id} → ${selectedStream.stream_desc}`);
-        videoData.push(data);
-        console.log(`[缓存] ID:${item.id} | 规格:${selectedStream.quality_type} | 码率:${selectedStream.avg_bitrate}`);
-      } else {
-        console.log(`未找到可用视频: ${item.id}`);
-      }
-    }
-    // 写入本地持久化缓存
-    $.setdata(JSON.stringify(videoData), "redBookVideoFeed");
-    console.log(`已缓存普通视频 ${videoData.length} 条`);
-  }
-}
-
-// 视频保存请求
-if (url.includes("/v10/note/video/save")) {
-  let videoFeed = JSON.parse($.getdata("redBookVideoFeed")); // 读取持久化存储
-  if (obj.data?.note_id !== "" && videoFeed?.length > 0) {
-    for (let item of videoFeed) {
-      if (item.id === obj.data.note_id) {
-        obj.data.download_url = item.url;
-      }
+  function readStore(key) {
+    try {
+      const raw = $persistentStore.read(key);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+      return null;
     }
   }
-  // 解除下载限制
-  if (obj.data?.disable) {
-    delete obj.data.disable;
-    delete obj.data.msg;
-    obj.data.status = 2;
-  }
-}
 
-if (url.includes("/user/followings/followfeed")) {
-  // 关注页信息流 可能感兴趣的人
-  if (obj?.data?.items?.length > 0) {
-    // 白名单
-    obj.data.items = obj.data.items.filter((i) => i?.recommend_reason === "friend_post");
+  function writeStore(key, val) {
+    try {
+      $persistentStore.write(JSON.stringify(val), key);
+    } catch (_) {}
   }
-} 
 
-if (url.includes("/v4/followfeed")) {
-  // 关注列表
-  if (obj?.data?.items?.length > 0) {
-    // recommend_user 可能感兴趣的人
-    obj.data.items = obj.data.items.filter((i) => !["recommend_user"].includes(i.recommend_reason));
+  function capMap(map, maxEntries) {
+    const keys = Object.keys(map);
+    if (keys.length <= maxEntries) return map;
+    const out = {};
+    for (const k of keys.slice(keys.length - maxEntries)) {
+      out[k] = map[k];
+    }
+    return out;
   }
-}  
 
-if (url.includes("/recommend/user/follow_recommend")) {
-  // 用户详情页 你可能感兴趣的人
-  if (obj?.data?.title === "你可能感兴趣的人" && obj?.data?.rec_users?.length > 0) {
-    obj.data = {};
+  function isAdItem(item) {
+    if (!isPlainObject(item)) return false;
+    if (isTruthyFlag(item.is_ad) || isTruthyFlag(item.isAd) || isTruthyFlag(item.sponsored)) {
+      return true;
+    }
+    if (hasOwn(item, "ads_info") && item.ads_info !== null && item.ads_info !== false) {
+      return true;
+    }
+    if (
+      hasOwn(item, "ad") &&
+      item.ad !== null &&
+      item.ad !== false &&
+      item.ad !== 0 &&
+      item.ad !== ""
+    ) {
+      return true;
+    }
+    const mt = String(item.model_type || item.type || "").toLowerCase();
+    return AD_MODEL_TYPES.has(mt);
   }
-} 
 
-if (url.includes("/v6/homefeed")) {
-  if (obj?.data?.length > 0) {
-    // 信息流广告
-    let newItems = [];
-    for (let item of obj.data) {
-      if (item?.model_type === "live_v2") {
-        // 信息流-直播
-      } else if (item?.hasOwnProperty("ads_info")) {
-        // 信息流-赞助
-      } else if (item?.hasOwnProperty("card_icon")) {
-        // 信息流-带货
-      } else if (item?.note_attributes?.includes("goods")) {
-        // 信息流-商品
-      } else {
-        if (item?.related_ques) {
-          delete item.related_ques;
-        }
-        newItems.push(item);
+  function selectBestStream(h265List, h264List) {
+    const pick = (list) => {
+      if (!Array.isArray(list) || list.length === 0) return null;
+      const valid = list.filter((s) => isPlainObject(s) && typeof s.master_url === "string" && s.master_url.length > 0);
+      if (valid.length === 0) return null;
+      valid.sort((a, b) => {
+        const resA = (Number(a.width) || 0) * (Number(a.height) || 0);
+        const resB = (Number(b.width) || 0) * (Number(b.height) || 0);
+        if (resB !== resA) return resB - resA;
+        const brA = Number(a.avg_bitrate || a.video_bitrate) || 0;
+        const brB = Number(b.avg_bitrate || b.video_bitrate) || 0;
+        return brB - brA;
+      });
+      return valid[0];
+    };
+    return pick(h265List) || pick(h264List);
+  }
+
+  function unlockMediaSaveConfig(item) {
+    if (!isPlainObject(item?.media_save_config)) return false;
+    let changed = false;
+    const cfg = item.media_save_config;
+    if (cfg.disable_save !== false) {
+      cfg.disable_save = false;
+      changed = true;
+    }
+    if (cfg.disable_watermark !== true) {
+      cfg.disable_watermark = true;
+      changed = true;
+    }
+    if (cfg.disable_weibo_cover !== true) {
+      cfg.disable_weibo_cover = true;
+      changed = true;
+    }
+    return changed;
+  }
+
+  function unlockFunctionSwitch(item) {
+    if (!Array.isArray(item?.function_switch)) return false;
+    let changed = false;
+    for (const sw of item.function_switch) {
+      if (isPlainObject(sw) && sw.enable === false) {
+        sw.enable = true;
+        if ("reason" in sw) delete sw.reason;
+        changed = true;
       }
     }
-    obj.data = newItems;
+    return changed;
   }
-}
 
-// 加载评论区
-if (url.includes("/api/sns/v5/note/comment/list?") || url.includes("/api/sns/v3/note/comment/sub_comments?")) {
-  replaceRedIdWithFmz200(obj.data);
-  let livePhotos = [];
-  let commentVideos = [];
-  let note_id = "";
-  if (obj.data?.comments?.length > 0) {
-    note_id = obj.data.comments[0].note_id;
-    for (const comment of obj.data.comments) {
-      // comment_type: 0-文字，2-图片/live，3-表情包，5-视频
-      fixCommentType(comment);
-      extractLivePhotos(comment.pictures, livePhotos, comment.id);
-
-      // 子评论处理
-      if (comment.sub_comments?.length > 0) {
-        for (const sub_comment of comment.sub_comments) {
-          fixCommentType(sub_comment);
-          extractLivePhotos(sub_comment.pictures, livePhotos, comment.id, "_sub");
-        }
-      }
-
-      // 评论视频处理 
-      if (comment?.videos?.length > 0) {
-        for (const video of comment.videos) {
-          if (video?.video_id && video?.video_info) {
-            try {
-              const videoObj = JSON.parse(video.video_info);
-              // 选择最佳画质
-              const streams = selectBestStream(videoObj?.stream?.h265, videoObj?.stream?.h264);
-              if (streams?.master_url) {
-                commentVideos.push({
-                  videId: video.video_id,
-                  videoUrl: streams.master_url,
-                  commentId: comment.id,
-                  noteId: note_id,
-                  width: streams.width,
-                  height: streams.height,
-                  bitrate: streams.video_bitrate,
-                  hdr: streams.hdr_type === 1
-                });
-              }
-            } catch (e) {
-              console.log("评论视频处理出错", e);
-            }
-          }
-        }
-      }
-      
-    }
-  }
-  console.log("本次note_id：" + note_id);
-  // 存储评论实况照片
-  if (livePhotos.length > 0) {
-    let commitsRsp;
-    const commitsCache = $.getdata("fmz200.xiaohongshu.comments.rsp");
-    console.log("读取缓存val：" + commitsCache);
-    if (!commitsCache) {
-      commitsRsp = {noteId: note_id, livePhotos: livePhotos};
+  function unlockVideoDownloadEntry(item) {
+    const entries = item?.share_info?.function_entries;
+    if (!Array.isArray(entries) || entries.length === 0) return false;
+    const idx = entries.findIndex((e) => e?.type === "video_download");
+    if (idx === 0) return false;
+    if (idx > 0) {
+      const [entry] = entries.splice(idx, 1);
+      entries.unshift(entry);
     } else {
-      commitsRsp = JSON.parse(commitsCache);
-      console.log("缓存note_id：" + commitsRsp.noteId);
-      if (commitsRsp.noteId === note_id) {
-        console.log("增量数据");
-        commitsRsp.livePhotos = deduplicateLivePhotos(commitsRsp.livePhotos.concat(livePhotos));
-      } else {
-        console.log("更换数据");
-        commitsRsp = {noteId: note_id, livePhotos: livePhotos};
-      }
+      entries.unshift({ type: "video_download" });
     }
-    console.log("写入缓存val：" + JSON.stringify(commitsRsp));
-    $.setdata(JSON.stringify(commitsRsp), "fmz200.xiaohongshu.comments.rsp");
-  }
-
-  // 存储评论视频信息
-  if (commentVideos.length > 0) {
-    let videosCache;
-    const commitsCache = $.getdata("fmz200.xiaohongshu.comments.videos.rsp");
-    if (!commitsCache) {
-      videosCache = {noteId: note_id, videos: commentVideos};
-    } else {
-      videosCache = JSON.parse(commitsCache);
-      console.log("[commentVideos]缓存note_id：" + videosCache.noteId);
-      if (videosCache.noteId === note_id) {
-        console.log("[commentVideos]增量数据");
-        videosCache.videos = deduplicateLivePhotos(videosCache.videos.concat(commentVideos));
-      } else {
-        console.log("[commentVideos]更换数据");
-        videosCache = {noteId: note_id, videos: commentVideos};
-      }
-    }
-    console.log("[commentVideos]写入缓存val：" + JSON.stringify(videosCache));
-    $.setdata(JSON.stringify(videosCache), "fmz200.xiaohongshu.comments.videos.rsp");
-  }
-}
-
-// 下载评论区live图/评论区视频
-if (url.includes("/api/sns/v1/interaction/comment/video/download?")) {
-  const commitsCache = $.getdata("fmz200.xiaohongshu.comments.rsp");
-  const commitsVideoCache = $.getdata("fmz200.xiaohongshu.comments.videos.rsp");
-  console.log("读取缓存val：" + commitsCache);
-  console.log("目标video_id：" + obj.data.video.video_id);
-  if (commitsCache) {
-    let commitsRsp = JSON.parse(commitsCache);
-    if (commitsRsp.livePhotos.length > 0 && obj.data?.video) {
-      for (const item of commitsRsp.livePhotos) {
-        // console.log("缓存video_id：" + item.videId);
-        if (item.videId === obj.data.video.video_id) {
-          console.log("匹配到无水印链接：" + item.videoUrl);
-          obj.data.video.video_url = item.videoUrl;
-          break;
-        }
-      }
-    }
-  } else if (commitsVideoCache){
-    let commitsVideoRsp = JSON.parse(commitsVideoCache);
-    if (commitsVideoRsp.videos.length > 0 && obj.data?.video) {
-      for (const item of commitsVideoRsp.videos) {
-        // console.log("缓存video_id：" + item.videId);
-        if (item.videId === obj.data.video.video_id) {
-          console.log("[commentVideos]匹配到无水印链接：" + item.videoUrl);
-          obj.data.video.video_url = item.videoUrl;
-          break;
-        }
-      }
-    }
-  } else {
-    console.log(`没有[${obj.data?.video.video_id}]的无水印地址`);
-  }
-}
-
-$done({body: JSON.stringify(obj)});
-
-// 小红书画质增强：加载2K分辨率的图片
-function imageEnhance(jsonStr) {
-  if (!jsonStr) {
-    console.error("jsonStr is undefined or null");
-    return [];
-  }
-
-  const imageQuality = $.getdata("fmz200.xiaohongshu.imageQuality");
-  console.log(`Image Quality: ${imageQuality}`);
-  if (imageQuality === "original") { // 原始分辨率，PNG格式的图片，占用空间比较大
-    console.log("画质设置为-原始分辨率");
-    jsonStr = jsonStr.replace(/\?imageView2\/2[^&]*(?:&redImage\/frame\/0)/, "?imageView2/0/format/png&redImage/frame/0");
-  } else { // 高像素输出
-    console.log("画质设置为-高像素输出");
-    const regex1 = /imageView2\/2\/w\/\d+\/format/g;
-    jsonStr = jsonStr.replace(regex1, `imageView2/2/w/2160/format`);
-
-    const regex2 = /imageView2\/2\/h\/\d+\/format/g;
-    jsonStr = jsonStr.replace(regex2, `imageView2/2/h/2160/format`);
-  }
-  console.log('图片画质增强完成✅');
-
-  try {
-    return JSON.parse(jsonStr);
-  } catch (e) {
-    console.error("JSON parsing error: ", e);
-    return [];
-  }
-}
-
-function replaceUrlContent(collectionA, collectionB) {
-  console.log('替换无水印的URL');
-  // 匹配常见视频格式（扩展名到查询参数之前的部分）
-  const videoBaseRegex = /(.*\.(mp4|mov|webm|m3u8|ts|avi|mkv|flv))/i;
-
-  collectionA.forEach(itemA => {
-    const itemB = collectionB.find(itemB => itemB.file_id === itemA.file_id);
-    if (itemB) {
-      console.log(`file_id：${itemA.file_id}匹配到无水印链接`);
-      if (itemA.url !== "") {
-        const match = itemB.url.match(videoBaseRegex);
-        itemA.url = match ? match[1] : itemB.url;
-      } else {
-        itemA.url = itemB.url;
-      }
-      itemA.author = "@fmz200"
-    }
-  });
-}
-
-function deduplicateLivePhotos(livePhotos) {
-  const seen = new Map();
-  livePhotos = livePhotos.filter(item => {
-    if (seen.has(item.videId)) {
-      return false;
-    }
-    seen.set(item.videId, true);
     return true;
-  });
-  return livePhotos;
-}
+  }
 
-function replaceRedIdWithFmz200(obj) {
-  if (Array.isArray(obj)) {
-    obj.forEach(item => replaceRedIdWithFmz200(item));
-  } else if (typeof obj === 'object' && obj !== null) {
-    if ('red_id' in obj) {
-      obj.fmz200 = obj.red_id; // 创建新属性fmz200
-      delete obj.red_id; // 删除旧属性red_id
+  function unlockCopyPermission(item) {
+    const options = item?.note_text_press_options;
+    if (!Array.isArray(options)) return false;
+    if (options.some((o) => o?.key === "copy")) return false;
+    options.push({ key: "copy", extra: "" });
+    return true;
+  }
+
+  function enhanceImageUrl(str, quality) {
+    if (quality === "original") {
+      return str.replace(
+        /\?imageView2\/2[^&]*&redImage\/frame\/0/g,
+        "?imageView2/0/format/png&redImage/frame/0"
+      );
     }
-    Object.keys(obj).forEach(key => {
-      replaceRedIdWithFmz200(obj[key]);
-    });
+    return str.replace(
+      /imageView2\/2\/([wh])\/(\d+)\/format/g,
+      (match, dim, px) => (Number(px) < 2160 ? `imageView2/2/${dim}/2160/format` : match)
+    );
   }
-}
 
-/**
- * 从流列表中选择最佳流（优先 H265，降级 H264）
- * @param {Array} h265List - H265 流列表
- * @param {Array} h264List - H264 流列表
- * @returns {Object|null} - 选中的流对象或 null
- */
-function selectBestStream(h265List, h264List) {
-  // 排序函数：优先分辨率面积，其次平均码率
-  const sortStream = (a, b) => {
-    const resA = (a.width || 0) * (a.height || 0);
-    const resB = (b.width || 0) * (b.height || 0);
-    if (resB !== resA) return resB - resA;
-    return (b.avg_bitrate || 0) - (a.avg_bitrate || 0);
-  };
-
-  const selectFromList = (list) => {
-    if (!Array.isArray(list) || list.length === 0) return null;
-    const sorted = list.filter(v => !!v.master_url).sort(sortStream);
-    return sorted.length > 0 ? sorted[0] : null;
-  };
-
-  return selectFromList(h265List) || selectFromList(h264List);
-}
-
-/**
- * 修复评论类型（3->2, 1->0）
- * @param {Object} comment - 评论对象
- */
-function fixCommentType(comment) {
-  if (comment.comment_type === 3) {
-    comment.comment_type = 2;
-    console.log(`修改评论类型：3->2`);
+  function enhanceImageUrlsInNode(node, quality) {
+    if (!node || typeof node !== "object") return false;
+    let changed = false;
+    if (Array.isArray(node)) {
+      for (let i = 0; i < node.length; i++) {
+        const v = node[i];
+        if (typeof v === "string") {
+          const next = enhanceImageUrl(v, quality);
+          if (next !== v) {
+            node[i] = next;
+            changed = true;
+          }
+        } else if (v && typeof v === "object") {
+          if (enhanceImageUrlsInNode(v, quality)) changed = true;
+        }
+      }
+      return changed;
+    }
+    for (const key of Object.keys(node)) {
+      const v = node[key];
+      if (typeof v === "string") {
+        const next = enhanceImageUrl(v, quality);
+        if (next !== v) {
+          node[key] = next;
+          changed = true;
+        }
+      } else if (v && typeof v === "object") {
+        if (enhanceImageUrlsInNode(v, quality)) changed = true;
+      }
+    }
+    return changed;
   }
-  if (comment.media_source_type === 1) {
-    comment.media_source_type = 0;
-    console.log(`修改媒体类型：1->0`);
-  }
-}
 
-/**
- * 从图片列表中提取live照片
- * @param {Array} pictures - 图片列表
- * @param {Array} livePhotos - live照片数组（会被修改）
- * @param {string} commentId - 评论ID（用于日志）
- * @param {string} prefix - 日志前缀
- */
-function extractLivePhotos(pictures, livePhotos, commentId, prefix = "") {
-  if (!pictures?.length > 0) return;
-  console.log(`${prefix}comment_id: ` + commentId);
-  for (const picture of pictures) {
-    if (picture.video_id) {
-      const picObj = JSON.parse(picture.video_info);
-      const bestStream = selectBestStream(picObj.stream?.h265, picObj.stream?.h264);
-      if (bestStream?.master_url) {
-        console.log(`${prefix}video_id：` + picture.video_id);
-        livePhotos.push({
-          videId: picture.video_id,
-          videoUrl: bestStream.master_url
+  function removeRedId(node) {
+    if (!node || typeof node !== "object") return false;
+    let changed = false;
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        if (removeRedId(item)) changed = true;
+      }
+      return changed;
+    }
+    if (hasOwn(node, "red_id")) {
+      delete node.red_id;
+      changed = true;
+    }
+    for (const key of Object.keys(node)) {
+      const val = node[key];
+      if (val && typeof val === "object") {
+        if (removeRedId(val)) changed = true;
+      }
+    }
+    return changed;
+  }
+
+  function fixCommentFlags(comment) {
+    if (!isPlainObject(comment)) return false;
+    let changed = false;
+    if (comment.comment_type === 3) {
+      comment.comment_type = 2;
+      changed = true;
+    }
+    if (comment.media_source_type === 1) {
+      comment.media_source_type = 0;
+      changed = true;
+    }
+    return changed;
+  }
+
+  // 递归收割评论区实况照片与评论视频的最高清无水印流（适配 9.55+）
+  function harvestCommentMedia(node, cache) {
+    if (!node || typeof node !== "object") return false;
+    let added = false;
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        if (harvestCommentMedia(item, cache)) added = true;
+      }
+      return added;
+    }
+
+    let vi = node.video_info;
+    if (typeof vi === "string") {
+      try {
+        vi = JSON.parse(vi);
+      } catch (_) {
+        vi = null;
+      }
+    }
+
+    const streamBoxes = [];
+    if (isPlainObject(vi) && isPlainObject(vi.stream)) streamBoxes.push(vi);
+    if (isPlainObject(node.live_photo?.media?.stream)) streamBoxes.push(node.live_photo.media);
+    if (isPlainObject(node.video_info_v2?.media?.stream)) streamBoxes.push(node.video_info_v2.media);
+    if (isPlainObject(node.media?.stream)) streamBoxes.push(node.media);
+    if (isPlainObject(node.stream) && (node.stream.h265 || node.stream.h264)) streamBoxes.push(node);
+
+    for (const box of streamBoxes) {
+      const best = selectBestStream(box.stream?.h265, box.stream?.h264);
+      if (!best?.master_url) continue;
+      const ids = [
+        node.video_id,
+        node.file_id,
+        node.live_photo_file_id,
+        vi?.video?.video_id,
+        node.live_photo?.media?.video_id,
+        box.video_id,
+      ];
+      for (const id of ids) {
+        if (id !== undefined && id !== null && id !== "") {
+          const key = String(id);
+          if (cache[key] !== best.master_url) {
+            cache[key] = best.master_url;
+            added = true;
+          }
+        }
+      }
+    }
+
+    for (const key of Object.keys(node)) {
+      const val = node[key];
+      if (val && typeof val === "object") {
+        if (harvestCommentMedia(val, cache)) added = true;
+      }
+    }
+    return added;
+  }
+
+  function swapCommentDownloadUrls(node, cache) {
+    if (!node || typeof node !== "object") return false;
+    let changed = false;
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        if (swapCommentDownloadUrls(item, cache)) changed = true;
+      }
+      return changed;
+    }
+
+    const candidateIds = [node.video_id, node.file_id];
+    let replacement = null;
+    for (const rawId of candidateIds) {
+      if (rawId !== undefined && rawId !== null && rawId !== "") {
+        const hit = cache[String(rawId)];
+        if (typeof hit === "string" && hit.length > 0) {
+          replacement = hit;
+          break;
+        }
+      }
+    }
+
+    if (replacement) {
+      let replacedAny = false;
+      for (const field of COMMENT_DOWNLOAD_URL_FIELDS) {
+        if (typeof node[field] === "string" && node[field].length > 0 && node[field] !== replacement) {
+          node[field] = replacement;
+          changed = true;
+          replacedAny = true;
+        }
+      }
+      if (!replacedAny && hasOwn(node, "video_url") && node.video_url !== replacement) {
+        node.video_url = replacement;
+        changed = true;
+      }
+    }
+
+    for (const key of Object.keys(node)) {
+      const val = node[key];
+      if (val && typeof val === "object") {
+        if (swapCommentDownloadUrls(val, cache)) changed = true;
+      }
+    }
+    return changed;
+  }
+
+  function formatFeedTimestamp(noteId, nowDate) {
+    if (typeof noteId !== "string" || !/^[a-f0-9]{24}$/i.test(noteId)) return "";
+    const tsSec = parseInt(noteId.slice(0, 8), 16);
+    const maxValidTs = Math.floor(nowDate.getTime() / 1000) + 86400 * 7;
+    if (!Number.isFinite(tsSec) || tsSec < MIN_VALID_NOTE_TS || tsSec > maxValidTs) return "";
+    const d = new Date(tsSec * 1000);
+    if (Number.isNaN(d.getTime())) return "";
+    const pad = (n) => String(n).padStart(2, "0");
+    if (d.getFullYear() === nowDate.getFullYear()) {
+      return `(${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}) `;
+    }
+    return `(${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}) `;
+  }
+
+  function hasTimePrefix(str) {
+    return /^\(\d{2}-\d{2} \d{2}:\d{2}\) /.test(str) || /^\(\d{4}-\d{2}-\d{2}\) /.test(str);
+  }
+
+  function prependFeedTime(item, nowDate) {
+    if (item?.model_type !== "note") return false;
+    const prefix = formatFeedTimestamp(item.id, nowDate);
+    if (!prefix) return false;
+    let changed = false;
+    for (const field of ["display_title", "title", "name"]) {
+      if (typeof item[field] === "string" && item[field].length > 0 && !hasTimePrefix(item[field])) {
+        item[field] = prefix + item[field];
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  function getStatusCode(resp) {
+    const raw = resp?.status ?? resp?.statusCode;
+    if (raw === undefined || raw === null) return 200;
+    if (typeof raw === "number") return raw;
+    const m = /^HTTP\/\d(?:\.\d)?\s+(\d{3})(?:\s|$)/.exec(String(raw));
+    return Number(m ? m[1] : raw) || 200;
+  }
+
+  function processResponse(url, body, rawArg) {
+    if (typeof body !== "string" || body.length === 0) return null;
+    let obj;
+    try {
+      obj = JSON.parse(body);
+    } catch (_) {
+      return null;
+    }
+    if (!isPlainObject(obj)) return null;
+
+    const args = parseArgs(rawArg);
+    let modified = false;
+
+    // 1. 搜索页净化
+    if (url.includes("/search/banner_list")) {
+      if (isPlainObject(obj.data) && Object.keys(obj.data).length > 0) {
+        obj.data = {};
+        modified = true;
+      }
+    } else if (url.includes("/search/hot_list")) {
+      if (Array.isArray(obj.data?.items) && obj.data.items.length > 0) {
+        obj.data.items = [];
+        modified = true;
+      }
+    } else if (url.includes("/search/hint")) {
+      if (Array.isArray(obj.data?.hint_words) && obj.data.hint_words.length > 0) {
+        obj.data.hint_words = [];
+        modified = true;
+      }
+    } else if (url.includes("/search/trending")) {
+      if (isPlainObject(obj.data)) {
+        if (Array.isArray(obj.data.queries) && obj.data.queries.length > 0) {
+          obj.data.queries = [];
+          modified = true;
+        }
+        if (isPlainObject(obj.data.hint_word) && Object.keys(obj.data.hint_word).length > 0) {
+          obj.data.hint_word = {};
+          modified = true;
+        }
+      }
+    } else if (url.includes("/search/notes")) {
+      if (Array.isArray(obj.data?.items)) {
+        const before = obj.data.items.length;
+        obj.data.items = obj.data.items.filter(
+          (item) => item?.model_type === "note" && !isAdItem(item) && !isAdItem(item?.note)
+        );
+        if (obj.data.items.length !== before) modified = true;
+      }
+    }
+
+    // 2. 开屏广告、系统配置与节日 UI 净化
+    else if (url.includes("/system_service/splash_config")) {
+      if (Array.isArray(obj.data?.ads_groups) && obj.data.ads_groups.length > 0) {
+        for (const group of obj.data.ads_groups) {
+          if (!isPlainObject(group)) continue;
+          group.start_time = SPLASH_FUTURE_START;
+          group.end_time = SPLASH_FUTURE_END;
+          if (Array.isArray(group.ads)) {
+            for (const ad of group.ads) {
+              if (!isPlainObject(ad)) continue;
+              ad.start_time = SPLASH_FUTURE_START;
+              ad.end_time = SPLASH_FUTURE_END;
+            }
+          }
+        }
+        modified = true;
+      }
+      if (isPlainObject(obj.data)) {
+        for (const k of ["splash", "loading_img"]) {
+          if (hasOwn(obj.data, k)) {
+            delete obj.data[k];
+            modified = true;
+          }
+        }
+      }
+    } else if (url.includes("/system_service/splash")) {
+      if (isPlainObject(obj.data)) {
+        if (Array.isArray(obj.data.ads_groups) && obj.data.ads_groups.length > 0) {
+          obj.data.ads_groups = [];
+          modified = true;
+        }
+        for (const k of ["splash", "loading_img"]) {
+          if (hasOwn(obj.data, k)) {
+            delete obj.data[k];
+            modified = true;
+          }
+        }
+      }
+    } else if (url.includes("/system_service/config")) {
+      if (isPlainObject(obj.data)) {
+        for (const k of ["app_theme", "loading_img", "splash", "store"]) {
+          if (hasOwn(obj.data, k)) {
+            delete obj.data[k];
+            modified = true;
+          }
+        }
+        if (Array.isArray(obj.data.ads_groups) && obj.data.ads_groups.length > 0) {
+          obj.data.ads_groups = [];
+          modified = true;
+        }
+      }
+    } else if (url.includes("/system/service/ui/config")) {
+      for (const sectionKey of ["sideConfigHomepage", "sideConfigPersonalPage"]) {
+        const comp = obj.data?.[sectionKey]?.componentConfig;
+        if (!isPlainObject(comp)) continue;
+        for (const k of Object.keys(comp)) {
+          if (/^sidebar_config_cny_/i.test(k) && isPlainObject(comp[k]) && Object.keys(comp[k]).length > 0) {
+            comp[k] = {};
+            modified = true;
+          }
+        }
+      }
+    }
+
+    // 3. 详情页商业挂件净化
+    else if (url.includes("/note/widgets")) {
+      if (isPlainObject(obj.data)) {
+        const widgetKeys = [
+          "cooperate_binds",
+          "generic",
+          "note_next_step",
+          "widget_list",
+          "widgets_nbb",
+          "widgets_ncb",
+          "widgets_ndb",
+        ];
+        for (const k of widgetKeys) {
+          if (hasOwn(obj.data, k)) {
+            delete obj.data[k];
+            modified = true;
+          }
+        }
+      }
+    }
+
+    // 4. 首页信息流与关注流净化
+    else if (url.includes("/homefeed")) {
+      if (Array.isArray(obj.data)) {
+        const nowDate = args.showFeedTime ? new Date() : null;
+        const kept = [];
+        for (const item of obj.data) {
+          if (!isPlainObject(item)) {
+            kept.push(item);
+            continue;
+          }
+          if (item.model_type === "live_v2") {
+            modified = true;
+            continue;
+          }
+          if (isAdItem(item)) {
+            modified = true;
+            continue;
+          }
+          if (hasOwn(item, "card_icon") && item.card_icon !== null && item.card_icon !== false && item.card_icon !== "") {
+            modified = true;
+            continue;
+          }
+          if (Array.isArray(item.note_attributes) && item.note_attributes.includes("goods")) {
+            modified = true;
+            continue;
+          }
+          if (item.has_related_goods === true) {
+            modified = true;
+            continue;
+          }
+          if (hasOwn(item, "related_ques")) {
+            delete item.related_ques;
+            modified = true;
+          }
+          if (nowDate && prependFeedTime(item, nowDate)) {
+            modified = true;
+          }
+          kept.push(item);
+        }
+        obj.data = kept;
+      }
+    } else if (url.includes("/user/followings/followfeed")) {
+      if (Array.isArray(obj.data?.items)) {
+        const before = obj.data.items.length;
+        obj.data.items = obj.data.items.filter(
+          (item) => item?.recommend_reason === "friend_post" && !isAdItem(item)
+        );
+        if (obj.data.items.length !== before) modified = true;
+      }
+    } else if (url.includes("/followfeed")) {
+      if (Array.isArray(obj.data?.items)) {
+        const before = obj.data.items.length;
+        obj.data.items = obj.data.items.filter(
+          (item) => item?.recommend_reason !== "recommend_user" && !isAdItem(item)
+        );
+        if (obj.data.items.length !== before) modified = true;
+      }
+    } else if (url.includes("/recommend/user/follow_recommend")) {
+      if (
+        obj.data?.title === "你可能感兴趣的人" &&
+        Array.isArray(obj.data?.rec_users) &&
+        obj.data.rec_users.length > 0
+      ) {
+        obj.data = {};
+        modified = true;
+      }
+    }
+
+    // 5. 笔记图文详情（去水印、解锁保存/复制、画质增强、实况原流缓存）
+    else if (url.includes("/note/imagefeed") || url.includes("/note/feed")) {
+      const blocks = Array.isArray(obj.data) ? obj.data : isPlainObject(obj.data) ? [obj.data] : [];
+      const harvestedLive = [];
+
+      for (const block of blocks) {
+        if (!Array.isArray(block?.note_list)) continue;
+        for (const note of block.note_list) {
+          if (!isPlainObject(note)) continue;
+
+          if (Array.isArray(note.hash_tag)) {
+            const before = note.hash_tag.length;
+            note.hash_tag = note.hash_tag.filter((tag) => tag?.type !== "interact_vote");
+            if (note.hash_tag.length !== before) modified = true;
+          }
+
+          if (args.removeWatermark) {
+            if (unlockMediaSaveConfig(note)) modified = true;
+            if (unlockFunctionSwitch(note)) modified = true;
+            if (unlockVideoDownloadEntry(note)) modified = true;
+            if (unlockCopyPermission(note)) modified = true;
+
+            if (Array.isArray(note.images_list)) {
+              for (const img of note.images_list) {
+                if (!img?.live_photo_file_id) continue;
+                const media = img?.live_photo?.media;
+                const best = selectBestStream(media?.stream?.h265, media?.stream?.h264);
+                if (best?.master_url) {
+                  harvestedLive.push({
+                    file_id: String(img.live_photo_file_id),
+                    video_id: media?.video_id ? String(media.video_id) : "",
+                    url: best.master_url,
+                  });
+                }
+              }
+            }
+          }
+
+          if (args.imageQuality !== "off" && Array.isArray(note.images_list)) {
+            if (enhanceImageUrlsInNode(note.images_list, args.imageQuality)) {
+              modified = true;
+            }
+          }
+        }
+      }
+
+      if (args.removeWatermark && harvestedLive.length > 0) {
+        const stored = readStore(STORE_LIVE_PHOTO);
+        const map = isPlainObject(stored?.map) ? stored.map : {};
+        for (const entry of harvestedLive) {
+          map[entry.file_id] = entry;
+        }
+        writeStore(STORE_LIVE_PHOTO, {
+          map: capMap(map, 150),
+          last: harvestedLive,
         });
       }
     }
+
+    // 6. 笔记实况照片保存（无水印原流替换）
+    else if (url.includes("/note/live_photo/save")) {
+      if (args.removeWatermark) {
+        const stored = readStore(STORE_LIVE_PHOTO);
+        const map = isPlainObject(stored?.map) ? stored.map : null;
+        const lastList = Array.isArray(stored?.last) ? stored.last : [];
+
+        if (Array.isArray(obj.data?.datas) && obj.data.datas.length > 0) {
+          if (map) {
+            for (const item of obj.data.datas) {
+              if (!isPlainObject(item)) continue;
+              let hit = item.file_id ? map[String(item.file_id)] : null;
+              if (!hit && item.video_id) {
+                for (const key of Object.keys(map)) {
+                  if (map[key]?.video_id === String(item.video_id)) {
+                    hit = map[key];
+                    break;
+                  }
+                }
+              }
+              if (hit?.url && item.url !== hit.url) {
+                item.url = hit.url;
+                modified = true;
+              }
+            }
+          }
+        } else if (lastList.length > 0) {
+          obj = {
+            code: 0,
+            success: true,
+            msg: "success",
+            data: { datas: lastList },
+          };
+          modified = true;
+        }
+      }
+    }
+
+    // 7. 视频流去广告、解锁下载与原流缓存（兼容 v3 / v4 及后续版本）
+    else if (url.includes("/note/videofeed")) {
+      if (Array.isArray(obj.data)) {
+        const kept = [];
+        const harvestedVideos = [];
+        for (const item of obj.data) {
+          if (!isPlainObject(item)) {
+            kept.push(item);
+            continue;
+          }
+          if (isAdItem(item) || (item.model_type && item.model_type !== "note")) {
+            modified = true;
+            continue;
+          }
+          if (args.removeWatermark) {
+            if (unlockMediaSaveConfig(item)) modified = true;
+            if (unlockFunctionSwitch(item)) modified = true;
+            if (unlockVideoDownloadEntry(item)) modified = true;
+
+            const stream =
+              item?.video_info_v2?.media?.stream ||
+              item?.video?.media?.stream;
+            const best = selectBestStream(stream?.h265, stream?.h264);
+            if (item.id && best?.master_url) {
+              harvestedVideos.push([String(item.id), best.master_url]);
+            }
+          }
+          kept.push(item);
+        }
+        obj.data = kept;
+
+        if (args.removeWatermark && harvestedVideos.length > 0) {
+          const prev = readStore(STORE_VIDEO_FEED);
+          const map = isPlainObject(prev) ? prev : {};
+          for (const [id, streamUrl] of harvestedVideos) {
+            map[id] = streamUrl;
+          }
+          writeStore(STORE_VIDEO_FEED, capMap(map, 150));
+        }
+      }
+    }
+
+    // 8. 笔记视频保存（无水印原流替换 + 解除禁止保存）
+    else if (url.includes("/note/video/save")) {
+      if (args.removeWatermark && isPlainObject(obj.data)) {
+        const videoMap = readStore(STORE_VIDEO_FEED);
+        if (isPlainObject(videoMap) && obj.data.note_id) {
+          const hit = videoMap[String(obj.data.note_id)];
+          if (typeof hit === "string" && hit.length > 0 && obj.data.download_url !== hit) {
+            obj.data.download_url = hit;
+            modified = true;
+          }
+        }
+        if (obj.data.disable) {
+          delete obj.data.disable;
+          delete obj.data.msg;
+          obj.data.status = 2;
+          modified = true;
+        }
+      }
+    }
+
+    // 9. 评论区与子评论（移除水印标识、解锁表情包保存、递归收割实况/视频原流）
+    else if (url.includes("/note/comment/list") || url.includes("/note/comment/sub_comments")) {
+      if (args.removeWatermark && obj.data) {
+        if (removeRedId(obj.data)) modified = true;
+
+        const comments = Array.isArray(obj.data.comments) ? obj.data.comments : [];
+        for (const comment of comments) {
+          if (fixCommentFlags(comment)) modified = true;
+          if (Array.isArray(comment?.sub_comments)) {
+            for (const sub of comment.sub_comments) {
+              if (fixCommentFlags(sub)) modified = true;
+            }
+          }
+        }
+
+        const prev = readStore(STORE_COMMENT_MEDIA);
+        const cache = isPlainObject(prev) ? prev : {};
+        if (harvestCommentMedia(obj.data, cache)) {
+          writeStore(STORE_COMMENT_MEDIA, capMap(cache, 300));
+        }
+      }
+    }
+
+    // 10. 评论区实况照片与视频下载（统一缓存换流，修复 9.55+ 及 else-if 缺陷）
+    else if (url.includes("/interaction/comment/video/download")) {
+      if (args.removeWatermark && obj.data) {
+        const cache = readStore(STORE_COMMENT_MEDIA);
+        if (isPlainObject(cache) && swapCommentDownloadUrls(obj.data, cache)) {
+          modified = true;
+        }
+      }
+    }
+
+    return modified ? JSON.stringify(obj) : null;
   }
-}
 
-// Minimal local-only Env shim (replaces unused Chavy Env boilerplate containing require/network/cookie code)
-function Env(name) {
-  return {
-    name,
-    getdata(k) {
-      if (typeof $persistentStore !== "undefined") return $persistentStore.read(k);
-      if (typeof $prefs !== "undefined") return $prefs.valueForKey(k);
-      return null;
-    },
-    setdata(v, k) {
-      if (typeof $persistentStore !== "undefined") return $persistentStore.write(String(v), k);
-      if (typeof $prefs !== "undefined") return $prefs.setValueForKey(String(v), k);
-      return false;
-    },
-    log(...args) {
-      console.log(args.join(" "));
-    },
-    done(obj = {}) {
-      if (typeof $done === "function") $done(obj);
-    },
-  };
-}
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = { processResponse, parseArgs, selectBestStream, formatFeedTimestamp };
+  }
 
+  if (typeof $done === "function") {
+    try {
+      const status = getStatusCode(typeof $response !== "undefined" ? $response : null);
+      if (status >= 200 && status < 300) {
+        const reqUrl = typeof $request !== "undefined" && $request?.url ? $request.url : "";
+        const respBody = typeof $response !== "undefined" ? $response?.body : "";
+        const rawArg = typeof $argument !== "undefined" ? $argument : "";
+        const nextBody = processResponse(reqUrl, respBody, rawArg);
+        if (nextBody !== null) {
+          $done({ body: nextBody });
+          return;
+        }
+      }
+    } catch (_) {}
+    $done({});
+  }
+})();

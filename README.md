@@ -139,7 +139,7 @@
      ```text
      https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Weibo.sgmodule
      ```
-   - **小红书去广告与去水印（来源 `fmz200/wool_scripts` 开源上游，脚本已自动清洗冗余 `Env()`）**：
+   - **小红书 / RedNote 去广告与去水印增强版（本地维护合并版：融合多源 2026 规则，修复 9.55+ 评论区实况/视频去水印与画质增强，支持可选开关，0 外部网络请求）**：
      ```text
      https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Xiaohongshu.sgmodule
      ```
@@ -173,7 +173,7 @@ Surge 负责在网络层拦截广告请求（主配置已设 `show-error-page-fo
    - 校验 `[Rule]` 仅使用 `REJECT*` 策略、`[URL Rewrite]` 严禁 `302`/`307` 外链劫持重定向、`[Header Rewrite]` 严禁篡改 `Cookie`/`Authorization`/`Host` 等敏感请求头、`[Body Rewrite]` 仅限 `http-response-jq` 且严禁 URL/`<script>`、`[Map Local]` 仅限本地 `text`/`tiny-gif` 且严禁外部文件/URL；
    - 锁定 `#!icon` 与 `script-path` 必须指向本仓库自托管路径，`pattern` 必须限定在对应业务域名内。
 4. **JavaScript 深度词法与静态后门扫描（不执行代码）**：
-   - 同步暂存阶段对微博/小红书脚本自动剥离未使用的旧版 Chavy `Env()` 冗余模板（替换为 12 行纯本地存储垫片）并将 `eval(method)` 替换为静态白名单函数映射表，保持最高安全标准不降级；
+   - 同步暂存阶段对微博脚本自动剥离未使用的旧版 Chavy `Env()` 冗余模板（替换为 12 行纯本地存储垫片）并将 `eval(method)` 替换为静态白名单函数映射表，保持最高安全标准不降级；
    - 使用 Node.js `vm.Script` 校验语法并完整词法分词，对字符串/模板字面量解码 `\xNN` / `\uNNNN` 转义与可疑 Base64 载荷；
    - 严禁 `eval`、`new Function`、`.constructor(...)` / `["constructor"]` 沙箱逃逸、`importScripts`、`require`、`XMLHttpRequest`、`WebSocket`、`atob`、全局 `unescape`、`_0x...` 混淆器特征及拆分协议字符串拼接；
    - 严禁出现 `Cookie` / `Authorization` / `SAPISID` / `token` / `password` 等敏感凭据访问，以及非只读 `$httpAPI("POST"/...)` 配置篡改调用；
@@ -183,7 +183,8 @@ Surge 负责在网络层拦截广告请求（主配置已设 `show-error-page-fo
 >
 > **零不明运行时依赖保证**：
 > - [modules/app/YouTube.Enhance.sgmodule](./modules/app/YouTube.Enhance.sgmodule) 与 [scripts/youtube/youtube.request.js](./scripts/youtube/youtube.request.js) 由本仓库本地维护（同步任务不会覆盖），已彻底移除上游的 Cloudflare Worker 转发逻辑，仅在本地对 `initplayback` 返回空 `200` 响应以触发 YouTube 自动回退至 `/youtubei/v1/player`，全程在设备端本地由 [scripts/youtube/youtube.response.js](./scripts/youtube/youtube.response.js) 完成去广告；
-> - `1688.js`、`Zhihu.js`、微博与小红书全部脚本均为纯本地过滤（0 外部网络请求），`Reddit` / `番茄小说` / `百度网盘` 模块完全不含 JS 脚本；`AppleNewsBilingual.v4.js` 翻译请求仅直连微软 Edge 与 Google 官方翻译接口，不经过任何第三方中转服务器。
+> - [modules/app/Xiaohongshu.sgmodule](./modules/app/Xiaohongshu.sgmodule) 与 [scripts/xiaohongshu/xiaohongshu.js](./scripts/xiaohongshu/xiaohongshu.js) 由本仓库本地维护（同步任务不会覆盖），合并多源 2026 社区规则并修复 9.55+ 评论区去水印与已知崩溃缺陷，全程纯本地 JSON 处理（0 外部网络请求、无冗余 `Env()` 垫片）；
+> - `1688.js`、`Zhihu.js` 与微博脚本均为纯本地过滤（0 外部网络请求），`Reddit` / `番茄小说` / `百度网盘` 模块完全不含 JS 脚本；`AppleNewsBilingual.v4.js` 翻译请求仅直连微软 Edge 与 Google 官方翻译接口，不经过任何第三方中转服务器。
 
 本地可随时手动执行测试、审计或同步：
 
