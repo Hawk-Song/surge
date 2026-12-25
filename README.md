@@ -14,15 +14,19 @@
 | [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf) | 双端通用主配置 | iOS / macOS | 包含美区直连 DNS/DoH、IPv6 防漏拦、HTTPDNS 与 QUIC 防绕过、双端高性能主力去广告规则集（全部指向本仓库）、策略组一键开关及 MITM 敏感域名排除 |
 | [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule) | 超强力去广告扩展模块 | 仅 macOS（`#!system=mac`） | 叠加本仓库托管的 Sukka `reject_extra`、`reject_phishing` 及 `blackmatrix7` 完整广告域名集（数十万条规则），通过限定仅在 Mac 生效，避免触发 iOS 内存上限（OOM） |
 | [rules/](./rules) | 自托管去广告与防追踪规则集 | iOS / macOS | 包含 Sukka（8 份）、anti-AD（1 份）与 blackmatrix7（3 份）共 12 份上游规则集的本仓库镜像 |
-| [modules/](./modules) | 自托管扩展模块 | iOS / macOS | 包含 `YouTube.Enhance.sgmodule`（已将内部 JS 路径改指本仓库）与 `sukka_mitm_hostnames.sgmodule` |
-| [scripts/youtube/](./scripts/youtube) | 自托管 YouTube 增强脚本 | iOS / macOS | 托管 `youtube.response.js` 与 `youtube.request.js`，供 `modules/YouTube.Enhance.sgmodule` 直接加载 |
+| [modules/](./modules) | 自托管扩展模块 | iOS / macOS | 包含 `YouTube.Enhance.sgmodule`、`AppleNewsBilingual.sgmodule`、`1688.sgmodule`、`Zhihu.sgmodule` 及 `sukka_mitm_hostnames.sgmodule`（内部脚本与图标路径全部指向本仓库） |
+| [scripts/](./scripts) | 自托管增强与去广告脚本 | iOS / macOS | 托管 YouTube、Apple News 双语、1688、知乎等模块的 JS 脚本 |
+| [assets/icons/](./assets/icons) | 自托管模块图标 | iOS / macOS | 托管 `1688.jpg`、`Zhihu.png` 等模块图标资源 |
 | [tools/](./tools) | 同步与后门安全审计工具 | CI / 本地 | 包含资源清单 `manifest.json`、安全暂存同步脚本 `sync_resources.py`、多层次后门审计工具 `security_audit.py` / `js_ast_audit.mjs` 及对抗测试集 |
 
 **直接导入链接（全部由本仓库自托管，GitHub Raw）**：
 
 - 主配置：`https://raw.githubusercontent.com/Hawk-Song/surge/main/Surge-AdBlock-US.conf`
 - Mac 扩展模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/Mac-Ultra-AdBlock.sgmodule`
-- YouTube 去广告增强模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/YouTube.Enhance.sgmodule`
+- YouTube 去广告增强模块（纯本地无 Worker）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/YouTube.Enhance.sgmodule`
+- Apple News 中英双语 + 去广告模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/AppleNewsBilingual.sgmodule`
+- 阿里巴巴（1688）去广告模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/1688.sgmodule`
+- 知乎去广告与面板净化模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/Zhihu.sgmodule`
 - Sukka URL 正则配套 MITM 模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/sukka_mitm_hostnames.sgmodule`
 
 ---
@@ -96,15 +100,27 @@
      - **macOS**：在「钥匙串访问」中将该证书设置为「始终信任」。
    - 返回 Surge，将 **MitM（HTTPS 解密）**、**重写 (Rewrite)** 与 **脚本 (Scripting)** 三个总开关全部开启。
 2. **按需安装本仓库自托管的 `.sgmodule` 模块**（在 Surge「模块 → 从 URL 安装」中粘贴）：
-   - **YouTube / YouTube Music 去广告 + 后台播放 + 画中画（本仓库镜像，内置 JS 同步自托管）**：
+   - **YouTube / YouTube Music 去广告 + 后台播放 + 画中画（纯本地无 Worker，内置 JS 同步自托管）**：
      ```text
      https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/YouTube.Enhance.sgmodule
+     ```
+   - **Apple News 中英双语阅读 + 去广告（Hey News，内置 JS 自托管，翻译仅直连微软 Edge / Google 官方接口）**：
+     ```text
+     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/AppleNewsBilingual.sgmodule
+     ```
+   - **阿里巴巴（1688）去广告（纯本地过滤，脚本与图标均已自托管）**：
+     ```text
+     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/1688.sgmodule
+     ```
+   - **知乎去广告 + 60 项细分开关面板（纯本地过滤，脚本与图标均已自托管）**：
+     ```text
+     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/Zhihu.sgmodule
      ```
    - **Sukka URL 正则深度去广告配套 MITM 域名**（仅在取消 [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule#L21) 第 21 行 `reject-url-regex.conf` 注释时搭配安装）：
      ```text
      https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/sukka_mitm_hostnames.sgmodule
      ```
-   - **中文 App 净化模块（B站 / 微博 / 知乎 / 贴吧等）**：可前往 [Rabbit-Spec/Surge Module/Spec](https://github.com/Rabbit-Spec/Surge/tree/Master/Module/Spec) 按需挑选导入。
+   - **更多中文 App 净化模块（B站 / 微博 / 贴吧等）**：可前往 [Rabbit-Spec/Surge Module/Spec](https://github.com/Rabbit-Spec/Surge/tree/Master/Module/Spec) 按需挑选导入。
 
 ### 3. 浏览器网页视觉净化补充（推荐）
 
@@ -118,31 +134,33 @@ Surge 负责在网络层拦截广告请求（主配置已设 `show-error-page-fo
 
 ### 多层后门检测（Fail-Closed 强拦截机制）
 
-每次同步都会先将全部上游资源下载到**临时暂存目录**，改写模块内脚本引用路径，并在写入仓库前由 [tools/security_audit.py](./tools/security_audit.py) 与 [tools/js_ast_audit.mjs](./tools/js_ast_audit.mjs) 执行严格安全审计：
+每次同步都会先将全部上游资源下载到**临时暂存目录**，改写模块内脚本与图标引用路径，并在写入仓库前由 [tools/security_audit.py](./tools/security_audit.py) 与 [tools/js_ast_audit.mjs](./tools/js_ast_audit.mjs) 执行严格安全审计：
 
-1. **通用完整性与特洛伊源码检测**：拦截空文件、二进制 NUL 字节、非法 UTF-8、HTML/Cloudflare 错误页伪装，以及双向控制字符 / 零宽字符（Trojan Source）。
+1. **通用完整性与特洛伊源码检测**：拦截空文件、二进制 NUL 字节、非法 UTF-8、HTML/Cloudflare 错误页伪装，以及双向控制字符 / 零宽字符（Trojan Source）；对自托管图标执行 PNG/JPEG 魔数与体积校验。
 2. **规则集（`DOMAIN-SET` / `RULE-SET`）语法与防投毒检测**：
    - 逐行校验 Surge 语法，严禁出现 `[MITM]` / `[Script]` / `[Host]` 等配置段注入、嵌套远程 `RULE-SET` / `DOMAIN-SET`、私自追加策略（如 `DIRECT` / `PROXY`）；
    - 保护核心关键域名与主顶级域（Apple/iCloud、GitHub、美区主流银行与券商、`.com`/`.gov` 等）不被恶意注入；
    - 拦截规则数异常暴跌（默认阈值 35%–50%）或低于下限。
 3. **模块（`.sgmodule`）权限收紧校验**：
-   - 严格限定允许的配置段（如 `sukka_mitm_hostnames.sgmodule` 仅允许 `[MITM]`，`YouTube.Enhance.sgmodule` 仅允许 `[Script]` 与 `[MITM]`）；
-   - 强制 `[MITM] hostname` 使用 `%APPEND%`，禁止宽泛通配符（`*`、`*.com` 等）与银行/登录/Apple/GitHub 等敏感域名；
-   - `YouTube.Enhance.sgmodule` 锁定精确的 `[MITM]` 域名白名单、`script-path` 必须指向本仓库 `scripts/youtube/`、`pattern` 必须限定在 YouTube 域名内。
+   - 严格限定允许的配置段、`[MITM] hostname` 白名单与 `%APPEND%` 要求，禁止宽泛通配符（`*`、`*.com` 等）与银行/登录/Apple/GitHub 等敏感域名；
+   - 校验 `[Rule]` 仅使用 `REJECT*` 策略、`[URL Rewrite]` 严禁 `302`/`307` 外链劫持重定向、`[Header Rewrite]` 严禁篡改 `Cookie`/`Authorization`/`Host` 等敏感请求头；
+   - 锁定 `#!icon` 与 `script-path` 必须指向本仓库自托管路径，`pattern` 必须限定在对应业务域名内。
 4. **JavaScript 深度词法与静态后门扫描（不执行代码）**：
    - 使用 Node.js `vm.Script` 校验语法并完整词法分词，对字符串/模板字面量解码 `\xNN` / `\uNNNN` 转义与可疑 Base64 载荷；
-   - 严禁 `eval`、`new Function`、`.constructor(...)` / `["constructor"]` 沙箱逃逸、`importScripts`、`require`、`XMLHttpRequest`、`WebSocket`、`atob`、`unescape`、`_0x...` 混淆器特征及拆分协议字符串拼接；
-   - 严禁出现 `Cookie` / `Authorization` / `SAPISID` / `token` / `password` 等敏感凭据访问；
-   - 严禁任何第三方 Cloudflare Worker（`workers.dev`）及其他 Serverless 外链转发、裸 IPv4、运行时外链请求或 `$done({url:...})` 请求重定向。
+   - 严禁 `eval`、`new Function`、`.constructor(...)` / `["constructor"]` 沙箱逃逸、`importScripts`、`require`、`XMLHttpRequest`、`WebSocket`、`atob`、全局 `unescape`、`_0x...` 混淆器特征及拆分协议字符串拼接；
+   - 严禁出现 `Cookie` / `Authorization` / `SAPISID` / `token` / `password` 等敏感凭据访问，以及非只读 `$httpAPI("POST"/...)` 配置篡改调用；
+   - 严禁任何第三方 Cloudflare Worker（`workers.dev`）及其他 Serverless 外链转发、裸 IPv4、未登记外链请求或 `$done({url:...})` 请求重定向。
 
 > **安全策略说明（Fail-Closed）**：只要任意一个文件触发安全告警，同步将**立即中止**（绝不覆写仓库文件或提交到 `main`），工作流标记失败并自动创建一个带 `security-alert` 标签的 GitHub Issue 附带完整审计报告。
 >
-> **零第三方运行时依赖保证**：[modules/YouTube.Enhance.sgmodule](./modules/YouTube.Enhance.sgmodule) 与 [scripts/youtube/youtube.request.js](./scripts/youtube/youtube.request.js) 由本仓库本地维护（同步任务不会覆盖），已彻底移除上游的 Cloudflare Worker 转发逻辑，仅在本地对 `initplayback` 返回空 `200` 响应以触发 YouTube 自动回退至 `/youtubei/v1/player`，全程在设备端本地由 [scripts/youtube/youtube.response.js](./scripts/youtube/youtube.response.js) 完成去广告，不向任何第三方服务器转发请求或密钥。
+> **零不明运行时依赖保证**：
+> - [modules/YouTube.Enhance.sgmodule](./modules/YouTube.Enhance.sgmodule) 与 [scripts/youtube/youtube.request.js](./scripts/youtube/youtube.request.js) 由本仓库本地维护（同步任务不会覆盖），已彻底移除上游的 Cloudflare Worker 转发逻辑，仅在本地对 `initplayback` 返回空 `200` 响应以触发 YouTube 自动回退至 `/youtubei/v1/player`，全程在设备端本地由 [scripts/youtube/youtube.response.js](./scripts/youtube/youtube.response.js) 完成去广告；
+> - `1688.js` 与 `Zhihu.js` 均为纯本地过滤脚本（0 外部网络请求）；`AppleNewsBilingual.v4.js` 翻译请求仅直连微软 Edge 与 Google 官方翻译接口，不经过任何第三方中转服务器。
 
 本地可随时手动执行测试、审计或同步：
 
 ```bash
-# 运行 35 项后门对抗单元测试
+# 运行 44 项后门对抗单元测试
 python3 tools/test_security_audit.py
 
 # 对当前仓库所有资源执行完整安全审计

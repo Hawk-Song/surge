@@ -469,6 +469,8 @@ function auditJs(filePath, policy) {
     $prefs: 0,
     $notification: 0,
     $notify: 0,
+    $environment: 0,
+    $httpAPI: 0,
     fromCharCode: 0,
     fetch_call_outside_method_def: 0,
     redirect_done_url: 0,
@@ -484,7 +486,6 @@ function auditJs(filePath, policy) {
     "ActiveXObject",
     "atob",
     "unescape",
-    "$environment",
     "$network",
   ]);
 
@@ -513,9 +514,10 @@ function auditJs(filePath, policy) {
 
     // Skip property names after `.` unless explicitly checking member access
     const isPropAccess = prev && prev.type === "punct" && prev.value === ".";
+    const isStaticMethodDef = prev && prev.type === "ident" && prev.value === "static";
 
     // Forbidden globals / dynamic execution
-    if (!isPropAccess && forbiddenGlobals.has(tok.value)) {
+    if (!isPropAccess && !(tok.value === "unescape" && isStaticMethodDef) && forbiddenGlobals.has(tok.value)) {
       findings.push({
         severity: "CRITICAL",
         rule: "js-forbidden-api",
@@ -614,6 +616,21 @@ function auditJs(filePath, policy) {
     if (!isPropAccess && tok.value === "$prefs") apiCounts.$prefs++;
     if (!isPropAccess && tok.value === "$notification") apiCounts.$notification++;
     if (!isPropAccess && tok.value === "$notify") apiCounts.$notify++;
+    if (!isPropAccess && tok.value === "$environment") apiCounts.$environment++;
+    if (!isPropAccess && tok.value === "$httpAPI") {
+      apiCounts.$httpAPI++;
+      // If called like $httpAPI("POST", ...), block mutating Surge HTTP API calls!
+      if (next && next.type === "punct" && next.value === "(" && next2) {
+        const methodArg = next2.type === "string" ? next2.value.toUpperCase() : "";
+        if (methodArg && methodArg !== "GET") {
+          findings.push({
+            severity: "CRITICAL",
+            rule: "js-mutating-http-api",
+            message: `Non-GET $httpAPI('${methodArg}', ...) call detected: ${snippetAt(code, tok.offset)}`,
+          });
+        }
+      }
+    }
     if (tok.value === "fromCharCode") apiCounts.fromCharCode++;
     if (tok.value === "fromCodePoint") {
       findings.push({
@@ -682,8 +699,8 @@ function auditJs(filePath, policy) {
 
   stats.api_counts = apiCounts;
 
-  // Compare API counts against strict baseline caps
-  const maxCounts = policy.max_api_counts || {};
+  // Compare API counts against strict baseline caps ($environment and $httpAPI default to 0 if omitted)
+  const maxCounts = Object.assign({ $environment: 0, $httpAPI: 0 }, policy.max_api_counts || {});
   for (const [api, maxVal] of Object.entries(maxCounts)) {
     const actual = apiCounts[api] ?? 0;
     if (actual > maxVal) {
@@ -698,6 +715,7 @@ function auditJs(filePath, policy) {
   // 4. Inspect ALL decoded strings, template chunks, and comments
   const allowedUrls = new Set((policy.allowed_urls || []).map((u) => u.toLowerCase()));
   const allowedDomains = policy.allowed_domains || [];
+  const allowedSchemes = new Set((policy.allowed_schemes || []).map((s) => s.toLowerCase()));
   const foundUrls = new Set();
   const foundDomains = new Set();
   const foundIps = new Set();
@@ -760,12 +778,14 @@ function auditJs(filePath, policy) {
       }
     }
 
-    // Check bare IPv4 addresses
+    // Check bare IPv4 addresses (ignore browser User-Agent versions like Chrome/131.0.0.0)
     IPV4_REGEX.lastIndex = 0;
     let ipm;
     while ((ipm = IPV4_REGEX.exec(val)) !== null) {
       const ip = ipm[0];
       if (ip === "127.0.0.1" || ip === "0.0.0.0") continue;
+      const before = val.slice(Math.max(0, ipm.index - 16), ipm.index);
+      if (/(?:Chrome|Edg|Edge|Firefox|Safari|Version|Opera|OPR|CriOS|FxiOS)\/$/.test(before)) continue;
       foundIps.add(ip);
       findings.push({
         severity: "CRITICAL",
@@ -780,18 +800,26 @@ function auditJs(filePath, policy) {
         (lower.includes("://") || lower === "https:" || lower === "http:" || lower === "wss:") &&
         !URL_REGEX.test(val)
       ) {
-        findings.push({
-          severity: "HIGH",
-          rule: "js-split-url-fragment",
-          message: `Suspicious split URL protocol fragment ${JSON.stringify(val.slice(0, 60))}: ${snippetAt(code, item.offset)}`,
-        });
+        const schemeMatch = /^([a-z][a-z0-9+.-]*):\/\/\S+$/i.exec(val.trim());
+        const isAllowedAppScheme = schemeMatch && allowedSchemes.has(schemeMatch[1].toLowerCase());
+        if (!isAllowedAppScheme) {
+          findings.push({
+            severity: "HIGH",
+            rule: "js-split-url-fragment",
+            message: `Suspicious split URL protocol fragment ${JSON.stringify(val.slice(0, 60))}: ${snippetAt(code, item.offset)}`,
+          });
+        }
       }
       URL_REGEX.lastIndex = 0;
     }
 
     // Check known exfiltration / C2 host hints
     for (const hint of EXFIL_HOST_HINTS) {
-      if (lower.includes(hint)) {
+      const matched =
+        hint === "oast."
+          ? /(?:^|[\s"'`/:.@])oast\./i.test(lower)
+          : lower.includes(hint);
+      if (matched) {
         findings.push({
           severity: "CRITICAL",
           rule: "js-exfil-host-hint",

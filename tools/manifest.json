@@ -270,6 +270,216 @@
           "redirect_done_url": 0
         }
       }
+    },
+    {
+      "id": "apple-news-bilingual-module",
+      "type": "sgmodule",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/Hey-sayiwanna/Surge-Modules/main/AppleNews/AppleNewsBilingual.sgmodule",
+      "local_path": "modules/AppleNewsBilingual.sgmodule",
+      "rewrites": [
+        {
+          "from": "https://raw.githubusercontent.com/Hey-sayiwanna/Surge-Modules/main/AppleNews/AppleNewsBilingual.v4.js",
+          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/apple-news/AppleNewsBilingual.v4.js"
+        }
+      ],
+      "policy": {
+        "allowed_sections": ["Rule", "Script", "MITM"],
+        "require_mitm_append": true,
+        "allowed_mitm_hostnames": ["c.apple.news"],
+        "allowed_script_types": ["http-response"],
+        "allowed_script_paths": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/apple-news/AppleNewsBilingual.v4.js"
+        ],
+        "allowed_pattern_domains": ["c.apple.news"]
+      }
+    },
+    {
+      "id": "apple-news-bilingual-js",
+      "type": "script_js",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/Hey-sayiwanna/Surge-Modules/main/AppleNews/AppleNewsBilingual.v4.js",
+      "local_path": "scripts/apple-news/AppleNewsBilingual.v4.js",
+      "policy": {
+        "max_bytes": 200000,
+        "max_growth_bytes": 60000,
+        "allowed_urls": [
+          "https://edge.microsoft.com/translate/translatetext?from=&to=",
+          "https://translate.googleapis.com/translate_a/single",
+          "https://translate.google.com/"
+        ],
+        "allowed_domains": [
+          "edge.microsoft.com",
+          "translate.googleapis.com",
+          "translate.google.com"
+        ],
+        "max_api_counts": {
+          "$httpClient": 3,
+          "$task.fetch": 2,
+          "$persistentStore": 6,
+          "$prefs": 6,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 2,
+          "fromCharCode": 6,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
+      }
+    },
+    {
+      "id": "1688-module",
+      "type": "sgmodule",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/xingjiu29/1688/refs/heads/main/1688.sgmodule",
+      "local_path": "modules/1688.sgmodule",
+      "rewrites": [
+        {
+          "from": "https://raw.githubusercontent.com/xingjiu29/1688/refs/heads/main/1688.js",
+          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/1688/1688.js"
+        },
+        {
+          "from": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/19/68/a0/1968a03a-9968-6dc9-28e0-b647a836e81b/AppIcon-0-0-1x_U007emarketing-0-6-0-sRGB-85-220.png/512x512bb.jpg",
+          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/1688.jpg"
+        }
+      ],
+      "policy": {
+        "allowed_sections": ["Rule", "URL Rewrite", "Header Rewrite", "Script", "MITM"],
+        "require_mitm_append": true,
+        "allowed_mitm_hostnames": [
+          "*.gds.alibabadns.com",
+          "acs.m.taobao.com",
+          "amdc.m.taobao.com"
+        ],
+        "allowed_script_types": ["http-response"],
+        "allowed_script_paths": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/1688/1688.js"
+        ],
+        "allowed_icon_urls": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/1688.jpg"
+        ],
+        "allowed_pattern_domains": ["taobao.com"]
+      }
+    },
+    {
+      "id": "1688-js",
+      "type": "script_js",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/xingjiu29/1688/refs/heads/main/1688.js",
+      "local_path": "scripts/1688/1688.js",
+      "policy": {
+        "max_bytes": 120000,
+        "max_growth_bytes": 50000,
+        "allowed_urls": [],
+        "allowed_domains": [],
+        "max_api_counts": {
+          "$httpClient": 0,
+          "$task.fetch": 0,
+          "$persistentStore": 2,
+          "$prefs": 4,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 4,
+          "$httpAPI": 0,
+          "fromCharCode": 0,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
+      }
+    },
+    {
+      "id": "1688-icon",
+      "type": "binary_image",
+      "sync": true,
+      "upstream": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/19/68/a0/1968a03a-9968-6dc9-28e0-b647a836e81b/AppIcon-0-0-1x_U007emarketing-0-6-0-sRGB-85-220.png/512x512bb.jpg",
+      "local_path": "assets/icons/1688.jpg",
+      "policy": {
+        "format": "jpeg",
+        "max_bytes": 500000
+      }
+    },
+    {
+      "id": "zhihu-module",
+      "type": "sgmodule",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/xingjiu29/Zhihu/refs/heads/main/Zhihu.sgmodule",
+      "local_path": "modules/Zhihu.sgmodule",
+      "rewrites": [
+        {
+          "from": "https://raw.githubusercontent.com/xingjiu29/Zhihu/refs/heads/main/Zhihu.js",
+          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/zhihu/Zhihu.js"
+        },
+        {
+          "from": "https://raw.githubusercontent.com/xingjiu29/Zhihu/main/Zhihu.png",
+          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Zhihu.png"
+        }
+      ],
+      "policy": {
+        "allowed_sections": ["Rule", "Script", "MITM"],
+        "require_mitm_append": true,
+        "allowed_mitm_hostnames": [
+          "api.zhihu.com",
+          "page-info.zhihu.com",
+          "m-cloud.zhihu.com",
+          "www.zhihu.com",
+          "billboard-er.zhihu.com"
+        ],
+        "allowed_script_types": ["http-request", "http-response"],
+        "allowed_script_paths": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/zhihu/Zhihu.js"
+        ],
+        "allowed_icon_urls": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Zhihu.png"
+        ],
+        "allowed_pattern_domains": ["zhihu.com"]
+      }
+    },
+    {
+      "id": "zhihu-js",
+      "type": "script_js",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/xingjiu29/Zhihu/refs/heads/main/Zhihu.js",
+      "local_path": "scripts/zhihu/Zhihu.js",
+      "policy": {
+        "max_bytes": 180000,
+        "max_growth_bytes": 60000,
+        "allowed_urls": [
+          "https://t.me/XinG9102"
+        ],
+        "allowed_domains": [
+          "zhihu.com",
+          "zhimg.com",
+          "t.me"
+        ],
+        "allowed_schemes": [
+          "zhihu"
+        ],
+        "max_api_counts": {
+          "$httpClient": 0,
+          "$task.fetch": 0,
+          "$persistentStore": 6,
+          "$prefs": 8,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 4,
+          "$httpAPI": 0,
+          "fromCharCode": 2,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
+      }
+    },
+    {
+      "id": "zhihu-icon",
+      "type": "binary_image",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/xingjiu29/Zhihu/main/Zhihu.png",
+      "local_path": "assets/icons/Zhihu.png",
+      "policy": {
+        "format": "png",
+        "max_bytes": 5500000
+      }
     }
   ]
 }

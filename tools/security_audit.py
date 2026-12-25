@@ -90,6 +90,9 @@ FORBIDDEN_RULESET_TYPES = {
 }
 
 ALLOWED_COMPOUND_SUBTYPES = {
+    "AND",
+    "OR",
+    "NOT",
     "PROTOCOL",
     "DEST-PORT",
     "SRC-IP",
@@ -424,7 +427,9 @@ def check_sgmodule(
     text: str,
     res: dict[str, Any],
     mitm_forbidden_keywords: list[str],
+    protected_domains: set[str] | None = None,
 ) -> tuple[list[dict[str, str]], dict[str, Any]]:
+    protected_domains = protected_domains or set()
     findings: list[dict[str, str]] = []
     policy = res.get("policy", {})
     allowed_sections = set(policy.get("allowed_sections", []))
@@ -432,6 +437,7 @@ def check_sgmodule(
     allowed_script_types = set(policy.get("allowed_script_types", []))
     allowed_script_paths = set(policy.get("allowed_script_paths", []))
     allowed_pattern_domains = policy.get("allowed_pattern_domains", [])
+    allowed_icon_urls = set(policy.get("allowed_icon_urls", []))
 
     current_section: str | None = None
     sections_seen: list[str] = []
@@ -443,6 +449,16 @@ def check_sgmodule(
         if not s:
             continue
         if s.startswith("#!"):
+            if s.lower().startswith("#!icon=") and allowed_icon_urls:
+                icon_url = s.split("=", 1)[1].strip()
+                if icon_url not in allowed_icon_urls:
+                    findings.append(
+                        {
+                            "severity": "HIGH",
+                            "rule": "sgmodule-unallowlisted-icon",
+                            "message": f"Module #!icon points to unallowlisted URL '{icon_url}' at L{line_no}",
+                        }
+                    )
             continue
         if s.startswith("#") or s.startswith("//") or s.startswith(";"):
             continue
@@ -597,6 +613,131 @@ def check_sgmodule(
                         }
                     )
 
+        elif current_section == "Rule":
+            if "," not in s:
+                findings.append(
+                    {"severity": "HIGH", "rule": "sgmodule-rule-syntax", "message": f"Invalid [Rule] line at L{line_no}: {s[:100]}"}
+                )
+                continue
+            rule_type, rest = s.split(",", 1)
+            rt_up = rule_type.strip().upper()
+            if rt_up in FORBIDDEN_RULESET_TYPES or rt_up not in ALLOWED_RULESET_TYPES:
+                findings.append(
+                    {
+                        "severity": "CRITICAL",
+                        "rule": "sgmodule-rule-forbidden-type",
+                        "message": f"Disallowed [Rule] type '{rt_up}' in module at L{line_no}: {s[:100]}",
+                    }
+                )
+                continue
+            # Ensure module rules only apply allowlisted policies (default REJECT* only)
+            allowed_rule_policies = {
+                p.upper() for p in policy.get("allowed_rule_policies", ["REJECT", "REJECT-DROP", "REJECT-NO-DROP", "REJECT-TINYGIF"])
+            }
+            if rt_up in {"AND", "OR", "NOT"}:
+                m_pol = re.search(r"\)\s*,\s*([A-Za-z0-9_-]+)(?:\s*,.*)?$", rest.strip())
+                pol = m_pol.group(1).upper() if m_pol else ""
+                sub_types = re.findall(r"\(\s*([A-Z0-9-]+)\s*,", rest, re.IGNORECASE)
+                bad_subs = [st for st in sub_types if st.upper() not in ALLOWED_COMPOUND_SUBTYPES]
+                if bad_subs:
+                    findings.append(
+                        {
+                            "severity": "CRITICAL",
+                            "rule": "sgmodule-rule-forbidden-type",
+                            "message": f"Disallowed compound sub-rule {bad_subs} at L{line_no}",
+                        }
+                    )
+            else:
+                parts = [p.strip() for p in rest.split(",")]
+                pol = parts[1].upper() if len(parts) >= 2 else ""
+                if rt_up in {"DOMAIN", "DOMAIN-SUFFIX"}:
+                    dom_val = parts[0].lower().lstrip(".")
+                    if dom_val in protected_domains:
+                        findings.append(
+                            {
+                                "severity": "CRITICAL",
+                                "rule": "sgmodule-rule-protected-domain",
+                                "message": f"Protected domain '{parts[0]}' blocked in module [Rule] at L{line_no}",
+                            }
+                        )
+            if pol not in allowed_rule_policies:
+                findings.append(
+                    {
+                        "severity": "CRITICAL",
+                        "rule": "sgmodule-rule-disallowed-policy",
+                        "message": f"Module [Rule] uses disallowed policy '{pol}' at L{line_no} (allowed: {sorted(allowed_rule_policies)})",
+                    }
+                )
+
+        elif current_section == "URL Rewrite":
+            # Prevent 302/307/header hijack redirects: only allow explicitly allowlisted reject actions
+            allowed_rw_actions = {
+                a.lower()
+                for a in policy.get(
+                    "allowed_rewrite_actions",
+                    ["reject", "reject-200", "reject-img", "reject-dict", "reject-array", "reject-tinygif", "reject-no-drop"],
+                )
+            }
+            tokens_rw = s.split()
+            action = tokens_rw[-1].lower() if tokens_rw else ""
+            if len(tokens_rw) < 2 or action not in allowed_rw_actions:
+                findings.append(
+                    {
+                        "severity": "CRITICAL",
+                        "rule": "sgmodule-rewrite-disallowed-action",
+                        "message": f"Disallowed [URL Rewrite] action '{action}' at L{line_no} (only {sorted(allowed_rw_actions)} allowed)",
+                    }
+                )
+            elif allowed_pattern_domains:
+                unescaped = tokens_rw[0].replace("\\.", ".").lower()
+                if not any(dom.lower() in unescaped for dom in allowed_pattern_domains):
+                    findings.append(
+                        {
+                            "severity": "CRITICAL",
+                            "rule": "sgmodule-rewrite-broad-pattern",
+                            "message": f"[URL Rewrite] pattern '{tokens_rw[0]}' outside allowlisted domains at L{line_no}",
+                        }
+                    )
+
+        elif current_section == "Header Rewrite":
+            tokens_hr = s.split()
+            if len(tokens_hr) < 4:
+                findings.append(
+                    {"severity": "HIGH", "rule": "sgmodule-header-rewrite-syntax", "message": f"Invalid [Header Rewrite] line at L{line_no}"}
+                )
+                continue
+            direction, pat, op, hdr_name = tokens_hr[0].lower(), tokens_hr[1], tokens_hr[2].lower(), tokens_hr[3].lower()
+            forbidden_headers = {
+                "authorization", "cookie", "set-cookie", "host",
+                "proxy-authorization", "x-forwarded-for", "origin", "referer",
+            }
+            if direction not in {"http-request", "http-response"}:
+                findings.append(
+                    {"severity": "CRITICAL", "rule": "sgmodule-header-rewrite-direction", "message": f"Invalid direction '{direction}' at L{line_no}"}
+                )
+            if op not in {"header-del", "header-replace", "header-add", "header-replace-regex"}:
+                findings.append(
+                    {"severity": "CRITICAL", "rule": "sgmodule-header-rewrite-op", "message": f"Disallowed [Header Rewrite] op '{op}' at L{line_no}"}
+                )
+            if hdr_name in forbidden_headers:
+                findings.append(
+                    {
+                        "severity": "CRITICAL",
+                        "rule": "sgmodule-header-rewrite-sensitive-header",
+                        "message": f"[Header Rewrite] attempts to modify sensitive header '{hdr_name}' at L{line_no}",
+                    }
+                )
+            if allowed_pattern_domains:
+                unescaped = pat.replace("\\.", ".").lower()
+                if not any(dom.lower() in unescaped for dom in allowed_pattern_domains):
+                    findings.append(
+                        {
+                            "severity": "CRITICAL",
+                            "rule": "sgmodule-header-rewrite-broad-pattern",
+                            "message": f"[Header Rewrite] pattern '{pat}' outside allowlisted domains at L{line_no}",
+                        }
+                    )
+
     max_mitm = policy.get("max_mitm_hostnames")
     if max_mitm is not None and len(mitm_hosts) > max_mitm:
         findings.append(
@@ -612,6 +753,35 @@ def check_sgmodule(
         "mitm_host_count": len(mitm_hosts),
         "script_count": len(script_entries),
     }
+
+
+def check_binary_image(path: Path, res: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, Any]]:
+    findings: list[dict[str, str]] = []
+    if not path.exists():
+        return [{"severity": "CRITICAL", "rule": "file-missing", "message": f"Image file missing: {path}"}], {}
+
+    raw = path.read_bytes()
+    size = len(raw)
+    policy = res.get("policy", {})
+    max_bytes = policy.get("max_bytes", 5_500_000)
+    if size == 0:
+        findings.append({"severity": "CRITICAL", "rule": "file-empty", "message": "Image file is empty"})
+    elif size > max_bytes:
+        findings.append(
+            {"severity": "HIGH", "rule": "image-size-limit", "message": f"Image size ({size} B) exceeds max_bytes ({max_bytes})"}
+        )
+
+    is_png = raw.startswith(b"\x89PNG\r\n\x1a\n")
+    is_jpeg = raw.startswith(b"\xff\xd8\xff")
+    expected_fmt = policy.get("format", "").lower()
+    if expected_fmt == "png" and not is_png:
+        findings.append({"severity": "CRITICAL", "rule": "image-invalid-magic", "message": "Expected PNG magic header"})
+    elif expected_fmt in ("jpg", "jpeg") and not is_jpeg:
+        findings.append({"severity": "CRITICAL", "rule": "image-invalid-magic", "message": "Expected JPEG magic header"})
+    elif not (is_png or is_jpeg):
+        findings.append({"severity": "CRITICAL", "rule": "image-invalid-magic", "message": "Unrecognized image header (not PNG/JPEG)"})
+
+    return findings, {"bytes": size, "sha256": sha256_file(path), "format": "png" if is_png else "jpeg" if is_jpeg else "unknown"}
 
 
 def check_script_js(
@@ -677,6 +847,18 @@ def audit_resource(
     protected_domains = {d.lower() for d in manifest.get("protected_domains", [])}
     mitm_forbidden_keywords = manifest.get("mitm_forbidden_keywords", [])
 
+    if res_type == "binary_image":
+        findings, stats = check_binary_image(target_path, res)
+        return {
+            "id": res["id"],
+            "type": res_type,
+            "local_path": res["local_path"],
+            "upstream": res["upstream"],
+            "passed": len(findings) == 0,
+            "findings": findings,
+            "stats": stats,
+        }
+
     text, findings = check_universal(target_path, res_type)
     stats: dict[str, Any] = {}
 
@@ -692,7 +874,7 @@ def audit_resource(
             findings.extend(f)
             stats.update(s)
         elif res_type == "sgmodule":
-            f, s = check_sgmodule(text, res, mitm_forbidden_keywords)
+            f, s = check_sgmodule(text, res, mitm_forbidden_keywords, protected_domains)
             findings.extend(f)
             stats.update(s)
         elif res_type == "script_js":
@@ -740,6 +922,8 @@ def render_markdown_report(results: list[dict[str, Any]]) -> str:
         elif r["type"] == "script_js":
             urls = len(s.get("urls", []))
             detail = f"{s.get('bytes', 0):,} B / {urls} URL(s)"
+        elif r["type"] == "binary_image":
+            detail = f"{s.get('format', 'img').upper()} ({s.get('bytes', 0):,} B)"
         else:
             detail = f"{s.get('bytes', 0):,} B"
         lines.append(f"| `{r['local_path']}` | `{r['type']}` | **{st}** | {detail} | `{sha}` |")
