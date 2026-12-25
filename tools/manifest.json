@@ -602,23 +602,31 @@
     {
       "id": "baidu-netdisk-module",
       "type": "sgmodule",
-      "sync": true,
-      "upstream": "https://raw.githubusercontent.com/QingRex/LoonKissSurge/refs/heads/main/Surge/Beta/百度网盘去广告.beta.sgmodule",
+      "sync": false,
+      "upstream": "local",
       "local_path": "modules/app/BaiduNetdisk.sgmodule",
-      "rewrites": [
-        {
-          "from": "https://raw.githubusercontent.com/luestr/IconResource/main/App_icon/120px/BaiduNetDisk.png",
-          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/BaiduNetDisk.png"
-        }
-      ],
       "policy": {
-        "allowed_sections": ["Body Rewrite", "Map Local", "MITM"],
+        "allowed_sections": ["Rule", "URL Rewrite", "Body Rewrite", "Map Local", "MITM"],
         "require_mitm_append": true,
-        "allowed_mitm_hostnames": ["pan.baidu.com"],
+        "allowed_mitm_hostnames": [
+          "pan.baidu.com",
+          "afd.baidu.com",
+          "ndstatic.cdn.bcebos.com",
+          "staticsns.cdn.bcebos.com",
+          "issuecdn.baidupcs.com",
+          "update.pan.baidu.com"
+        ],
         "allowed_icon_urls": [
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/BaiduNetDisk.png"
         ],
-        "allowed_pattern_domains": ["pan.baidu.com"]
+        "allowed_pattern_domains": [
+          "pan.baidu.com",
+          "afd.baidu.com",
+          "ndstatic.cdn.bcebos.com",
+          "staticsns.cdn.bcebos.com",
+          "issuecdn.baidupcs.com",
+          "update.pan.baidu.com"
+        ]
       }
     },
     {

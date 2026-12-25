@@ -31,7 +31,7 @@
   - 知乎去广告与面板净化模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Zhihu.sgmodule`
   - Reddit 去广告与增强模块（本地合并版）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Reddit.sgmodule`
   - 番茄小说去广告模块（纯规则，无 JS / MITM）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/FanqieNovel.sgmodule`
-  - 百度网盘去广告模块（JQ + Map Local，无 JS）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/BaiduNetdisk.sgmodule`
+  - 百度网盘去广告增强模块（纯 Surge 6 原生规则 + JQ + Map Local，无 JS）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/BaiduNetdisk.sgmodule`
   - 微博去广告与净化模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Weibo.sgmodule`
   - 小红书去广告与去水印模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Xiaohongshu.sgmodule`
   - 抖音去广告、净化与去水印模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Douyin.sgmodule`
@@ -132,7 +132,7 @@
      ```text
      https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/FanqieNovel.sgmodule
      ```
-   - **百度网盘去广告（纯 `[Body Rewrite]` + `[Map Local]`，无 JS）**：
+   - **百度网盘去广告增强版（本地维护合并版：融合多源 2026 规则，移除开屏/回后台等待、首页信息流与卡片推广、金刚区小说短剧及游戏/福利推广，纯 Surge 6 原生 `[Rule]` + `[URL Rewrite]` + `[Body Rewrite]` JQ + `[Map Local]`，无 JS）**：
      ```text
      https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/BaiduNetdisk.sgmodule
      ```
@@ -194,6 +194,7 @@ Surge 负责在网络层拦截广告请求（主配置已设 `show-error-page-fo
 > - [modules/app/Xiaohongshu.sgmodule](./modules/app/Xiaohongshu.sgmodule) 与 [scripts/xiaohongshu/xiaohongshu.js](./scripts/xiaohongshu/xiaohongshu.js) 由本仓库本地维护（同步任务不会覆盖），合并多源 2026 社区规则并修复 9.55+ 评论区去水印与已知崩溃缺陷，全程纯本地 JSON 处理（0 外部网络请求、无冗余 `Env()` 垫片）；
 > - [modules/app/Douyin.sgmodule](./modules/app/Douyin.sgmodule) 与 [scripts/douyin/douyin.js](./scripts/douyin/douyin.js) 由本仓库本地维护（同步任务不会覆盖），融合 2026 社区实测方案并严守 SSL Pinning 边界（绝不解密已锁定的 `api*` 主机），支持 Protobuf 二进制与 BigInt 安全 JSON 双格式过滤、侧边栏/底栏净化及纯 HTML 分享页无水印直存（0 外部网络请求、0 持久化读写、无内联脚本注入）；
 > - [modules/app/Reddit.sgmodule](./modules/app/Reddit.sgmodule) 与 [scripts/reddit/reddit.request.js](./scripts/reddit/reddit.request.js) / [scripts/reddit/reddit.response.js](./scripts/reddit/reddit.response.js) 由本仓库本地维护（同步任务不会覆盖），合并 2026 多源社区规则（覆盖 `cf.gql-fed.reddit.com`、11 类 SDUI 广告卡片、`PdpCommentsAds`、分页游标修复与修复版原生翻译开关），全程纯本地处理（0 外部网络请求、0 持久化读写）；
+> - [modules/app/BaiduNetdisk.sgmodule](./modules/app/BaiduNetdisk.sgmodule) 由本仓库本地维护（同步任务不会覆盖），合并多源 2026 社区规则并升级至 Surge 6 原生语法（`[Rule]` + `[URL Rewrite]` + 空值安全 `http-response-jq` + `[Map Local]`），完全不含 JS 脚本与任何混淆代码（0 外部网络请求，不影响正常文件传输与真实会员权益）；
 > - `1688.js`、`Zhihu.js` 与微博脚本均为纯本地过滤（0 外部网络请求），`番茄小说` / `百度网盘` 模块完全不含 JS 脚本；`AppleNewsBilingual.v4.js` 翻译请求仅直连微软 Edge 与 Google 官方翻译接口，不经过任何第三方中转服务器。
 
 本地可随时手动执行测试、审计、同步或多源巡检：

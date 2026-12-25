@@ -1,32 +1,77 @@
-#!name=百度网盘去广告
-#!desc=移除开屏广告、首页卡片广告、传输页面广告、各类弹窗，精简侧拉抽屉和我的页面。
-#!author=可莉🅥[https://github.com/luestr/ProxyResource/blob/main/README.md]
-#!icon=https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/BaiduNetDisk.png
-#!category=BetaModule
+#!name=百度网盘去广告（增强版）
+#!desc=本地维护合并版：移除开屏广告与启动/回后台等待、首页信息流与卡片推广、金刚区小说/短剧/打印/求职入口、搜索热词热榜、活动弹窗与福利/游戏中心推广；纯 Surge 6 原生规则（Rule + URL Rewrite + Body Rewrite JQ + Map Local），零 JS 脚本、零外部网络请求，不影响网盘文件列表、上传下载、分享与真实会员权益。如未生效请清除 App 缓存或重启 App。
+#!author=Hawk-Song (merged from Kelee, ddgksf2013, fmz200, zirawell, yisaings, ForestofTime, your98k)
+#!category=App 去广告
 #!openUrl=https://apps.apple.com/app/id547166701
-#!tag=去广告
-#!loon_version=3.2.4(787)
-#!homepage=https://hub.kelee.one
-#!date=2026-01-02 06:40:04
+#!raw-url=https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/BaiduNetdisk.sgmodule
+#!date=2026-12-25
+#!icon=https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/BaiduNetDisk.png
+
+[Rule]
+# 百度网盘广告视频 CDN、百青藤与第三方聚合广告/投屏遥测域名（Surge 6 extended-matching + pre-matching，在 DNS/SYN 阶段直接拦截）
+DOMAIN,fc-video.cdn.bcebos.com,REJECT,extended-matching,pre-matching
+DOMAIN,bz-ipdx.baidu.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-WILDCARD,mobads*.baidu.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,zhangyuyidong.cn,REJECT,extended-matching,pre-matching
+DOMAIN,rp.hpplay.cn,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,cpc-service-square.58iclick.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,yunxish.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,cpc-service-square.iggrowth.cn,REJECT-DROP,extended-matching,pre-matching
+# 屏蔽 MITM 目标域名的 UDP/443 QUIC，毫秒级回退 TCP 确保 MITM 去广告与 Map Local 稳定生效
+AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN,pan.baidu.com,extended-matching)),REJECT-NO-DROP
+AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN,afd.baidu.com,extended-matching)),REJECT-NO-DROP
+AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN,ndstatic.cdn.bcebos.com,extended-matching)),REJECT-NO-DROP
+AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN,staticsns.cdn.bcebos.com,extended-matching)),REJECT-NO-DROP
+AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN,issuecdn.baidupcs.com,extended-matching)),REJECT-NO-DROP
+AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN,update.pan.baidu.com,extended-matching)),REJECT-NO-DROP
+
+[URL Rewrite]
+# 拦截广告埋点、统计上报与非 JSON 广告静态资源（afd/entry 由下方 Map Local 返回 200 空 JSON 实现秒启动）
+^https?:\/\/afd\.baidu\.com\/(?!afd\/entry(?:\?|$)) - reject
+^https?:\/\/pan\.baidu\.com\/api\/(?:analytics|operate\/trace\/set)(?:\/|\?|$) - reject
+^https?:\/\/update\.pan\.baidu\.com\/statistics(?:\/|\?|$) - reject
+^https?:\/\/ndstatic\.cdn\.bcebos\.com\/activity\/welfare(?:\/|\?|$) - reject
+^https?:\/\/issuecdn\.baidupcs\.com\/issue\/netdisk\/(?:guanggao|ts_ad\/|.*(?:guanggao|splash|advert|\/ad\/)) - reject
 
 [Body Rewrite]
-http-response-jq ^https:\/\/pan\.baidu\.com\/feed\/kingkongdistrict\? '.data.data |= map(select(.type != "novel" and .type != "shortplay" and .type != "print" and .type != "job_hunt"))'
+# 首页金刚区精简：移除小说、短剧、打印、求职推广入口，保留相册/视频/文档/备份等核心入口（空值安全）
+http-response-jq ^https?:\/\/pan\.baidu\.com\/feed\/kingkongdistrict(?:\?|$) 'if (type == "object" and (.data | type) == "object" and (.data.data | type) == "array") then .data.data |= map(select(type != "object" or (.type != "novel" and .type != "shortplay" and .type != "print" and .type != "job_hunt"))) else . end'
+
+# 首页信息流卡片净化：移除广告与营销推广卡片，仅保留 product / recent 正常业务卡片
+http-response-jq ^https?:\/\/pan\.baidu\.com\/feed\/cardinfos(?:\?|$) 'if (type == "object" and (.data | type) == "object" and (.data.cards | type) == "array") then .data.cards |= map(select(type == "object" and (.source == "product" or .source == "recent"))) else . end'
+
+# 「我的」页面任务与签到推广列表净化：清空任务列表同时保留外层结构防报错
+http-response-jq ^https?:\/\/pan\.baidu\.com\/api\/taskscore\/tasklist(?:\?|$) 'if (type == "object" and (.result | type) == "object") then .result.list = [] else . end'
 
 [Map Local]
-^https:\/\/pan\.baidu\.com\/api\/getconfig\? data-type=text data="{}" status-code=200 header="Content-Type:application/json"
+# 开屏广告、热启动广告与系统推广配置（返回 200 空 JSON + no-store，实现秒启动并避免回退本地缓存广告）
+^https?:\/\/afd\.baidu\.com\/afd\/entry(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
+^https?:\/\/pan\.baidu\.com\/api\/getconfig(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
+^https?:\/\/pan\.baidu\.com\/api\/getsyscfg(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
+^https?:\/\/pan\.baidu\.com\/rest\/\d+(?:\.\d+)?\/pcs\/ad(?:v|x)?(?:\/|\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
+^https?:\/\/pan\.baidu\.com\/buy\/ad\/ data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
+^https?:\/\/pan\.baidu\.com\/rest\/[^/]+\/membership\/(?:proxy\/)?guide(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
 
-^https:\/\/pan\.baidu\.com\/api\/getsyscfg\? data-type=text data="{}" status-code=200 header="Content-Type:application/json"
+# 活动弹窗、福利专区、游戏中心、侧拉抽屉与「我的」页面营销项净化
+^https?:\/\/pan\.baidu\.com\/act\/api\/activityentry(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
+^https?:\/\/pan\.baidu\.com\/act\/v\d+\/(?:bchannel|welfare)\/list(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
+^https?:\/\/pan\.baidu\.com\/act\/v\d+\/gamecenter\/ data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
+^https?:\/\/pan\.baidu\.com\/rest\/\d+(?:\.\d+)?\/membership\/user\?(?:[^#]*&)?method=gamecenter(?:&|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
+^https?:\/\/pan\.baidu\.com\/api\/plugin\/get(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
+^https?:\/\/pan\.baidu\.com\/coins\/center\/notice(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
+^https?:\/\/pan\.baidu\.com\/api\/useractivity\/activity(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
+^https?:\/\/pan\.baidu\.com\/pmall\/order\/privilege\/info(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
+^https?:\/\/pan\.baidu\.com\/api\/certuser\/get(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
+^https?:\/\/pan\.baidu\.com\/component\/view\/(?:1510|1130)\?(?:vip|from) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
 
-^https:\/\/pan\.baidu\.com\/api\/taskscore\/tasklist\? data-type=text data="{}" status-code=200 header="Content-Type:application/json"
+# 搜索页热词填词、热搜榜、短剧与推荐流净化
+^https?:\/\/pan\.baidu\.com\/recommend\/query\/list(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
+^https?:\/\/pan\.baidu\.com\/recommend\/shortseries\/list(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
+^https?:\/\/pan\.baidu\.com\/feed\/hotlist(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
+^https?:\/\/pan\.baidu\.com\/queryintent\/queryhint(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
 
-^https:\/\/pan\.baidu\.com\/act\/api\/activityentry\? data-type=text data="{}" status-code=200 header="Content-Type:application/json"
-
-^https:\/\/pan\.baidu\.com\/rest\/\d\.\d\/pcs\/adv\? data-type=text data="{}" status-code=200 header="Content-Type:application/json"
-
-^https:\/\/pan\.baidu\.com\/api\/plugin\/get\? data-type=text data="{}" status-code=200 header="Content-Type:application/json"
-
-^https:\/\/pan\.baidu\.com\/recommend\/query\/list\? data-type=text data="{}" status-code=200 header="Content-Type:application/json"
+# 横幅广告图片（返回 1x1 透明 GIF 避免界面破图）
+^https?:\/\/staticsns\.cdn\.bcebos\.com\/amis\/.+\/banner\.png(?:\?|$) data-type=tiny-gif status-code=200
 
 [MITM]
-hostname = %APPEND% pan.baidu.com
-
+hostname = %APPEND% pan.baidu.com, afd.baidu.com, ndstatic.cdn.bcebos.com, staticsns.cdn.bcebos.com, issuecdn.baidupcs.com, update.pan.baidu.com

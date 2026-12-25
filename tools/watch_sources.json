@@ -373,25 +373,53 @@
       "id": "baidu-netdisk",
       "name": "百度网盘",
       "priority": "normal",
-      "owned_locally": false,
+      "owned_locally": true,
       "local_module": "modules/app/BaiduNetdisk.sgmodule",
       "local_scripts": [],
       "watch_sources": [
-        {
-          "label": "QingRex/LoonKissSurge (当前主上游)",
-          "repo": "QingRex/LoonKissSurge",
-          "branch": "main",
-          "module_path": "Surge/Beta/百度网盘去广告.beta.sgmodule",
-          "script_paths": [],
-          "notes": "当前每日同步上游（JQ + Map Local，无 JS）"
-        },
         {
           "label": "Repcz/Tool (Kelee)",
           "repo": "Repcz/Tool",
           "branch": "X",
           "module_path": "Surge/Module/Kelee/BaiduNetDisk_remove_ads.sgmodule",
           "script_paths": [],
-          "notes": "Kelee 百度网盘规则对照"
+          "notes": "Kelee 最新百度网盘规则对照（2026-10+）"
+        },
+        {
+          "label": "ForestofTime/Surge",
+          "repo": "ForestofTime/Surge",
+          "branch": "main",
+          "module_path": "Module/BaiduNetDisk.sgmodule",
+          "script_paths": [
+            "JS/BaiduNetDiskAds.js"
+          ],
+          "notes": "ddgksf2013 规则 Surge 原生整理与首页卡片净化对照"
+        },
+        {
+          "label": "yisaings/surge",
+          "repo": "yisaings/surge",
+          "branch": "main",
+          "module_path": "baidupan/baidupan.sgmodule",
+          "script_paths": [
+            "baidupan/baidupan-ad.js"
+          ],
+          "notes": "游戏中心/广告 SDK/埋点与新版开屏配置对照"
+        },
+        {
+          "label": "Polly-ai/Wynston (ddgksf2013 对照)",
+          "repo": "Polly-ai/Wynston",
+          "branch": "main",
+          "module_path": "Surge/Module/bdpan.ads.sgmodule",
+          "script_paths": [],
+          "notes": "ddgksf2013 V1.0.5 规则映射与运行时行为对照（注意：原 JS 混淆不可直接引入）"
+        },
+        {
+          "label": "fmz200/wool_scripts",
+          "repo": "fmz200/wool_scripts",
+          "branch": "main",
+          "module_path": "Surge/module/split/partB/BaiduNetdisk.sgmodule",
+          "script_paths": [],
+          "notes": "fmz200 百度网盘模块对照"
         },
         {
           "label": "zirawell/R-Store",
@@ -404,12 +432,12 @@
           "notes": "R-Store 百度网盘去广告对照"
         },
         {
-          "label": "fmz200/wool_scripts",
-          "repo": "fmz200/wool_scripts",
+          "label": "QingRex/LoonKissSurge (原上游参考)",
+          "repo": "QingRex/LoonKissSurge",
           "branch": "main",
-          "module_path": "Surge/module/split/partB/BaiduNetdisk.sgmodule",
+          "module_path": "Surge/Beta/百度网盘去广告.beta.sgmodule",
           "script_paths": [],
-          "notes": "fmz200 百度网盘模块对照"
+          "notes": "原同步上游（JQ + Map Local，无 JS）"
         }
       ],
       "github_search_queries": [
