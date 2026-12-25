@@ -1,0 +1,43 @@
+#!name=X (Twitter) 去广告与净化（增强版）
+#!desc=本地维护合并版：针对 X / Twitter 网页版（macOS 浏览器、iOS Safari 与「添加到主屏幕」PWA）深度移除首页/搜索/个人主页/推文评论区/社群/列表中的推广推文、推广趋势、多卡片广告轮播、视频前贴片（VMAP）及 Premium/Grok 推广卡片，并拦截 2026 新版广告与遥测上报；同时在规则层屏蔽独立广告与统计域名，安全兼容原生 X App（刻意不对 api.x.com / api.twitter.com 开启 MITM，避免触发原生 App 的 SSL Pinning 证书锁定断网）。零外部网络请求。
+#!author=Hawk-Song (merged from nnkk000023, devchristian1337, fmz200, zirawell, justyura, uAssets, AgebypassX)
+#!category=Web 去广告
+#!raw-url=https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/web/X.sgmodule
+#!date=2026-12-25
+#!icon=https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/X.png
+#!arguments=removeUpsell:true,removeRecommendations:false,removeAdCarousels:true,unlockSensitiveMedia:false,debugLog:false
+#!arguments-desc=- removeUpsell：[true, false] 移除时间线内插入的 X Premium / Grok / 认证订阅推广卡片（默认开启）\n- removeRecommendations：[true, false] 移除「推荐关注 / Who to follow」「推荐订阅 / 话题 / 社群 / 列表」等推荐模块（默认关闭）\n- removeAdCarousels：[true, false] 移除多卡片广告轮播模块（Carousel，默认开启）\n- unlockSensitiveMedia：[true, false] 本地解除敏感媒体模糊遮罩与年龄限制插屏提示（纯 JSON 展示字段处理，默认关闭）\n- debugLog：[true, false] 在 Surge 脚本日志中输出每次拦截移除的条目统计（默认关闭）
+
+[Rule]
+# 独立广告、竞价与统计遥测域名（Surge 6 extended-matching + pre-matching，原生 X App 与网页版均可安全生效）
+DOMAIN,ads.x.com,REJECT,extended-matching,pre-matching
+DOMAIN,ads-api.x.com,REJECT,extended-matching,pre-matching
+DOMAIN,analytics.x.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,scribe.x.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,ads.twitter.com,REJECT,extended-matching,pre-matching
+DOMAIN,ads-api.twitter.com,REJECT,extended-matching,pre-matching
+DOMAIN,ads-bidder-api.twitter.com,REJECT,extended-matching,pre-matching
+DOMAIN,analytics.twitter.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,ads-twitter.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,p.twitter.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,scribe.twitter.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,syndication.twitter.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,syndication-o.twitter.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,urls.api.twitter.com,REJECT-DROP,extended-matching,pre-matching
+# 精准屏蔽 X 网页端域名 UDP/443 QUIC，毫秒级回退 HTTPS/TCP 确保 MITM 稳定生效（不触碰 api.x.com / api.twitter.com）
+AND,((PROTOCOL,UDP),(DEST-PORT,443),(OR,((DOMAIN,x.com,extended-matching),(DOMAIN,mobile.x.com,extended-matching),(DOMAIN,twitter.com,extended-matching),(DOMAIN,mobile.twitter.com,extended-matching)))),REJECT-NO-DROP
+
+[Map Local]
+# 拦截网页端广告曝光归因与 2025/2026 行为遥测上报（含新版 graphql/user_flow.json 与 error_log.json，不影响私信 live_pipeline、通知 badge_count 及登录 onboarding）
+^https?:\/\/(?:mobile\.)?(?:x\.com|twitter\.com)\/i\/api\/1\.1\/(?:promoted_content\/log\.json|jot\/(?:client_event\.json|ces\/p2|error_log\.json)|graphql\/(?:user_flow|error_log)\.json)(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json"
+
+[Script]
+# GraphQL 时间线、推文详情回复、搜索、探索、主页、列表与社群深度净化
+x-graphql-ads = type=http-response, pattern=^https?:\/\/(?:mobile\.)?(?:x\.com|twitter\.com)\/i\/api\/graphql\/[\w-]+\/(?:\w*Timeline\w*|TweetDetail|TweetResultByRestId|ExplorePage|GenericTimelineById|UserTweets\w*|UserMedia|UserHighlightsTweets|Likes|Bookmarks|ImmersiveMedia|TopicLandingPage|SidebarUserRecommendations|ProfileSpotlightsQuery|Notifications\w*)(?:\?|$), script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/x/x.js, requires-body=true, max-size=5242880, timeout=15, argument="removeUpsell={{{removeUpsell}}}&removeRecommendations={{{removeRecommendations}}}&removeAdCarousels={{{removeAdCarousels}}}&unlockSensitiveMedia={{{unlockSensitiveMedia}}}&debugLog={{{debugLog}}}"
+
+# REST v1.1 / v2 趋势、时间线、视频前贴片（VMAP）配置与直播活动净化
+x-rest-ads = type=http-response, pattern=^https?:\/\/(?:mobile\.)?(?:x\.com|twitter\.com)\/i\/api\/(?:1\.1|2)\/(?:timeline\/|guide\.json|search\/adaptive\.json|conversation\/|notifications\/|videos\/tweet\/config\/|live_event\/), script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/x/x.js, requires-body=true, max-size=5242880, timeout=15, argument="removeUpsell={{{removeUpsell}}}&removeRecommendations={{{removeRecommendations}}}&removeAdCarousels={{{removeAdCarousels}}}&unlockSensitiveMedia={{{unlockSensitiveMedia}}}&debugLog={{{debugLog}}}"
+
+[MITM]
+# 仅解密 X / Twitter 网页端域名，切勿加入 api.x.com / api.twitter.com（原生 X iOS App 启用了 SSL Pinning 证书锁定）
+hostname = %APPEND% x.com, mobile.x.com, twitter.com, mobile.twitter.com

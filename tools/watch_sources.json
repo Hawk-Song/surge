@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Curated multi-source watch list and GitHub discovery queries for all 9 App Surge modules in Hawk-Song/surge",
+  "description": "Curated multi-source watch list and GitHub discovery queries for all 10 App/Web Surge modules in Hawk-Song/surge",
   "modules": [
     {
       "id": "xiaohongshu",
@@ -522,6 +522,81 @@
       ],
       "github_search_queries": [
         "extension:sgmodule \"c.apple.news\""
+      ]
+    },
+    {
+      "id": "x",
+      "name": "X (Twitter) 网页版",
+      "priority": "high",
+      "owned_locally": true,
+      "local_module": "modules/web/X.sgmodule",
+      "local_scripts": [
+        "scripts/x/x.js"
+      ],
+      "ignored_rules": [
+        "DOMAIN:api.x.com",
+        "DOMAIN:api.twitter.com"
+      ],
+      "watch_sources": [
+        {
+          "label": "fmz200/wool_scripts (XWebAds)",
+          "repo": "fmz200/wool_scripts",
+          "branch": "main",
+          "module_path": "Surge/module/split/partX/XWebAds.sgmodule",
+          "script_paths": [
+            "Scripts/X/X_ads.js"
+          ],
+          "notes": "X 网页版 GraphQL 去广告参考上游"
+        },
+        {
+          "label": "fmz200/wool_scripts (Twitter)",
+          "repo": "fmz200/wool_scripts",
+          "branch": "main",
+          "module_path": "Surge/module/split/partT/Twitter.sgmodule",
+          "script_paths": [],
+          "notes": "Twitter 独立广告域名规则参考"
+        },
+        {
+          "label": "zirawell/R-Store",
+          "repo": "zirawell/R-Store",
+          "branch": "main",
+          "module_path": "Rule/Surge/Adblock/App/T/Twitter/twitter.sgmodule",
+          "script_paths": [],
+          "notes": "Surge 5.14+/6 Twitter 广告域名与 extended-matching/pre-matching 规则"
+        },
+        {
+          "label": "nnkk000023/X-loon",
+          "repo": "nnkk000023/X-loon",
+          "branch": "main",
+          "module_path": "X-AdBlock-Web.lpx",
+          "script_paths": [
+            "scripts/x-adblock.js"
+          ],
+          "notes": "2026 全量 GraphQL/REST 净化与视频 VMAP 前贴片清理参考"
+        },
+        {
+          "label": "devchristian1337/loon-plugins",
+          "repo": "devchristian1337/loon-plugins",
+          "branch": "main",
+          "module_path": "Plugins/X.lpx",
+          "script_paths": [
+            "Scripts/X/x-adblock.js"
+          ],
+          "notes": "真机抓包验证的 X 网页版广告与 Carousel 轮播广告过滤参考"
+        },
+        {
+          "label": "justyura/surge-modules",
+          "repo": "justyura/surge-modules",
+          "branch": "main",
+          "module_path": "ads/twitter.sgmodule",
+          "script_paths": [
+            "scripts/x.js"
+          ],
+          "notes": "通用递归 promoted 识别与空模块清理参考"
+        }
+      ],
+      "github_search_queries": [
+        "extension:sgmodule \"x.com/i/api/graphql\" OR \"HomeTimeline\""
       ]
     }
   ]

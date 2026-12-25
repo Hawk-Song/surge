@@ -27,7 +27,7 @@ class TestDiscoverModuleUpdates(unittest.TestCase):
 
     def test_watch_sources_local_paths_exist(self) -> None:
         modules = self.watch_cfg.get("modules", [])
-        self.assertEqual(len(modules), 9, "Expected all 9 App modules in watch_sources.json")
+        self.assertEqual(len(modules), 10, "Expected all 10 App/Web modules in watch_sources.json")
         seen_ids = set()
         for mod in modules:
             self.assertNotIn(mod["id"], seen_ids)
