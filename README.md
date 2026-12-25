@@ -155,9 +155,12 @@ Surge 负责在网络层拦截广告请求（主配置已设 `show-error-page-fo
 
 ---
 
-## 自动同步与后门安全审计
+## 自动同步、多源巡检与后门安全审计
 
-本仓库通过 GitHub Actions 工作流 [.github/workflows/sync-resources.yml](./.github/workflows/sync-resources.yml) 每日定时（UTC `06:00`）自动同步上游资源，并支持在 Actions 页面手动触发（`workflow_dispatch`）。
+本仓库配备两套互补的自动化机制：
+
+1. **每日安全同步**（[.github/workflows/sync-resources.yml](./.github/workflows/sync-resources.yml)）：每日 UTC `06:00` 自动拉取已登记的规则集、图标及上游同步模块，经多层后门审计通过后自动更新仓库（本地维护的 `YouTube.Enhance` 与 `Xiaohongshu` 不会被覆盖，但每次仍接受审计）。
+2. **每周多源巡检与新方案发现**（[.github/workflows/discover-module-updates.yml](./.github/workflows/discover-module-updates.yml) + [tools/discover_module_updates.py](./tools/discover_module_updates.py) + [tools/watch_sources.json](./tools/watch_sources.json)）：每周日 UTC `15:00` 覆盖全部 9 个 App 模块（重点包括本地维护的小红书与 YouTube），自动对比多源社区参考仓库最新提交、执行 GitHub 全网新仓库发现、提取新增规则/接口差异并调用 `js_ast_audit.mjs` 完成静态安全预审（绝不执行第三方代码）。该工作流严格只读，发现可关注更新时仅自动刷新 `module-discovery` GitHub Issue，配合周度 AI 定时审查后以 **Pull Request** 提交供人工 Review 合并。
 
 ### 多层后门检测（Fail-Closed 强拦截机制）
 
@@ -186,17 +189,20 @@ Surge 负责在网络层拦截广告请求（主配置已设 `show-error-page-fo
 > - [modules/app/Xiaohongshu.sgmodule](./modules/app/Xiaohongshu.sgmodule) 与 [scripts/xiaohongshu/xiaohongshu.js](./scripts/xiaohongshu/xiaohongshu.js) 由本仓库本地维护（同步任务不会覆盖），合并多源 2026 社区规则并修复 9.55+ 评论区去水印与已知崩溃缺陷，全程纯本地 JSON 处理（0 外部网络请求、无冗余 `Env()` 垫片）；
 > - `1688.js`、`Zhihu.js` 与微博脚本均为纯本地过滤（0 外部网络请求），`Reddit` / `番茄小说` / `百度网盘` 模块完全不含 JS 脚本；`AppleNewsBilingual.v4.js` 翻译请求仅直连微软 Edge 与 Google 官方翻译接口，不经过任何第三方中转服务器。
 
-本地可随时手动执行测试、审计或同步：
+本地可随时手动执行测试、审计、同步或多源巡检：
 
 ```bash
-# 运行 48 项后门对抗单元测试
-python3 tools/test_security_audit.py
+# 运行全部安全审计与多源巡检单元测试
+python3 -m unittest tools/test_security_audit.py tools/test_discover_module_updates.py
 
 # 对当前仓库所有资源执行完整安全审计
 python3 tools/security_audit.py
 
 # 仅拉取并审计（不修改仓库文件）
 python3 tools/sync_resources.py --dry-run
+
+# 手动运行 9 个 App 模块多源更新与安全预审巡检（支持 --module xiaohongshu 单独检查）
+python3 tools/discover_module_updates.py
 ```
 
 ---

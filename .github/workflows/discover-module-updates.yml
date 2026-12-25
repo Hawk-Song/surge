@@ -1,0 +1,114 @@
+name: Discover Surge App Module Updates
+
+on:
+  schedule:
+    # 每周日 UTC 15:00（美西周日 07:00 PST / 08:00 PDT，北京时间周日 23:00）
+    - cron: "0 15 * * 0"
+  workflow_dispatch:
+    inputs:
+      module:
+        description: "仅巡检指定模块 ID（留空则巡检全部 9 个 App 模块，如 xiaohongshu、youtube）"
+        required: false
+        default: ""
+        type: string
+      include_search:
+        description: "是否启用 GitHub 全网代码检索发现新仓库"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: discover-surge-module-updates
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          # Need full history on modules/scripts so git log -1 returns accurate local update timestamps
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run discovery script unit tests
+        run: python3 -m unittest tools/test_discover_module_updates.py
+
+      - name: Scan watched upstreams and pre-audit candidate updates
+        id: discover
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TARGET_MODULE: ${{ inputs.module || '' }}
+          INCLUDE_SEARCH: ${{ inputs.include_search }}
+        run: |
+          set -euo pipefail
+          ARGS=(--report-md /tmp/discovery-report.md --report-json /tmp/discovery-report.json)
+          if [ -n "$TARGET_MODULE" ]; then
+            ARGS+=(--module "$TARGET_MODULE")
+          fi
+          if [ "$INCLUDE_SEARCH" = "false" ]; then
+            ARGS+=(--no-search)
+          fi
+          python3 tools/discover_module_updates.py "${ARGS[@]}"
+
+          ACTIONABLE=$(python3 -c 'import json; print(json.load(open("/tmp/discovery-report.json"))["actionable_count"])')
+          echo "actionable_count=${ACTIONABLE}" >> "$GITHUB_OUTPUT"
+          cat /tmp/discovery-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload structured discovery report artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: module-discovery-report
+          path: |
+            /tmp/discovery-report.md
+            /tmp/discovery-report.json
+          retention-days: 30
+
+      - name: Publish or update GitHub Issue when actionable updates are found
+        if: steps.discover.outputs.actionable_count != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ACTIONABLE_COUNT: ${{ steps.discover.outputs.actionable_count }}
+        run: |
+          set -euo pipefail
+          gh label create "module-discovery" \
+            --description "Weekly multi-source Surge App module update discovery & security pre-audit report" \
+            --color "0e8a16" 2>/dev/null || true
+
+          ISSUE_TITLE="[Module Discovery] Surge App 模块上游更新与新方案巡检报告"
+          {
+            echo "以下为本周多源巡检发现的可关注上游更新与静态安全预审摘要（**本工作流只读，不自动修改代码**；后续由周日 AI 定时任务或人工审查后以 PR 提交）。"
+            echo ""
+            echo "- Workflow Run: ${RUN_URL}"
+            echo ""
+            cat /tmp/discovery-report.md
+          } > /tmp/discovery-issue.md
+
+          EXISTING=$(gh issue list --state open --label "module-discovery" --search "${ISSUE_TITLE} in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$EXISTING" ]; then
+            gh issue edit "$EXISTING" --body-file /tmp/discovery-issue.md
+            gh issue comment "$EXISTING" --body "已刷新最新周度巡检报告（发现 ${ACTIONABLE_COUNT} 个模块存在候选更新）：${RUN_URL}"
+          else
+            gh issue create \
+              --title "${ISSUE_TITLE}" \
+              --label "module-discovery" \
+              --body-file /tmp/discovery-issue.md
+          fi
+
+      - name: Print discovery summary
+        run: echo "Actionable modules found: ${{ steps.discover.outputs.actionable_count }}"

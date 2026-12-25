@@ -1,0 +1,447 @@
+{
+  "version": 1,
+  "description": "Curated multi-source watch list and GitHub discovery queries for all 9 App Surge modules in Hawk-Song/surge",
+  "modules": [
+    {
+      "id": "xiaohongshu",
+      "name": "小红书 / RedNote",
+      "priority": "high",
+      "owned_locally": true,
+      "local_module": "modules/app/Xiaohongshu.sgmodule",
+      "local_scripts": [
+        "scripts/xiaohongshu/xiaohongshu.js"
+      ],
+      "ignored_rules": [
+        "DOMAIN:apm-native.xiaohongshu.com"
+      ],
+      "ignored_endpoints": [
+        "/note/detailfeed/preload",
+        "/api/nike/update/check"
+      ],
+      "watch_sources": [
+        {
+          "label": "fmz200/wool_scripts",
+          "repo": "fmz200/wool_scripts",
+          "branch": "main",
+          "module_path": "Surge/module/split/partX/Xiaohongshu.sgmodule",
+          "script_paths": [
+            "Scripts/xiaohongshu/xiaohongshu.js"
+          ],
+          "notes": "原上游，含搜索/开屏/图片视频水印/画质增强"
+        },
+        {
+          "label": "Repcz/Tool (RuCu6 / Kelee)",
+          "repo": "Repcz/Tool",
+          "branch": "X",
+          "module_path": "Surge/Module/Kelee/RedPaper_remove_ads.sgmodule",
+          "script_paths": [
+            "Loon/Script/RedPaper/RedPaper_remove_ads.js"
+          ],
+          "notes": "RuCu6 核心脚本与 Kelee 模块（无 Chavy Env）"
+        },
+        {
+          "label": "zirawell/R-Store",
+          "repo": "zirawell/R-Store",
+          "branch": "main",
+          "module_path": "Rule/Surge/Adblock/App/X/小红书/xiaohongshu.sgmodule",
+          "script_paths": [
+            "Res/Scripts/AntiAd/xiaohongshu.js"
+          ],
+          "notes": "Surge 5.14+/6 现代规则、HTTPDNS 与广告域名覆盖"
+        },
+        {
+          "label": "xchun5678/surge",
+          "repo": "xchun5678/surge",
+          "branch": "main",
+          "module_path": "RedNote-AllInOne.sgmodule",
+          "script_paths": [
+            "rednote-comment-fix.js"
+          ],
+          "notes": "RedNote 9.55+ 评论区实况/视频去水印补丁与海外版 rnote.com 适配"
+        },
+        {
+          "label": "elliotl1l/surge-modules",
+          "repo": "elliotl1l/surge-modules",
+          "branch": "main",
+          "module_path": "xiaohongshu.sgmodule",
+          "script_paths": [
+            "scripts/xiaohongshu.js"
+          ],
+          "notes": "低耗电纯净去广告与防重试风暴调优"
+        },
+        {
+          "label": "master-zen/Net-Link",
+          "repo": "master-zen/Net-Link",
+          "branch": "main",
+          "module_path": "Surge/Module/XiaohongshuADBlacklist.sgmodule",
+          "script_paths": [
+            "Surge/Scripts/xiaohongshu-ad.js"
+          ],
+          "notes": "通用广告字段识别与 fail-open 实现"
+        },
+        {
+          "label": "QingRex/LoonKissSurge",
+          "repo": "QingRex/LoonKissSurge",
+          "branch": "main",
+          "module_path": "Surge/Beta/小红书去广告.beta.sgmodule",
+          "script_paths": [],
+          "notes": "LoonKissSurge Beta 转换版"
+        }
+      ],
+      "github_search_queries": [
+        "extension:sgmodule \"edith.xiaohongshu.com\" OR \"edith.rnote.com\""
+      ]
+    },
+    {
+      "id": "youtube",
+      "name": "YouTube / YouTube Music",
+      "priority": "high",
+      "owned_locally": true,
+      "local_module": "modules/app/YouTube.Enhance.sgmodule",
+      "local_scripts": [
+        "scripts/youtube/youtube.response.js",
+        "scripts/youtube/youtube.request.js"
+      ],
+      "watch_sources": [
+        {
+          "label": "Maasea/sgmodule",
+          "repo": "Maasea/sgmodule",
+          "branch": "master",
+          "module_path": "YouTube.Enhance.sgmodule",
+          "script_paths": [
+            "Script/Youtube/youtube.response.js",
+            "Script/Youtube/youtube.request.js"
+          ],
+          "notes": "主脚本上游（注意：youtube.request.js 含 Cloudflare Worker，合并时须保持纯本地回退）"
+        },
+        {
+          "label": "zirawell/R-Store",
+          "repo": "zirawell/R-Store",
+          "branch": "main",
+          "module_path": "Rule/Surge/Adblock/App/Y/Youtube/youtube.sgmodule",
+          "script_paths": [
+            "Res/Scripts/AntiAd/youtube.js"
+          ],
+          "notes": "替代轻量去广告方案参考"
+        },
+        {
+          "label": "master-zen/Net-Link",
+          "repo": "master-zen/Net-Link",
+          "branch": "main",
+          "module_path": "Surge/Module/YouTubeADBlacklist.sgmodule",
+          "script_paths": [
+            "Surge/Scripts/youtube-integrated.js"
+          ],
+          "notes": "集成版参考（注意：含 Maasea Cloudflare Worker 地址，不可直接引入外链）"
+        },
+        {
+          "label": "fmz200/wool_scripts",
+          "repo": "fmz200/wool_scripts",
+          "branch": "main",
+          "module_path": "Surge/module/split/partY/YouTube.sgmodule",
+          "script_paths": [
+            "Scripts/YouTube/response.js",
+            "Scripts/YouTube/request.js"
+          ],
+          "notes": "fmz200 YouTube 拆分模块参考"
+        },
+        {
+          "label": "QingRex/LoonKissSurge",
+          "repo": "QingRex/LoonKissSurge",
+          "branch": "main",
+          "module_path": "Surge/Official/Youtube (Music) Enhance.official.sgmodule",
+          "script_paths": [],
+          "notes": "LoonKissSurge 官方整理版"
+        }
+      ],
+      "github_search_queries": [
+        "extension:sgmodule \"youtubei.googleapis.com\" \"googlevideo.com\""
+      ]
+    },
+    {
+      "id": "weibo",
+      "name": "微博",
+      "priority": "normal",
+      "owned_locally": false,
+      "local_module": "modules/app/Weibo.sgmodule",
+      "local_scripts": [
+        "scripts/weibo/weibo_ads.js",
+        "scripts/weibo/weibo_main.js",
+        "scripts/weibo/weibo_vip.js",
+        "scripts/weibo/weibo_launch.js",
+        "scripts/weibo/zmq_weibo_main.js"
+      ],
+      "watch_sources": [
+        {
+          "label": "fmz200/wool_scripts (当前主上游)",
+          "repo": "fmz200/wool_scripts",
+          "branch": "main",
+          "module_path": "Surge/module/split/partW/WeiBo.sgmodule",
+          "script_paths": [
+            "Scripts/weibo/weibo_ads.js",
+            "Scripts/weibo/weibo_main.js",
+            "Scripts/weibo/weibo_vip.js"
+          ],
+          "notes": "当前每日同步上游"
+        },
+        {
+          "label": "zirawell/R-Store",
+          "repo": "zirawell/R-Store",
+          "branch": "main",
+          "module_path": "Rule/Surge/Adblock/App/W/微博/weibo.sgmodule",
+          "script_paths": [
+            "Res/Scripts/AntiAd/weibo.js"
+          ],
+          "notes": "Surge 6 现代语法与广告规则补充参考"
+        },
+        {
+          "label": "elliotl1l/surge-modules",
+          "repo": "elliotl1l/surge-modules",
+          "branch": "main",
+          "module_path": "weibo.sgmodule",
+          "script_paths": [],
+          "notes": "高能效低耗电规则参考"
+        },
+        {
+          "label": "QingRex/LoonKissSurge",
+          "repo": "QingRex/LoonKissSurge",
+          "branch": "main",
+          "module_path": "Surge/Beta/微博去广告.beta.sgmodule",
+          "script_paths": [],
+          "notes": "LoonKissSurge Beta 版规则参考"
+        }
+      ],
+      "github_search_queries": [
+        "extension:sgmodule \"api.weibo.cn\" \"sdkapp.uve.weibo.com\""
+      ]
+    },
+    {
+      "id": "zhihu",
+      "name": "知乎",
+      "priority": "normal",
+      "owned_locally": false,
+      "local_module": "modules/app/Zhihu.sgmodule",
+      "local_scripts": [
+        "scripts/zhihu/Zhihu.js"
+      ],
+      "watch_sources": [
+        {
+          "label": "xingjiu29/Zhihu (当前主上游)",
+          "repo": "xingjiu29/Zhihu",
+          "branch": "main",
+          "module_path": "Zhihu.sgmodule",
+          "script_paths": [
+            "Zhihu.js"
+          ],
+          "notes": "当前每日同步上游（60 项细分开关）"
+        },
+        {
+          "label": "Repcz/Tool (Kelee)",
+          "repo": "Repcz/Tool",
+          "branch": "X",
+          "module_path": "Surge/Module/Kelee/Zhihu_remove_ads.sgmodule",
+          "script_paths": [],
+          "notes": "Kelee 去广告规则对照"
+        },
+        {
+          "label": "zirawell/R-Store",
+          "repo": "zirawell/R-Store",
+          "branch": "main",
+          "module_path": "Rule/Surge/Adblock/App/Z/知乎/zhihu.sgmodule",
+          "script_paths": [
+            "Res/Scripts/AntiAd/zhihu.js"
+          ],
+          "notes": "R-Store 知乎广告规则对照"
+        },
+        {
+          "label": "fmz200/wool_scripts",
+          "repo": "fmz200/wool_scripts",
+          "branch": "main",
+          "module_path": "Surge/module/split/partZ/Zhihu.sgmodule",
+          "script_paths": [
+            "Scripts/zhihu/zhihu.js"
+          ],
+          "notes": "fmz200 知乎脚本对照"
+        },
+        {
+          "label": "QingRex/LoonKissSurge",
+          "repo": "QingRex/LoonKissSurge",
+          "branch": "main",
+          "module_path": "Surge/Beta/知乎去广告.beta.sgmodule",
+          "script_paths": [],
+          "notes": "LoonKissSurge Beta 版对照"
+        }
+      ],
+      "github_search_queries": [
+        "extension:sgmodule \"api.zhihu.com\" \"appcloud2.in.zhihu.com\""
+      ]
+    },
+    {
+      "id": "1688",
+      "name": "阿里巴巴 (1688)",
+      "priority": "normal",
+      "owned_locally": false,
+      "local_module": "modules/app/1688.sgmodule",
+      "local_scripts": [
+        "scripts/1688/1688.js"
+      ],
+      "watch_sources": [
+        {
+          "label": "xingjiu29/1688 (当前主上游)",
+          "repo": "xingjiu29/1688",
+          "branch": "main",
+          "module_path": "1688.sgmodule",
+          "script_paths": [
+            "1688.js"
+          ],
+          "notes": "当前每日同步上游"
+        }
+      ],
+      "github_search_queries": [
+        "extension:sgmodule \"1688.com\" OR \"mtop.1688.com\""
+      ]
+    },
+    {
+      "id": "reddit",
+      "name": "Reddit",
+      "priority": "normal",
+      "owned_locally": false,
+      "local_module": "modules/app/Reddit.sgmodule",
+      "local_scripts": [],
+      "watch_sources": [
+        {
+          "label": "QingRex/LoonKissSurge (当前主上游)",
+          "repo": "QingRex/LoonKissSurge",
+          "branch": "main",
+          "module_path": "Surge/Beta/Reddit去广告.beta.sgmodule",
+          "script_paths": [],
+          "notes": "当前每日同步上游（纯 Body Rewrite JQ，无 JS）"
+        },
+        {
+          "label": "zirawell/R-Store",
+          "repo": "zirawell/R-Store",
+          "branch": "main",
+          "module_path": "Rule/Surge/Adblock/App/R/reddit/reddit.sgmodule",
+          "script_paths": [
+            "Res/Scripts/AntiAd/reddit.js"
+          ],
+          "notes": "R-Store Reddit 去广告接口对照"
+        },
+        {
+          "label": "fmz200/wool_scripts",
+          "repo": "fmz200/wool_scripts",
+          "branch": "main",
+          "module_path": "Surge/module/split/partR/Reddit.sgmodule",
+          "script_paths": [
+            "Scripts/reddit.js"
+          ],
+          "notes": "fmz200 Reddit 模块对照"
+        }
+      ],
+      "github_search_queries": [
+        "extension:sgmodule \"gql-fed.reddit.com\" OR \"gql.reddit.com\""
+      ]
+    },
+    {
+      "id": "baidu-netdisk",
+      "name": "百度网盘",
+      "priority": "normal",
+      "owned_locally": false,
+      "local_module": "modules/app/BaiduNetdisk.sgmodule",
+      "local_scripts": [],
+      "watch_sources": [
+        {
+          "label": "QingRex/LoonKissSurge (当前主上游)",
+          "repo": "QingRex/LoonKissSurge",
+          "branch": "main",
+          "module_path": "Surge/Beta/百度网盘去广告.beta.sgmodule",
+          "script_paths": [],
+          "notes": "当前每日同步上游（JQ + Map Local，无 JS）"
+        },
+        {
+          "label": "Repcz/Tool (Kelee)",
+          "repo": "Repcz/Tool",
+          "branch": "X",
+          "module_path": "Surge/Module/Kelee/BaiduNetDisk_remove_ads.sgmodule",
+          "script_paths": [],
+          "notes": "Kelee 百度网盘规则对照"
+        },
+        {
+          "label": "zirawell/R-Store",
+          "repo": "zirawell/R-Store",
+          "branch": "main",
+          "module_path": "Rule/Surge/Adblock/App/B/百度网盘/baidupan.sgmodule",
+          "script_paths": [
+            "Res/Scripts/AntiAd/baiduPan.js"
+          ],
+          "notes": "R-Store 百度网盘去广告对照"
+        },
+        {
+          "label": "fmz200/wool_scripts",
+          "repo": "fmz200/wool_scripts",
+          "branch": "main",
+          "module_path": "Surge/module/split/partB/BaiduNetdisk.sgmodule",
+          "script_paths": [],
+          "notes": "fmz200 百度网盘模块对照"
+        }
+      ],
+      "github_search_queries": [
+        "extension:sgmodule \"pan.baidu.com\" \"ad\""
+      ]
+    },
+    {
+      "id": "fanqie-novel",
+      "name": "番茄小说",
+      "priority": "normal",
+      "owned_locally": false,
+      "local_module": "modules/app/FanqieNovel.sgmodule",
+      "local_scripts": [],
+      "watch_sources": [
+        {
+          "label": "QingRex/LoonKissSurge (当前主上游)",
+          "repo": "QingRex/LoonKissSurge",
+          "branch": "main",
+          "module_path": "Surge/Beta/番茄小说去广告.beta.sgmodule",
+          "script_paths": [],
+          "notes": "当前每日同步上游（纯 Rule 拦截，无 MITM）"
+        },
+        {
+          "label": "zirawell/R-Store",
+          "repo": "zirawell/R-Store",
+          "branch": "main",
+          "module_path": "Rule/Surge/Adblock/App/F/番茄小说/fanqie.sgmodule",
+          "script_paths": [],
+          "notes": "R-Store 番茄小说去广告规则对照"
+        }
+      ],
+      "github_search_queries": [
+        "extension:sgmodule \"fanqie\" OR \"novelfm\" OR \"fqnovel\""
+      ]
+    },
+    {
+      "id": "apple-news",
+      "name": "Apple News 双语",
+      "priority": "normal",
+      "owned_locally": false,
+      "local_module": "modules/app/AppleNewsBilingual.sgmodule",
+      "local_scripts": [
+        "scripts/apple-news/AppleNewsBilingual.v4.js"
+      ],
+      "watch_sources": [
+        {
+          "label": "Hey-sayiwanna/Surge-Modules (当前主上游)",
+          "repo": "Hey-sayiwanna/Surge-Modules",
+          "branch": "main",
+          "module_path": "AppleNews/AppleNewsBilingual.sgmodule",
+          "script_paths": [
+            "AppleNews/AppleNewsBilingual.v4.js"
+          ],
+          "notes": "当前每日同步上游"
+        }
+      ],
+      "github_search_queries": [
+        "extension:sgmodule \"c.apple.news\""
+      ]
+    }
+  ]
+}
