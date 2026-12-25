@@ -1,0 +1,175 @@
+#!name=抖音去广告、净化与去水印（增强版）
+#!desc=本地维护合并版：融合 2026 社区实测方案（alloflights、qiuyue0、douyin-lite、可莉、fmz200、iZikaLi、dmulle12、ClearMark）。网络层拦截穿山甲/巨量/开屏IP/遥测/PCDN/小游戏推广；MITM 严守 SSL Pinning 安全边界（仅解密无证书锁定的 aggr* 推荐聚合主机、aweme.snssdk.com、webcast-open 与网页分享端，绝不触碰已锁定的 api* 评论与核心接口）；支持 Protobuf + JSON 双格式推荐流去广告、左下角挂件去除、侧边栏/底栏净化及网页分享页无水印原画直存，零外部网络请求。
+#!author=Hawk-Song (merged from alloflights, qiuyue0, douyin-lite, Kelee, fmz200, iZikaLi, dmulle12, ClearMark)
+#!category=App 去广告
+#!raw-url=https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Douyin.sgmodule
+#!date=2026-12-25
+#!icon=https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Douyin.png
+#!arguments=stripAnchors:true,removeWatermark:true,webWatermarkBar:true,cleanUI:true,blockGame:true,blockSameShot:true,blockLive:false
+#!arguments-desc=- stripAnchors：[true, false] 移除视频左下角商业挂件（小黄车/视频同款/小游戏/小程序/应用下载栏/商业贴纸）\n- removeWatermark：[true, false] API 响应内视频/图集/实况去水印、解除下载限制与最高画质排序\n- webWatermarkBar：[true, false] 在抖音分享落地页与网页版（iesdouyin / m.douyin / www.douyin）顶部注入纯 HTML 无水印视频与原图直存栏\n- cleanUI：[true, false] 精简侧边栏（常用小程序/常访问的人/常用功能）、移除底栏节日皮肤与冗余顶部标签\n- blockGame：[true, false] 推荐流 Protobuf 过滤小游戏推广卡片\n- blockSameShot：[true, false] 推荐流 Protobuf 过滤“拍同款”特效推广卡片\n- blockLive：[true, false] 推荐流 Protobuf 过滤直播强插卡片（默认 false，如需纯短视频流可改为 true）
+
+[Rule]
+# ==============================================================================
+# 1. 精准 QUIC 回落（仅限 MITM 目标主机，REJECT-NO-DROP 毫秒级回退 TCP）
+#    绝不对整个 amemv.com / snssdk.com / 视频 CDN 禁用 QUIC，保障评论与视频秒开
+# ==============================================================================
+AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN-WILDCARD,aggr*-normal-*.amemv.com,extended-matching)),REJECT-NO-DROP
+AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN,aweme.snssdk.com,extended-matching)),REJECT-NO-DROP
+AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN,webcast-open.douyin.com,extended-matching)),REJECT-NO-DROP
+AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN,www.iesdouyin.com,extended-matching)),REJECT-NO-DROP
+AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN,m.douyin.com,extended-matching)),REJECT-NO-DROP
+AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN,www.douyin.com,extended-matching)),REJECT-NO-DROP
+
+# ==============================================================================
+# 2. 开屏广告直连 IP（仅 6443 端口）与 PCDN 拦截（来源：可莉）
+# ==============================================================================
+AND,((IP-CIDR,101.126.58.201/32,no-resolve),(DEST-PORT,6443)),REJECT,pre-matching
+AND,((IP-CIDR,110.249.199.75/32,no-resolve),(DEST-PORT,6443)),REJECT,pre-matching
+AND,((IP-CIDR,111.225.147.191/32,no-resolve),(DEST-PORT,6443)),REJECT,pre-matching
+AND,((IP-CIDR,111.63.61.101/32,no-resolve),(DEST-PORT,6443)),REJECT,pre-matching
+AND,((IP-CIDR,220.243.141.0/32,no-resolve),(DEST-PORT,6443)),REJECT,pre-matching
+AND,((OR,((DOMAIN-SUFFIX,bytegecko.com,extended-matching),(DOMAIN-SUFFIX,byteeffecttos.com,extended-matching))),(DOMAIN-KEYWORD,ncdn,extended-matching)),REJECT,pre-matching
+
+# ==============================================================================
+# 3. 穿山甲 / 巨量引擎 / GroMore / 多机房广告投放与素材域（pre-matching 零延迟拦截）
+# ==============================================================================
+DOMAIN-SUFFIX,pangolin-sdk-toutiao.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,pangolin-sdk-toutiao-b.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,pangolin-sdk-toutiao1.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,pangolin-dsp-toutiao.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,pangolin-dsp-toutiao-b.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,pglstatp-toutiao.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,pglstatp-toutiao-b.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,pglstatp-sdk-toutiao.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,pglstatp-snssdk.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,pglstatp-snssdk-toutiao.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,pangle-ads.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,pangle.cn,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,pangle.io,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,pangle-b.io,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,byte-ads.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,byteadverts.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,csjplatform.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,gromore.cn,REJECT,extended-matching,pre-matching
+DOMAIN,mediation.bytegoofy.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,oceanengine.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,oceanengine.cn,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,shoppingads.cn,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,panplayable-toutiao.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,panplayable-toutiao-b.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,ad.toutiao.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,adshare.toutiao.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,dsp.toutiao.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,dm.toutiao.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,track.toutiao.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,sm.toutiao.com,REJECT,extended-matching,pre-matching
+DOMAIN,lf-leads-fe-scm.bytecdn.com,REJECT,extended-matching,pre-matching
+
+# 抖音/字节多机房广告子域与推广素材 CDN（不触碰 api* / aggr* / webcast* / mssdk* / abtest* / tnc*）
+DOMAIN-WILDCARD,*ads*-normal*.zijieapi.com,REJECT,extended-matching,pre-matching
+DOMAIN-WILDCARD,*ads*-normal*.amemv.com,REJECT,extended-matching,pre-matching
+DOMAIN-WILDCARD,pangolin*.snssdk.com,REJECT,extended-matching,pre-matching
+DOMAIN,ad.zijieapi.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,ad.amemv.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,ads.amemv.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,ad.snssdk.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,ads.snssdk.com,REJECT,extended-matching,pre-matching
+DOMAIN-WILDCARD,*-ad-sign.byteimg.com,REJECT,extended-matching,pre-matching
+DOMAIN-WILDCARD,*-mgsdk-sign.byteimg.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,p3-ecom-search.byteimg.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,temai.snssdk.com,REJECT,extended-matching,pre-matching
+
+# ==============================================================================
+# 4. 增长任务、广告归因与小游戏推广（保留正常商城购物与小程序入口）
+# ==============================================================================
+DOMAIN-WILDCARD,polaris*-normal*.zijieapi.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,polaris.zijieapi.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,zlink.ugsdk.cn,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,activity-ag.awemeughun.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,dig.bdurl.net,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,neptune-api.volces.com,REJECT,extended-matching,pre-matching
+DOMAIN,pitaya.bytedance.com,REJECT,extended-matching,pre-matching
+DOMAIN-WILDCARD,minigame*-normal*.zijieapi.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,minigame.zijieapi.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,microgame.zijieapi.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,game.open-douyin.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,bytegame.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,bytedgame.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,nvsgames.cn,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,nvsgames.com,REJECT,extended-matching,pre-matching
+
+# 【可选 · 激进屏蔽电商商城与小程序】如完全不在抖音购物或使用抖音小程序，可取消以下注释：
+# DOMAIN-SUFFIX,ecombdapi.com,REJECT,extended-matching,pre-matching
+# DOMAIN-SUFFIX,ecombdpage.com,REJECT,extended-matching,pre-matching
+# DOMAIN-SUFFIX,ecombdimg.com,REJECT,extended-matching,pre-matching
+# DOMAIN-SUFFIX,ecombdstatic.com,REJECT,extended-matching,pre-matching
+# DOMAIN-SUFFIX,jinritemai.com,REJECT,extended-matching,pre-matching
+# DOMAIN-SUFFIX,ec.snssdk.com,REJECT,extended-matching,pre-matching
+# DOMAIN,ecomuser.snssdk.com,REJECT,extended-matching,pre-matching
+# DOMAIN-SUFFIX,microapp.zijieapi.com,REJECT,extended-matching,pre-matching
+# DOMAIN-SUFFIX,microapp.bytedance.com,REJECT,extended-matching,pre-matching
+# DOMAIN-SUFFIX,microapp.snssdk.com,REJECT,extended-matching,pre-matching
+
+# ==============================================================================
+# 5. 行为日志、遥测与 APM 监控（REJECT-DROP 静默丢弃防重试耗电）
+# ==============================================================================
+DOMAIN-WILDCARD,log*-misc*.amemv.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-WILDCARD,mon*-misc*.amemv.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-WILDCARD,rtlog*-applog*.amemv.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,logbk.amemv.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-WILDCARD,log-*.snssdk.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-WILDCARD,mon-*.snssdk.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,analytics.snssdk.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,bds.snssdk.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,log.snssdk.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,extlog.snssdk.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,applog.snssdk.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,sdfp.snssdk.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,mcs.snssdk.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,mon.snssdk.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,apm.snssdk.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,xlog.snssdk.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,ctobsnssdk.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,volceapplog.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,ibytedapm.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,apmplus.volces.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,gator.volces.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,mon.toutiaocloud.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,applog.zijieapi.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,log.zijieapi.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,mon.zijieapi.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,os-mon.zijieapi.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,mcs.zijieapi.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,dm.bytedance.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,xlog-va.byteoversea.com,REJECT-DROP,extended-matching,pre-matching
+
+[Header Rewrite]
+# 禁止推荐流接口协商 zstd / 自定义压缩字典，确保脚本可无损解析 Protobuf / JSON 响应体
+http-request ^https?:\/\/(?:aweme\.snssdk\.com|aggr\d*-normal-[^\/]+\.amemv\.com)\/aweme\/v\d+\/feed(?:\/|\?|$) header-replace Accept-Encoding identity
+
+[Map Local]
+# 开屏、广告下发、商业化挂件、活动配置与开放直播广告接口（本地返回空 JSON，零脚本开销）
+^https?:\/\/aggr\d*-normal-[^\/]+\.amemv\.com\/api\/ad\/splash\/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
+^https?:\/\/aggr\d*-normal-[^\/]+\.amemv\.com\/aweme\/v\d+\/(?:splash|ad\/|commercialize\/|promote\/|pendant\/|luckycat\/) data-type=text data="{}" status-code=200 header="Content-Type:application/json"
+^https?:\/\/aweme\.snssdk\.com\/(?:api|motor)\/ad\/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
+^https?:\/\/aweme\.snssdk\.com\/aweme\/v\d+\/(?:splash|ad\/|commercialize\/|promote\/|pendant\/|luckycat\/) data-type=text data="{}" status-code=200 header="Content-Type:application/json"
+^https?:\/\/aweme\.snssdk\.com\/motor\/operation\/activity\/display\/config\/V2\/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
+^https?:\/\/webcast-open\.douyin\.com\/webcast\/openapi\/feed\/(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json"
+
+[Script]
+# 推荐流双格式净化（Protobuf 二进制 + JSON 大整数保护：去广告/小游戏/拍同款/可选去直播/去左下角挂件/无水印解锁）
+douyin-feed = type=http-response, pattern=^https?:\/\/(?:aweme\.snssdk\.com|aggr\d*-normal-[^\/]+\.amemv\.com)\/aweme\/v\d+\/feed(?:\/|\?|$), script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/douyin/douyin.js, requires-body=true, binary-body-mode=true, max-size=5242880, timeout=15, argument="stripAnchors={{{stripAnchors}}}&removeWatermark={{{removeWatermark}}}&webWatermarkBar={{{webWatermarkBar}}}&cleanUI={{{cleanUI}}}&blockGame={{{blockGame}}}&blockSameShot={{{blockSameShot}}}&blockLive={{{blockLive}}}"
+
+# 推荐聚合与业务 JSON 接口（关注/同城/搜索/作品/详情/广告候选池：去广告、去挂件与无水印解锁）
+douyin-aggr = type=http-response, pattern=^https?:\/\/(?:aweme\.snssdk\.com|aggr\d*-normal-[^\/]+\.amemv\.com)\/(?:aweme\/(?:v\d+\/(?!feed(?:\/|\?|$))|(?!v\d+\/|homepage\/))|api\/ad\/), script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/douyin/douyin.js, requires-body=true, max-size=5242880, timeout=15, argument="stripAnchors={{{stripAnchors}}}&removeWatermark={{{removeWatermark}}}&webWatermarkBar={{{webWatermarkBar}}}&cleanUI={{{cleanUI}}}&blockGame={{{blockGame}}}&blockSameShot={{{blockSameShot}}}&blockLive={{{blockLive}}}"
+
+# 侧边栏、首页顶部标签与底栏节日皮肤净化（来自可莉方案，按 cleanUI 参数可控）
+douyin-ui = type=http-response, pattern=^https?:\/\/aweme\.snssdk\.com\/(?:aweme\/homepage\/(?:sidebar_data|render)|tfe\/api\/request_combine\/v1|service\/settings\/v3)(?:\/|\?|$), script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/douyin/douyin.js, requires-body=true, max-size=4194304, timeout=15, argument="stripAnchors={{{stripAnchors}}}&removeWatermark={{{removeWatermark}}}&webWatermarkBar={{{webWatermarkBar}}}&cleanUI={{{cleanUI}}}&blockGame={{{blockGame}}}&blockSameShot={{{blockSameShot}}}&blockLive={{{blockLive}}}"
+
+# 网页版与分享落地页无水印原画直存栏（纯 HTML/CSS，无内联脚本注入，零 App 风险）
+douyin-web = type=http-response, pattern=^https?:\/\/(?:www\.iesdouyin|m\.douyin|www\.douyin)\.com\/(?:share\/(?:video|note|slides)|video|note)\/, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/douyin/douyin.js, requires-body=true, max-size=2097152, timeout=10, argument="stripAnchors={{{stripAnchors}}}&removeWatermark={{{removeWatermark}}}&webWatermarkBar={{{webWatermarkBar}}}&cleanUI={{{cleanUI}}}&blockGame={{{blockGame}}}&blockSameShot={{{blockSameShot}}}&blockLive={{{blockLive}}}"
+
+[MITM]
+# 严守 2026 真机 SSL Pinning 边界：仅解密无证书锁定的 aggr* 推荐聚合主机、aweme.snssdk.com、webcast-open 及网页分享端
+# 严禁将 *.amemv.com / api*-normal-*.amemv.com / api*-core-*.amemv.com / api*-social-*.amemv.com 加入 MITM，以免视频与评论加载失败
+hostname = %APPEND% aggr*-normal-*.amemv.com, aweme.snssdk.com, webcast-open.douyin.com, www.iesdouyin.com, m.douyin.com, www.douyin.com
