@@ -305,17 +305,44 @@
       "id": "reddit",
       "name": "Reddit",
       "priority": "normal",
-      "owned_locally": false,
+      "owned_locally": true,
       "local_module": "modules/app/Reddit.sgmodule",
-      "local_scripts": [],
+      "local_scripts": [
+        "scripts/reddit/reddit.request.js",
+        "scripts/reddit/reddit.response.js"
+      ],
+      "ignored_rules": [
+        "DOMAIN:e.reddit.com"
+      ],
       "watch_sources": [
         {
-          "label": "QingRex/LoonKissSurge (当前主上游)",
+          "label": "isinglever/adguard",
+          "repo": "isinglever/adguard",
+          "branch": "main",
+          "module_path": "module/reddit_en_v2.module",
+          "script_paths": [
+            "js/reddit_request_en_v2.js",
+            "js/reddit_response.js"
+          ],
+          "notes": "2026 活跃维护源：cf.gql-fed.reddit.com 适配、Games 标签实验移除与 SubredditFeedSdui/Show Original 翻译修复"
+        },
+        {
+          "label": "QingRex/LoonKissSurge (Official)",
           "repo": "QingRex/LoonKissSurge",
           "branch": "main",
-          "module_path": "Surge/Beta/Reddit去广告.beta.sgmodule",
+          "module_path": "Surge/Official/Reddit 去广告.sgmodule",
           "script_paths": [],
-          "notes": "当前每日同步上游（纯 Body Rewrite JQ，无 JS）"
+          "notes": "xream JQ 官方版与翻译 Header 规则对照"
+        },
+        {
+          "label": "justyura/surge-modules",
+          "repo": "justyura/surge-modules",
+          "branch": "main",
+          "module_path": "README.md",
+          "script_paths": [
+            "scripts/reddit.js"
+          ],
+          "notes": "2026 Reddit 信息流与评论区广告列表对照"
         },
         {
           "label": "zirawell/R-Store",
@@ -339,7 +366,7 @@
         }
       ],
       "github_search_queries": [
-        "extension:sgmodule \"gql-fed.reddit.com\" OR \"gql.reddit.com\""
+        "extension:sgmodule \"cf.gql-fed.reddit.com\" OR \"gql-fed.reddit.com\" OR \"gql.reddit.com\""
       ]
     },
     {

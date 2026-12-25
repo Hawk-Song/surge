@@ -15,7 +15,7 @@
 | [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule) | 超强力去广告扩展模块 | 仅 macOS（`#!system=mac`） | 叠加本仓库托管的 Sukka `reject_extra`、`reject_phishing` 及 `blackmatrix7` 完整广告域名集（数十万条规则），通过限定仅在 Mac 生效，避免触发 iOS 内存上限（OOM） |
 | [rules/](./rules) | 自托管去广告与防追踪规则集 | iOS / macOS | 包含 Sukka（8 份）、anti-AD（1 份）与 blackmatrix7（3 份）共 12 份上游规则集的本仓库镜像 |
 | [modules/](./modules) | 自托管扩展模块 | iOS / macOS | 按用途分为 [modules/app/](./modules/app)（10 个原生 App 模块：YouTube、Apple News 双语、1688、知乎、Reddit、番茄小说、百度网盘、微博、小红书、抖音）、[modules/web/](./modules/web)（预留 Web 模块目录）及根目录通用配套模块 `sukka_mitm_hostnames.sgmodule`（内部脚本与图标路径全部指向本仓库） |
-| [scripts/](./scripts) | 自托管增强与去广告脚本 | iOS / macOS | 托管 YouTube、Apple News 双语、1688、知乎、微博、小红书、抖音等模块的 JS 脚本（高风险冗余垫片与 `eval` 分发已在同步时自动安全清洗） |
+| [scripts/](./scripts) | 自托管增强与去广告脚本 | iOS / macOS | 托管 YouTube、Apple News 双语、1688、知乎、Reddit、微博、小红书、抖音等模块的 JS 脚本（高风险冗余垫片与 `eval` 分发已在同步时自动安全清洗） |
 | [assets/icons/](./assets/icons) | 自托管模块图标 | iOS / macOS | 托管 8 个应用模块的图标资源（PNG/JPEG 魔数与大小校验） |
 | [tools/](./tools) | 同步与后门安全审计工具 | CI / 本地 | 包含资源清单 `manifest.json`、安全暂存同步与清洗脚本 `sync_resources.py`、多层次后门审计工具 `security_audit.py` / `js_ast_audit.mjs` 及对抗测试集 |
 
@@ -29,7 +29,7 @@
   - Apple News 中英双语 + 去广告模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/AppleNewsBilingual.sgmodule`
   - 阿里巴巴（1688）去广告模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/1688.sgmodule`
   - 知乎去广告与面板净化模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Zhihu.sgmodule`
-  - Reddit 去广告模块（JQ 重写，无 JS）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Reddit.sgmodule`
+  - Reddit 去广告与增强模块（本地合并版）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Reddit.sgmodule`
   - 番茄小说去广告模块（纯规则，无 JS / MITM）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/FanqieNovel.sgmodule`
   - 百度网盘去广告模块（JQ + Map Local，无 JS）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/BaiduNetdisk.sgmodule`
   - 微博去广告与净化模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Weibo.sgmodule`
@@ -124,7 +124,7 @@
      ```text
      https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Zhihu.sgmodule
      ```
-   - **Reddit 去广告 + 解除 NSFW 提示（纯 `[Body Rewrite]` JQ，无 JS）**：
+   - **Reddit 去广告与增强（本地维护合并版：覆盖 `gql` / `gql-fed` / `cf.gql-fed`，融合 2026 新版 SDUI 广告、评论区 `PdpCommentsAds` 与分页游标修复，支持可选 NSFW / Games / 推荐过滤与原生自动翻译开关，0 外部网络请求）**：
      ```text
      https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Reddit.sgmodule
      ```
@@ -193,7 +193,8 @@ Surge 负责在网络层拦截广告请求（主配置已设 `show-error-page-fo
 > - [modules/app/YouTube.Enhance.sgmodule](./modules/app/YouTube.Enhance.sgmodule) 与 [scripts/youtube/youtube.request.js](./scripts/youtube/youtube.request.js) 由本仓库本地维护（同步任务不会覆盖），已彻底移除上游的 Cloudflare Worker 转发逻辑，仅在本地对 `initplayback` 返回空 `200` 响应以触发 YouTube 自动回退至 `/youtubei/v1/player`，全程在设备端本地由 [scripts/youtube/youtube.response.js](./scripts/youtube/youtube.response.js) 完成去广告；
 > - [modules/app/Xiaohongshu.sgmodule](./modules/app/Xiaohongshu.sgmodule) 与 [scripts/xiaohongshu/xiaohongshu.js](./scripts/xiaohongshu/xiaohongshu.js) 由本仓库本地维护（同步任务不会覆盖），合并多源 2026 社区规则并修复 9.55+ 评论区去水印与已知崩溃缺陷，全程纯本地 JSON 处理（0 外部网络请求、无冗余 `Env()` 垫片）；
 > - [modules/app/Douyin.sgmodule](./modules/app/Douyin.sgmodule) 与 [scripts/douyin/douyin.js](./scripts/douyin/douyin.js) 由本仓库本地维护（同步任务不会覆盖），融合 2026 社区实测方案并严守 SSL Pinning 边界（绝不解密已锁定的 `api*` 主机），支持 Protobuf 二进制与 BigInt 安全 JSON 双格式过滤、侧边栏/底栏净化及纯 HTML 分享页无水印直存（0 外部网络请求、0 持久化读写、无内联脚本注入）；
-> - `1688.js`、`Zhihu.js` 与微博脚本均为纯本地过滤（0 外部网络请求），`Reddit` / `番茄小说` / `百度网盘` 模块完全不含 JS 脚本；`AppleNewsBilingual.v4.js` 翻译请求仅直连微软 Edge 与 Google 官方翻译接口，不经过任何第三方中转服务器。
+> - [modules/app/Reddit.sgmodule](./modules/app/Reddit.sgmodule) 与 [scripts/reddit/reddit.request.js](./scripts/reddit/reddit.request.js) / [scripts/reddit/reddit.response.js](./scripts/reddit/reddit.response.js) 由本仓库本地维护（同步任务不会覆盖），合并 2026 多源社区规则（覆盖 `cf.gql-fed.reddit.com`、11 类 SDUI 广告卡片、`PdpCommentsAds`、分页游标修复与修复版原生翻译开关），全程纯本地处理（0 外部网络请求、0 持久化读写）；
+> - `1688.js`、`Zhihu.js` 与微博脚本均为纯本地过滤（0 外部网络请求），`番茄小说` / `百度网盘` 模块完全不含 JS 脚本；`AppleNewsBilingual.v4.js` 翻译请求仅直连微软 Edge 与 Google 官方翻译接口，不经过任何第三方中转服务器。
 
 本地可随时手动执行测试、审计、同步或多源巡检：
 

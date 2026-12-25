@@ -484,23 +484,78 @@
     {
       "id": "reddit-module",
       "type": "sgmodule",
-      "sync": true,
-      "upstream": "https://raw.githubusercontent.com/QingRex/LoonKissSurge/refs/heads/main/Surge/Beta/Reddit去广告.beta.sgmodule",
+      "sync": false,
+      "upstream": "local",
       "local_path": "modules/app/Reddit.sgmodule",
-      "rewrites": [
-        {
-          "from": "https://raw.githubusercontent.com/luestr/IconResource/main/App_icon/120px/Reddit.png",
-          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Reddit.png"
-        }
-      ],
       "policy": {
-        "allowed_sections": ["Body Rewrite", "MITM"],
+        "allowed_sections": ["Rule", "Script", "MITM"],
         "require_mitm_append": true,
-        "allowed_mitm_hostnames": ["gql.reddit.com", "gql-fed.reddit.com"],
+        "allowed_mitm_hostnames": [
+          "gql.reddit.com",
+          "gql-fed.reddit.com",
+          "cf.gql-fed.reddit.com"
+        ],
+        "allowed_script_types": ["http-request", "http-response"],
+        "allowed_script_paths": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/reddit/reddit.request.js",
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/reddit/reddit.response.js"
+        ],
         "allowed_icon_urls": [
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Reddit.png"
         ],
         "allowed_pattern_domains": ["reddit.com"]
+      }
+    },
+    {
+      "id": "reddit-request-js",
+      "type": "script_js",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "scripts/reddit/reddit.request.js",
+      "policy": {
+        "max_bytes": 16000,
+        "max_growth_bytes": 8000,
+        "allowed_urls": [],
+        "allowed_domains": [],
+        "max_api_counts": {
+          "$httpClient": 0,
+          "$task.fetch": 0,
+          "$persistentStore": 0,
+          "$prefs": 0,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 0,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
+      }
+    },
+    {
+      "id": "reddit-response-js",
+      "type": "script_js",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "scripts/reddit/reddit.response.js",
+      "policy": {
+        "max_bytes": 24000,
+        "max_growth_bytes": 12000,
+        "allowed_urls": [],
+        "allowed_domains": [],
+        "max_api_counts": {
+          "$httpClient": 0,
+          "$task.fetch": 0,
+          "$persistentStore": 0,
+          "$prefs": 0,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 0,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
       }
     },
     {

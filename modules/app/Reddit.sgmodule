@@ -1,17 +1,37 @@
-#!name=Reddit去广告
-#!desc=过滤应用内推广，阻止NSFW提示。
-#!author=xream[https://github.com/xream]
+#!name=Reddit 去广告与增强（合并版）
+#!desc=本地维护合并版：覆盖 gql / gql-fed / cf.gql-fed 全 GraphQL 域名，拦截首页/版块/Popular/All/自定义信息流/搜索热榜/帖子详情与评论区广告（支持 2026 新版 SDUI 广告卡片与 PdpCommentsAds），自动修复分页游标防止无限滚动异常；可选解除 NSFW 提示、隐藏底部 Games 标签与游戏推荐、隐藏信息流推荐卡片、开启原生自动翻译（修复子版块空白与查看原文切换），零外部网络请求。如未生效请强制退出并重启 Reddit App。
+#!author=Hawk-Song (merged from xream, QingRex, isinglever, ushineko, adobo, justyura, level3tjg)
+#!category=App 去广告
+#!raw-url=https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Reddit.sgmodule
+#!date=2026-12-25
 #!icon=https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Reddit.png
-#!category=BetaModule
-#!openUrl=https://apps.apple.com/app/id1064216828
-#!tag=去广告
-#!loon_version=3.2.9(837)
-#!homepage=https://hub.kelee.one
-#!date=2025-05-13 15:17:08
+#!arguments=unblockNsfw:true,hideGames:true,hideRecommendations:false,translateLang:off
+#!arguments-desc=- unblockNsfw：[true, false] 自动解除 NSFW 帖子确认弹窗与媒体模糊提示（设为 false 恢复官方默认）\n- hideGames：[true, false] 隐藏底部 Games（Devvit 游戏）标签页实验及信息流中的游戏推荐卡片\n- hideRecommendations：[true, false] 隐藏信息流中的非订阅社区推荐卡片（默认关闭，以免首页内容减少）\n- translateLang：[off, zh-hans, zh-hant, en, ja, ...] 注入 x-reddit-translations 开启 Reddit App 原生自动翻译（自动跳过 SubredditFeedSdui 防空列表并保留「查看原文」切换；填 off 关闭）
 
-[Body Rewrite]
-http-response-jq ^https?:\/\/gql(-fed)?\.reddit\.com ' walk(   if type == "object" then      (if .isNsfw == true then .isNsfw = false else . end)     | (if .isNsfwMediaBlocked == true then .isNsfwMediaBlocked = false else . end)     | (if .isNsfwContentShown == false then .isNsfwContentShown = true else . end)      | (if (.commentsPageAds | type == "array") then (.commentsPageAds = []) else . end)      | (if ( (.node | type == "object") and (.node.cells | type == "array") and (.node.cells | any(.__typename? == "AdMetadataCell" or .isAdPost? == true)) ) then empty else . end)     | (if (.node | type == "object") and (.node.adPayload | type == "object") then empty else . end)     | (if .__typename == "AdPost" then empty else . end)   else .  end)'
+[Rule]
+# Reddit 广告归因与遥测域名（Surge 6 extended-matching + pre-matching；保留 e.reddit.com 以避免影响已读标记与 iOS 信息流刷新）
+DOMAIN,alb.reddit.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,d.reddit.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,events.reddit.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,events.redditmedia.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,pixel.reddit.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,pixel-config.reddit.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,pixel.redditmedia.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,conversions-config.reddit.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,error-tracking.reddit.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,w3-reporting.reddit.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,w3-reporting-nel.reddit.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,stats.redditmedia.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,tracker.redditmedia.com,REJECT-DROP,extended-matching,pre-matching
+# 屏蔽 Reddit UDP/443 QUIC，毫秒级回退 HTTPS/TCP 确保 MITM 去广告稳定生效
+AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN-SUFFIX,reddit.com,extended-matching)),REJECT-NO-DROP
+
+[Script]
+# GraphQL 请求处理：按需开启原生自动翻译（跳过 SubredditFeedSdui 与查看原文请求；默认 off 零开销放行）
+reddit-request = type=http-request, pattern=^https?:\/\/(?:cf\.)?gql(?:-fed)?\.reddit\.com(?:\/(?:graphql)?)?(?:\?.*)?$, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/reddit/reddit.request.js, requires-body=true, max-size=262144, timeout=10, argument="translateLang={{{translateLang}}}"
+
+# GraphQL 响应净化：全信息流/搜索/帖子详情/评论区去广告、分页游标修复、NSFW 解除与 Games/推荐过滤（自动避开 /v2p）
+reddit-response = type=http-response, pattern=^https?:\/\/(?:cf\.)?gql(?:-fed)?\.reddit\.com(?:\/(?:graphql)?)?(?:\?.*)?$, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/reddit/reddit.response.js, requires-body=true, max-size=4194304, timeout=15, argument="unblockNsfw={{{unblockNsfw}}}&hideGames={{{hideGames}}}&hideRecommendations={{{hideRecommendations}}}"
 
 [MITM]
-hostname = %APPEND% gql.reddit.com, gql-fed.reddit.com
-
+hostname = %APPEND% gql.reddit.com, gql-fed.reddit.com, cf.gql-fed.reddit.com
