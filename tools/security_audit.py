@@ -395,8 +395,23 @@ def check_ruleset(
     return findings, {"active_rules": active_lines}
 
 
+def strip_inline_requirement(line: str) -> str:
+    """Strip an unquoted trailing Surge line requirement directive (e.g. ' #!REQUIREMENT ...')."""
+    in_quotes = False
+    i = 0
+    while i < len(line):
+        ch = line[i]
+        if ch == '"' and (i == 0 or line[i - 1] != "\\"):
+            in_quotes = not in_quotes
+        elif not in_quotes and i > 0 and line[i - 1].isspace() and line[i : i + 2] == "#!":
+            return line[:i].rstrip()
+        i += 1
+    return line
+
+
 def parse_script_kv(rhs: str) -> dict[str, str]:
     """Parse Surge [Script] comma-separated key=value parameters, respecting quotes."""
+    rhs = strip_inline_requirement(rhs)
     params: dict[str, str] = {}
     items: list[str] = []
     buf: list[str] = []

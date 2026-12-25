@@ -16,7 +16,7 @@
 | [rules/](./rules) | 自托管去广告与防追踪规则集 | iOS / macOS | 包含 Sukka（8 份）、anti-AD（1 份）与 blackmatrix7（3 份）共 12 份上游规则集的本仓库镜像 |
 | [modules/](./modules) | 自托管扩展模块 | iOS / macOS | 按用途分为 [modules/app/](./modules/app)（10 个原生 App 模块：YouTube、Apple News 双语、1688、知乎、Reddit、番茄小说、百度网盘、微博、小红书、抖音）、[modules/web/](./modules/web)（预留 Web 模块目录）及根目录通用配套模块 `sukka_mitm_hostnames.sgmodule`（内部脚本与图标路径全部指向本仓库） |
 | [scripts/](./scripts) | 自托管增强与去广告脚本 | iOS / macOS | 托管 YouTube、Apple News 双语、1688、知乎、Reddit、微博、小红书、抖音等模块的 JS 脚本（高风险冗余垫片与 `eval` 分发已在同步时自动安全清洗） |
-| [assets/icons/](./assets/icons) | 自托管模块图标 | iOS / macOS | 托管 8 个应用模块的图标资源（PNG/JPEG 魔数与大小校验） |
+| [assets/icons/](./assets/icons) | 自托管模块图标 | iOS / macOS | 托管 9 个应用模块的图标资源（PNG/JPEG 魔数与大小校验） |
 | [tools/](./tools) | 同步与后门安全审计工具 | CI / 本地 | 包含资源清单 `manifest.json`、安全暂存同步与清洗脚本 `sync_resources.py`、多层次后门审计工具 `security_audit.py` / `js_ast_audit.mjs` 及对抗测试集 |
 
 **直接导入链接（全部由本仓库自托管，GitHub Raw）**：
@@ -25,7 +25,7 @@
 - Mac 扩展模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/Mac-Ultra-AdBlock.sgmodule`
 - Sukka URL 正则配套 MITM 模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/sukka_mitm_hostnames.sgmodule`
 - App 模块（`modules/app/`）：
-  - YouTube 去广告增强模块（纯本地无 Worker）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/YouTube.Enhance.sgmodule`
+  - YouTube / YouTube Music 纯本地增强模块（本地 UMP 解密 + 中插拦截 + 4x 倍速 / Jump Ahead / Auto-HD，仅 iOS）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/YouTube.Enhance.sgmodule`
   - Apple News 中英双语 + 去广告模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/AppleNewsBilingual.sgmodule`
   - 阿里巴巴（1688）去广告模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/1688.sgmodule`
   - 知乎去广告与面板净化模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Zhihu.sgmodule`
@@ -108,7 +108,7 @@
      - **macOS**：在「钥匙串访问」中将该证书设置为「始终信任」。
    - 返回 Surge，将 **MitM（HTTPS 解密）**、**重写 (Rewrite)** 与 **脚本 (Scripting)** 三个总开关全部开启。
 2. **按需安装本仓库自托管的 `.sgmodule` 模块**（在 Surge「模块 → 从 URL 安装」中粘贴）：
-   - **YouTube / YouTube Music 去广告 + 后台播放 + 画中画（纯本地无 Worker，内置 JS 同步自托管）**：
+   - **YouTube / YouTube Music 去广告与增强（仅 iOS；基于 `gholts/surge` 纯本地 UMP 解密 + 2026 `player/ad_break` 中插与 `youtubei-att` 覆盖，支持画中画、后台播放、最高 4 倍速、Jump Ahead、On-the-go、Auto-HD 与 AI/商店/游戏屏蔽，0 外部网络请求）**：
      ```text
      https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/YouTube.Enhance.sgmodule
      ```
@@ -190,7 +190,7 @@ Surge 负责在网络层拦截广告请求（主配置已设 `show-error-page-fo
 > **安全策略说明（Fail-Closed）**：只要任意一个文件触发安全告警，同步将**立即中止**（绝不覆写仓库文件或提交到 `main`），工作流标记失败并自动创建一个带 `security-alert` 标签的 GitHub Issue 附带完整审计报告。
 >
 > **零不明运行时依赖保证**：
-> - [modules/app/YouTube.Enhance.sgmodule](./modules/app/YouTube.Enhance.sgmodule) 与 [scripts/youtube/youtube.request.js](./scripts/youtube/youtube.request.js) 由本仓库本地维护（同步任务不会覆盖），已彻底移除上游的 Cloudflare Worker 转发逻辑，仅在本地对 `initplayback` 返回空 `200` 响应以触发 YouTube 自动回退至 `/youtubei/v1/player`，全程在设备端本地由 [scripts/youtube/youtube.response.js](./scripts/youtube/youtube.response.js) 完成去广告；
+> - [modules/app/YouTube.Enhance.sgmodule](./modules/app/YouTube.Enhance.sgmodule) 由本仓库本地维护（同步任务不会覆盖），配套 4 支核心脚本（[scripts/youtube/key.js](./scripts/youtube/key.js)、[request.js](./scripts/youtube/request.js)、[response.js](./scripts/youtube/response.js)、[ump.js](./scripts/youtube/ump.js)）每日经安全审计自动同步自开源上游 [gholts/surge](https://github.com/gholts/surge)，全程纯本地完成 Onesie/UMP AES-CTR/HMAC 加解密、`player/ad_break` 中插拦截与 Protobuf 净化（0 Cloudflare Worker、0 `$httpClient` / `$task.fetch` 外链请求），并补充覆盖 `youtubei-att.googleapis.com`、QUIC 屏蔽与 `Alt-Svc: clear`；
 > - [modules/app/Xiaohongshu.sgmodule](./modules/app/Xiaohongshu.sgmodule) 与 [scripts/xiaohongshu/xiaohongshu.js](./scripts/xiaohongshu/xiaohongshu.js) 由本仓库本地维护（同步任务不会覆盖），合并多源 2026 社区规则并修复 9.55+ 评论区去水印与已知崩溃缺陷，全程纯本地 JSON 处理（0 外部网络请求、无冗余 `Env()` 垫片）；
 > - [modules/app/Douyin.sgmodule](./modules/app/Douyin.sgmodule) 与 [scripts/douyin/douyin.js](./scripts/douyin/douyin.js) 由本仓库本地维护（同步任务不会覆盖），融合 2026 社区实测方案并严守 SSL Pinning 边界（绝不解密已锁定的 `api*` 主机），支持 Protobuf 二进制与 BigInt 安全 JSON 双格式过滤、侧边栏/底栏净化及纯 HTML 分享页无水印直存（0 外部网络请求、0 持久化读写、无内联脚本注入）；
 > - [modules/app/Reddit.sgmodule](./modules/app/Reddit.sgmodule) 与 [scripts/reddit/reddit.request.js](./scripts/reddit/reddit.request.js) / [scripts/reddit/reddit.response.js](./scripts/reddit/reddit.response.js) 由本仓库本地维护（同步任务不会覆盖），合并 2026 多源社区规则（覆盖 `cf.gql-fed.reddit.com`、11 类 SDUI 广告卡片、`PdpCommentsAds`、分页游标修复与修复版原生翻译开关），全程纯本地处理（0 外部网络请求、0 持久化读写）；
@@ -254,4 +254,5 @@ python3 tools/discover_module_updates.py
 - [Sukka Ruleset](https://ruleset.skk.moe/)
 - [anti-AD](https://anti-ad.net/)
 - [blackmatrix7/ios_rule_script](https://github.com/blackmatrix7/ios_rule_script)
+- [gholts/surge](https://github.com/gholts/surge)
 - [Maasea/sgmodule](https://github.com/Maasea/sgmodule)

@@ -201,47 +201,55 @@
       "upstream": "local",
       "local_path": "modules/app/YouTube.Enhance.sgmodule",
       "policy": {
-        "allowed_sections": ["Script", "MITM"],
+        "allowed_sections": ["Rule", "URL Rewrite", "Header Rewrite", "Script", "MITM"],
         "require_mitm_append": true,
         "allowed_mitm_hostnames": [
           "*.googlevideo.com",
-          "youtubei.googleapis.com"
+          "youtubei.googleapis.com",
+          "youtubei-att.googleapis.com",
+          "www.youtube.com",
+          "s.youtube.com"
         ],
         "allowed_script_types": ["http-request", "http-response"],
         "allowed_script_paths": [
-          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/youtube/youtube.response.js",
-          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/youtube/youtube.request.js"
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/youtube/key.js",
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/youtube/request.js",
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/youtube/response.js",
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/youtube/ump.js"
+        ],
+        "allowed_icon_urls": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/YouTube.png"
         ],
         "allowed_pattern_domains": [
           "youtubei.googleapis.com",
+          "youtubei-att.googleapis.com",
           "googlevideo.com",
-          "youtube.com"
+          "www.youtube.com",
+          "s.youtube.com"
         ]
       }
     },
     {
-      "id": "youtube-response-js",
+      "id": "youtube-key-js",
       "type": "script_js",
       "sync": true,
-      "upstream": "https://raw.githubusercontent.com/Maasea/sgmodule/master/Script/Youtube/youtube.response.js",
-      "local_path": "scripts/youtube/youtube.response.js",
+      "upstream": "https://raw.githubusercontent.com/gholts/surge/main/scripts/youtube/key.js",
+      "local_path": "scripts/youtube/key.js",
       "policy": {
-        "max_bytes": 350000,
-        "max_growth_bytes": 100000,
-        "allowed_urls": [
-          "https://github.com/timostamm/protobuf-ts/blob/v1.0.8/MANUAL.md#bigint-support"
-        ],
-        "allowed_domains": [
-          "github.com"
-        ],
+        "max_bytes": 16384,
+        "max_growth_bytes": 8192,
+        "allowed_urls": [],
+        "allowed_domains": [],
         "max_api_counts": {
-          "$httpClient": 1,
-          "$task.fetch": 1,
-          "$persistentStore": 2,
-          "$prefs": 2,
-          "$notification": 1,
-          "$notify": 1,
-          "fromCharCode": 1,
+          "$httpClient": 0,
+          "$task.fetch": 0,
+          "$persistentStore": 4,
+          "$prefs": 0,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 0,
           "fetch_call_outside_method_def": 0,
           "redirect_done_url": 0
         }
@@ -250,25 +258,95 @@
     {
       "id": "youtube-request-js",
       "type": "script_js",
-      "sync": false,
-      "upstream": "local",
-      "local_path": "scripts/youtube/youtube.request.js",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/gholts/surge/main/scripts/youtube/request.js",
+      "local_path": "scripts/youtube/request.js",
       "policy": {
-        "max_bytes": 4096,
-        "max_growth_bytes": 2048,
+        "max_bytes": 32768,
+        "max_growth_bytes": 16384,
         "allowed_urls": [],
         "allowed_domains": [],
         "max_api_counts": {
           "$httpClient": 0,
           "$task.fetch": 0,
-          "$persistentStore": 0,
+          "$persistentStore": 4,
           "$prefs": 0,
           "$notification": 0,
           "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
           "fromCharCode": 0,
           "fetch_call_outside_method_def": 0,
           "redirect_done_url": 0
         }
+      }
+    },
+    {
+      "id": "youtube-response-js",
+      "type": "script_js",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/gholts/surge/main/scripts/youtube/response.js",
+      "local_path": "scripts/youtube/response.js",
+      "policy": {
+        "max_bytes": 300000,
+        "max_growth_bytes": 100000,
+        "allowed_urls": [],
+        "allowed_domains": [],
+        "max_api_counts": {
+          "$httpClient": 0,
+          "$task.fetch": 0,
+          "$persistentStore": 4,
+          "$prefs": 0,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 0,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
+      }
+    },
+    {
+      "id": "youtube-ump-js",
+      "type": "script_js",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/gholts/surge/main/scripts/youtube/ump.js",
+      "local_path": "scripts/youtube/ump.js",
+      "policy": {
+        "max_bytes": 300000,
+        "max_growth_bytes": 100000,
+        "allowed_urls": [
+          "https://paulmillr.com"
+        ],
+        "allowed_domains": [
+          "paulmillr.com",
+          "bolet.org"
+        ],
+        "max_api_counts": {
+          "$httpClient": 0,
+          "$task.fetch": 0,
+          "$persistentStore": 4,
+          "$prefs": 0,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 0,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
+      }
+    },
+    {
+      "id": "youtube-icon",
+      "type": "binary_image",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/luestr/IconResource/main/App_icon/120px/YouTube.png",
+      "local_path": "assets/icons/YouTube.png",
+      "policy": {
+        "format": "png",
+        "max_bytes": 500000
       }
     },
     {

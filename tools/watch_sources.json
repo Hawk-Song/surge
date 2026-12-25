@@ -99,10 +99,25 @@
       "owned_locally": true,
       "local_module": "modules/app/YouTube.Enhance.sgmodule",
       "local_scripts": [
-        "scripts/youtube/youtube.response.js",
-        "scripts/youtube/youtube.request.js"
+        "scripts/youtube/key.js",
+        "scripts/youtube/request.js",
+        "scripts/youtube/response.js",
+        "scripts/youtube/ump.js"
       ],
       "watch_sources": [
+        {
+          "label": "gholts/surge",
+          "repo": "gholts/surge",
+          "branch": "main",
+          "module_path": "modules/youtube-enhance.sgmodule",
+          "script_paths": [
+            "scripts/youtube/key.js",
+            "scripts/youtube/request.js",
+            "scripts/youtube/response.js",
+            "scripts/youtube/ump.js"
+          ],
+          "notes": "当前核心脚本上游（纯本地 UMP 解密 + player/ad_break + 4x/Jump Ahead/On-the-go/Auto-HD，0 外部网络请求）"
+        },
         {
           "label": "Maasea/sgmodule",
           "repo": "Maasea/sgmodule",
@@ -112,7 +127,18 @@
             "Script/Youtube/youtube.response.js",
             "Script/Youtube/youtube.request.js"
           ],
-          "notes": "主脚本上游（注意：youtube.request.js 含 Cloudflare Worker，合并时须保持纯本地回退）"
+          "notes": "原版架构参考（注意：youtube.request.js 含 Cloudflare Worker，不可直接引入外链）"
+        },
+        {
+          "label": "regulusleow/YouTube-AdBlock-for-Surge",
+          "repo": "regulusleow/YouTube-AdBlock-for-Surge",
+          "branch": "main",
+          "module_path": "YouTubeAdBlock.sgmodule",
+          "script_paths": [
+            "YouTubeAdBlock.js",
+            "PlaybackFallback.js"
+          ],
+          "notes": "2026 轻量化 Surge 6 原生 Protobuf/JSON 去广告方案参考（覆盖 youtubei-att）"
         },
         {
           "label": "zirawell/R-Store",
