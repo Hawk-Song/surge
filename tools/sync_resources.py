@@ -20,11 +20,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -37,14 +39,54 @@ import security_audit  # noqa: E402
 
 USER_AGENT = "curl/8.5.0"
 
+MINIMAL_LOCAL_ENV_SHIM = """// Minimal local-only Env shim (replaces unused Chavy Env boilerplate containing require/network/cookie code)
+function Env(name) {
+  return {
+    name,
+    getdata(k) {
+      if (typeof $persistentStore !== "undefined") return $persistentStore.read(k);
+      if (typeof $prefs !== "undefined") return $prefs.valueForKey(k);
+      return null;
+    },
+    setdata(v, k) {
+      if (typeof $persistentStore !== "undefined") return $persistentStore.write(String(v), k);
+      if (typeof $prefs !== "undefined") return $prefs.setValueForKey(String(v), k);
+      return false;
+    },
+    log(...args) {
+      console.log(args.join(" "));
+    },
+    done(obj = {}) {
+      if (typeof $done === "function") $done(obj);
+    },
+  };
+}
+"""
+
+WEIBO_SAFE_DISPATCH_REPLACEMENT = (
+    "const __SAFE_HANDLERS__ = { removeCards, removeTimeLine, containerHandler, itemExtendHandler, "
+    "nextVideoHandler, removeCheckin, removeComments, removeHome, removeMain, removeMediaHomelist, "
+    "removeMsgAd, removePage, removeRepost, removeSearch, removeSearchMain, removeVideoRemind, "
+    "skinPreviewHandler, tabSkinHandler, topicHandler, userHandler };\n"
+    "const func = __SAFE_HANDLERS__[method];\n"
+    'if (typeof func !== "function") throw new Error("Unknown handler: " + method);'
+)
+
+
+def encode_url(url: str) -> str:
+    parts = urllib.parse.urlsplit(url)
+    enc_path = urllib.parse.quote(parts.path, safe="/%")
+    return urllib.parse.urlunsplit((parts.scheme, parts.netloc, enc_path, parts.query, parts.fragment))
+
 
 def download_with_retry(url: str, dest: Path, retries: int = 3, timeout: int = 30) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
+    req_url = encode_url(url)
     last_err: Exception | None = None
     for attempt in range(1, retries + 1):
         try:
             req = urllib.request.Request(
-                url,
+                req_url,
                 headers={
                     "User-Agent": USER_AGENT,
                     "Accept": "text/plain, */*;q=0.8",
@@ -77,6 +119,58 @@ def apply_rewrites(path: Path, rewrites: list[dict[str, str]]) -> None:
                 f"(upstream may have changed script URL!)"
             )
         text = text.replace(src, dst)
+    path.write_text(text, encoding="utf-8")
+
+
+def apply_sanitizers(path: Path, sanitizers: list[str]) -> None:
+    if not sanitizers:
+        return
+    text = path.read_text(encoding="utf-8")
+    for name in sanitizers:
+        if name == "strip_chavy_env":
+            m = re.search(r"function\s+Env\s*\(\s*t\s*,\s*e\s*\)\s*\{", text)
+            if not m:
+                raise ValueError(f"strip_chavy_env: Chavy function Env(t,e) not found in {path.name}")
+            # Find the exact closing brace matching `function Env(t,e){` (never drops trailing code!)
+            start = m.start()
+            i = m.end() - 1
+            depth = 0
+            in_str: str | None = None
+            end_pos = -1
+            while i < len(text):
+                ch = text[i]
+                if in_str:
+                    if ch == "\\" and i + 1 < len(text):
+                        i += 2
+                        continue
+                    if ch == in_str:
+                        in_str = None
+                else:
+                    if ch in ("'", '"', "`"):
+                        in_str = ch
+                    elif ch == "{":
+                        depth += 1
+                    elif ch == "}":
+                        depth -= 1
+                        if depth == 0:
+                            end_pos = i + 1
+                            break
+                i += 1
+            if end_pos == -1:
+                raise ValueError(f"strip_chavy_env: Unbalanced braces in Env() of {path.name}")
+            env_block = text[start:end_pos]
+            if "box.dat" not in env_block or "isQuanX()" not in env_block:
+                raise ValueError(f"strip_chavy_env: Env() block does not match expected Chavy signature in {path.name}")
+            if not re.search(r"\}\s*\(\s*t\s*,\s*e\s*\)\s*;?\s*\}\s*$", env_block):
+                raise ValueError(f"strip_chavy_env: Env() block has unexpected ending in {path.name}")
+            text = text[:start] + MINIMAL_LOCAL_ENV_SHIM + text[end_pos:]
+        elif name == "replace_weibo_eval_dispatch":
+            pattern = re.compile(r"(?:let|var|const)\s+func\s*=\s*eval\(\s*method\s*\)\s*;")
+            if not pattern.search(text):
+                raise ValueError(f"replace_weibo_eval_dispatch: Expected eval(method) dispatch not found in {path.name}")
+            text = pattern.sub(WEIBO_SAFE_DISPATCH_REPLACEMENT, text, count=1)
+        else:
+            raise ValueError(f"Unknown sanitizer: {name}")
     path.write_text(text, encoding="utf-8")
 
 
@@ -122,29 +216,32 @@ def main() -> int:
                 download_errors.append(f"{res['local_path']} ({res['upstream']}): {exc}")
                 continue
 
-            # Apply configured URL rewrites before auditing
+            # Apply configured URL rewrites and security sanitizers before auditing
             rewrites = res.get("rewrites", [])
-            if rewrites:
-                try:
+            sanitizers = res.get("sanitizers", [])
+            try:
+                if rewrites:
                     apply_rewrites(staged_path, rewrites)
-                except ValueError as exc:
-                    rewrite_findings.append(
-                        {
-                            "id": res["id"],
-                            "type": res["type"],
-                            "local_path": res["local_path"],
-                            "upstream": res["upstream"],
-                            "passed": False,
-                            "findings": [
-                                {
-                                    "severity": "CRITICAL",
-                                    "rule": "rewrite-pattern-missing",
-                                    "message": str(exc),
-                                }
-                            ],
-                            "stats": {"bytes": staged_path.stat().st_size},
-                        }
-                    )
+                if sanitizers:
+                    apply_sanitizers(staged_path, sanitizers)
+            except ValueError as exc:
+                rewrite_findings.append(
+                    {
+                        "id": res["id"],
+                        "type": res["type"],
+                        "local_path": res["local_path"],
+                        "upstream": res["upstream"],
+                        "passed": False,
+                        "findings": [
+                            {
+                                "severity": "CRITICAL",
+                                "rule": "transform-or-rewrite-failed",
+                                "message": str(exc),
+                            }
+                        ],
+                        "stats": {"bytes": staged_path.stat().st_size},
+                    }
+                )
 
         if download_errors:
             msg_lines = [

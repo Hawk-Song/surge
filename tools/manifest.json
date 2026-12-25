@@ -480,6 +480,388 @@
         "format": "png",
         "max_bytes": 5500000
       }
+    },
+    {
+      "id": "reddit-module",
+      "type": "sgmodule",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/QingRex/LoonKissSurge/refs/heads/main/Surge/Beta/Reddit去广告.beta.sgmodule",
+      "local_path": "modules/Reddit.sgmodule",
+      "rewrites": [
+        {
+          "from": "https://raw.githubusercontent.com/luestr/IconResource/main/App_icon/120px/Reddit.png",
+          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Reddit.png"
+        }
+      ],
+      "policy": {
+        "allowed_sections": ["Body Rewrite", "MITM"],
+        "require_mitm_append": true,
+        "allowed_mitm_hostnames": ["gql.reddit.com", "gql-fed.reddit.com"],
+        "allowed_icon_urls": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Reddit.png"
+        ],
+        "allowed_pattern_domains": ["reddit.com"]
+      }
+    },
+    {
+      "id": "reddit-icon",
+      "type": "binary_image",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/luestr/IconResource/main/App_icon/120px/Reddit.png",
+      "local_path": "assets/icons/Reddit.png",
+      "policy": {
+        "format": "png",
+        "max_bytes": 500000
+      }
+    },
+    {
+      "id": "fanqie-novel-module",
+      "type": "sgmodule",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/QingRex/LoonKissSurge/refs/heads/main/Surge/Beta/番茄小说去广告.beta.sgmodule",
+      "local_path": "modules/FanqieNovel.sgmodule",
+      "rewrites": [
+        {
+          "from": "https://raw.githubusercontent.com/luestr/IconResource/main/App_icon/120px/DragonRead.png",
+          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/DragonRead.png"
+        }
+      ],
+      "policy": {
+        "allowed_sections": ["Rule"],
+        "allowed_icon_urls": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/DragonRead.png"
+        ]
+      }
+    },
+    {
+      "id": "fanqie-novel-icon",
+      "type": "binary_image",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/luestr/IconResource/main/App_icon/120px/DragonRead.png",
+      "local_path": "assets/icons/DragonRead.png",
+      "policy": {
+        "format": "png",
+        "max_bytes": 500000
+      }
+    },
+    {
+      "id": "baidu-netdisk-module",
+      "type": "sgmodule",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/QingRex/LoonKissSurge/refs/heads/main/Surge/Beta/百度网盘去广告.beta.sgmodule",
+      "local_path": "modules/BaiduNetdisk.sgmodule",
+      "rewrites": [
+        {
+          "from": "https://raw.githubusercontent.com/luestr/IconResource/main/App_icon/120px/BaiduNetDisk.png",
+          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/BaiduNetDisk.png"
+        }
+      ],
+      "policy": {
+        "allowed_sections": ["Body Rewrite", "Map Local", "MITM"],
+        "require_mitm_append": true,
+        "allowed_mitm_hostnames": ["pan.baidu.com"],
+        "allowed_icon_urls": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/BaiduNetDisk.png"
+        ],
+        "allowed_pattern_domains": ["pan.baidu.com"]
+      }
+    },
+    {
+      "id": "baidu-netdisk-icon",
+      "type": "binary_image",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/luestr/IconResource/main/App_icon/120px/BaiduNetDisk.png",
+      "local_path": "assets/icons/BaiduNetDisk.png",
+      "policy": {
+        "format": "png",
+        "max_bytes": 500000
+      }
+    },
+    {
+      "id": "weibo-module",
+      "type": "sgmodule",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Surge/module/split/partW/WeiBo.sgmodule",
+      "local_path": "modules/Weibo.sgmodule",
+      "rewrites": [
+        {
+          "from": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/icons/apps/Weibo-00.png",
+          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Weibo.png"
+        },
+        {
+          "from": "https://github.com/fmz200/wool_scripts/raw/main/Surge/module/split/partW/WeiBo.sgmodule",
+          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/Weibo.sgmodule"
+        },
+        {
+          "from": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Scripts/weibo/weibo_ads.js",
+          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js"
+        },
+        {
+          "from": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Scripts/weibo/weibo_main.js",
+          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_main.js"
+        },
+        {
+          "from": "https://github.com/fmz200/wool_scripts/raw/main/Scripts/weibo/weibo_vip.js",
+          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_vip.js"
+        },
+        {
+          "from": "https://raw.githubusercontent.com/zmqcherish/proxy-script/main/weibo_launch.js",
+          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_launch.js"
+        },
+        {
+          "from": "https://raw.githubusercontent.com/zmqcherish/proxy-script/main/weibo_main.js",
+          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/zmq_weibo_main.js"
+        }
+      ],
+      "policy": {
+        "allowed_sections": ["Rule", "URL Rewrite", "Body Rewrite", "Map Local", "Script", "MITM"],
+        "require_mitm_append": true,
+        "allowed_mitm_hostnames": ["*.weibo.cn", "*.weibo.com", "weibo.com"],
+        "allowed_script_types": ["http-response"],
+        "allowed_script_paths": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js",
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_main.js",
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_vip.js",
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_launch.js",
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/zmq_weibo_main.js"
+        ],
+        "allowed_icon_urls": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Weibo.png"
+        ],
+        "allowed_pattern_domains": ["weibo.c", "weibo.com", "weibo.cn"]
+      }
+    },
+    {
+      "id": "weibo-ads-js",
+      "type": "script_js",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Scripts/weibo/weibo_ads.js",
+      "local_path": "scripts/weibo/weibo_ads.js",
+      "policy": {
+        "max_bytes": 60000,
+        "max_growth_bytes": 30000,
+        "allowed_urls": [],
+        "allowed_domains": [],
+        "max_api_counts": {
+          "$httpClient": 0,
+          "$task.fetch": 0,
+          "$persistentStore": 2,
+          "$prefs": 2,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 0,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
+      }
+    },
+    {
+      "id": "weibo-main-js",
+      "type": "script_js",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Scripts/weibo/weibo_main.js",
+      "local_path": "scripts/weibo/weibo_main.js",
+      "sanitizers": ["strip_chavy_env", "replace_weibo_eval_dispatch"],
+      "policy": {
+        "max_bytes": 80000,
+        "max_growth_bytes": 40000,
+        "allowed_urls": [
+          "https://h5.sinaimg.cn/upload/1007/25/2018/05/03/timeline_icon_ad_delete.png"
+        ],
+        "allowed_domains": ["h5.sinaimg.cn"],
+        "max_api_counts": {
+          "$httpClient": 0,
+          "$task.fetch": 0,
+          "$persistentStore": 4,
+          "$prefs": 4,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 0,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
+      }
+    },
+    {
+      "id": "weibo-vip-js",
+      "type": "script_js",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Scripts/weibo/weibo_vip.js",
+      "local_path": "scripts/weibo/weibo_vip.js",
+      "policy": {
+        "max_bytes": 10000,
+        "max_growth_bytes": 5000,
+        "allowed_urls": [
+          "https://github.com/fmz200/wool_scripts/raw/main/Scripts/weibo/weibo_vip.js"
+        ],
+        "allowed_domains": ["github.com", "new.vip.weibo.cn"],
+        "max_api_counts": {
+          "$httpClient": 0,
+          "$task.fetch": 0,
+          "$persistentStore": 0,
+          "$prefs": 0,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 0,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
+      }
+    },
+    {
+      "id": "weibo-launch-js",
+      "type": "script_js",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/zmqcherish/proxy-script/main/weibo_launch.js",
+      "local_path": "scripts/weibo/weibo_launch.js",
+      "policy": {
+        "max_bytes": 15000,
+        "max_growth_bytes": 10000,
+        "allowed_urls": [],
+        "allowed_domains": [],
+        "max_api_counts": {
+          "$httpClient": 0,
+          "$task.fetch": 0,
+          "$persistentStore": 0,
+          "$prefs": 0,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 0,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
+      }
+    },
+    {
+      "id": "zmq-weibo-main-js",
+      "type": "script_js",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/zmqcherish/proxy-script/main/weibo_main.js",
+      "local_path": "scripts/weibo/zmq_weibo_main.js",
+      "sanitizers": ["strip_chavy_env", "replace_weibo_eval_dispatch"],
+      "policy": {
+        "max_bytes": 80000,
+        "max_growth_bytes": 40000,
+        "allowed_urls": [
+          "https://h5.sinaimg.cn/upload/1007/25/2018/05/03/timeline_icon_ad_delete.png"
+        ],
+        "allowed_domains": ["h5.sinaimg.cn"],
+        "max_api_counts": {
+          "$httpClient": 0,
+          "$task.fetch": 0,
+          "$persistentStore": 4,
+          "$prefs": 4,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 0,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
+      }
+    },
+    {
+      "id": "weibo-icon",
+      "type": "binary_image",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/icons/apps/Weibo-00.png",
+      "local_path": "assets/icons/Weibo.png",
+      "policy": {
+        "format": "png",
+        "max_bytes": 500000
+      }
+    },
+    {
+      "id": "xiaohongshu-module",
+      "type": "sgmodule",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Surge/module/split/partX/Xiaohongshu.sgmodule",
+      "local_path": "modules/Xiaohongshu.sgmodule",
+      "rewrites": [
+        {
+          "from": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/icons/apps/xiaohongshu.png",
+          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Xiaohongshu.png"
+        },
+        {
+          "from": "https://github.com/fmz200/wool_scripts/raw/main/Surge/module/split/partX/Xiaohongshu.sgmodule",
+          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/Xiaohongshu.sgmodule"
+        },
+        {
+          "from": "https://github.com/fmz200/wool_scripts/raw/main/Scripts/xiaohongshu/xiaohongshu.js",
+          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/xiaohongshu/xiaohongshu.js"
+        }
+      ],
+      "policy": {
+        "allowed_sections": ["Rule", "Map Local", "Script", "MITM"],
+        "require_mitm_append": true,
+        "allowed_mitm_hostnames": [
+          "edith.xiaohongshu.com",
+          "www.xiaohongshu.com",
+          "ci.xiaohongshu.com",
+          "rec.xiaohongshu.com",
+          "so.xiaohongshu.com",
+          "edith.rnote.com",
+          "www.rnote.com",
+          "ci.rnote.com",
+          "so.rnote.com",
+          "rec.rnote.com"
+        ],
+        "allowed_script_types": ["http-response"],
+        "allowed_script_paths": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/xiaohongshu/xiaohongshu.js"
+        ],
+        "allowed_icon_urls": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Xiaohongshu.png"
+        ],
+        "allowed_pattern_domains": ["xiaohongshu", "rnote"]
+      }
+    },
+    {
+      "id": "xiaohongshu-js",
+      "type": "script_js",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Scripts/xiaohongshu/xiaohongshu.js",
+      "local_path": "scripts/xiaohongshu/xiaohongshu.js",
+      "sanitizers": ["strip_chavy_env"],
+      "policy": {
+        "max_bytes": 80000,
+        "max_growth_bytes": 40000,
+        "allowed_urls": [],
+        "allowed_domains": [],
+        "max_api_counts": {
+          "$httpClient": 0,
+          "$task.fetch": 0,
+          "$persistentStore": 4,
+          "$prefs": 4,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 0,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
+      }
+    },
+    {
+      "id": "xiaohongshu-icon",
+      "type": "binary_image",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/icons/apps/xiaohongshu.png",
+      "local_path": "assets/icons/Xiaohongshu.png",
+      "policy": {
+        "format": "png",
+        "max_bytes": 500000
+      }
     }
   ]
 }

@@ -649,7 +649,12 @@ def check_sgmodule(
                     )
             else:
                 parts = [p.strip() for p in rest.split(",")]
-                pol = parts[1].upper() if len(parts) >= 2 else ""
+                # Skip trailing rule modifiers (extended-matching, pre-matching, no-resolve) from right
+                pol = ""
+                for tok_p in reversed(parts[1:]):
+                    if tok_p.lower() not in ALLOWED_RULE_OPTIONS:
+                        pol = tok_p.upper()
+                        break
                 if rt_up in {"DOMAIN", "DOMAIN-SUFFIX"}:
                     dom_val = parts[0].lower().lstrip(".")
                     if dom_val in protected_domains:
@@ -737,6 +742,79 @@ def check_sgmodule(
                             "message": f"[Header Rewrite] pattern '{pat}' outside allowlisted domains at L{line_no}",
                         }
                     )
+
+        elif current_section == "Body Rewrite":
+            parts_br = s.split(None, 2)
+            if len(parts_br) < 3:
+                findings.append(
+                    {"severity": "HIGH", "rule": "sgmodule-body-rewrite-syntax", "message": f"Invalid [Body Rewrite] line at L{line_no}"}
+                )
+                continue
+            br_mode, pat, expr = parts_br[0].lower(), parts_br[1], parts_br[2]
+            allowed_br_modes = {m.lower() for m in policy.get("allowed_body_rewrite_modes", ["http-response-jq"])}
+            if br_mode not in allowed_br_modes:
+                findings.append(
+                    {
+                        "severity": "CRITICAL",
+                        "rule": "sgmodule-body-rewrite-disallowed-mode",
+                        "message": f"Disallowed [Body Rewrite] mode '{br_mode}' at L{line_no} (allowed: {sorted(allowed_br_modes)})",
+                    }
+                )
+            if allowed_pattern_domains:
+                unescaped = pat.replace("\\.", ".").lower()
+                if not any(dom.lower() in unescaped for dom in allowed_pattern_domains):
+                    findings.append(
+                        {
+                            "severity": "CRITICAL",
+                            "rule": "sgmodule-body-rewrite-broad-pattern",
+                            "message": f"[Body Rewrite] pattern '{pat}' outside allowlisted domains at L{line_no}",
+                        }
+                    )
+            if re.search(r"(?:https?://|<script\b)", expr, re.IGNORECASE):
+                findings.append(
+                    {
+                        "severity": "CRITICAL",
+                        "rule": "sgmodule-body-rewrite-suspicious-payload",
+                        "message": f"[Body Rewrite] expression contains URL or <script> at L{line_no}",
+                    }
+                )
+
+        elif current_section == "Map Local":
+            parts_ml = s.split(None, 1)
+            if len(parts_ml) < 2:
+                findings.append(
+                    {"severity": "HIGH", "rule": "sgmodule-map-local-syntax", "message": f"Invalid [Map Local] line at L{line_no}"}
+                )
+                continue
+            pat, rhs = parts_ml[0], parts_ml[1]
+            if allowed_pattern_domains:
+                unescaped = pat.replace("\\.", ".").lower()
+                if not any(dom.lower() in unescaped for dom in allowed_pattern_domains):
+                    findings.append(
+                        {
+                            "severity": "CRITICAL",
+                            "rule": "sgmodule-map-local-broad-pattern",
+                            "message": f"[Map Local] pattern '{pat}' outside allowlisted domains at L{line_no}",
+                        }
+                    )
+            dtype_m = re.search(r"\bdata-type\s*=\s*([A-Za-z0-9_-]+)", rhs, re.IGNORECASE)
+            dtype = dtype_m.group(1).lower() if dtype_m else ""
+            if dtype not in {"text", "tiny-gif"}:
+                findings.append(
+                    {
+                        "severity": "CRITICAL",
+                        "rule": "sgmodule-map-local-disallowed-type",
+                        "message": f"[Map Local] uses disallowed data-type '{dtype}' at L{line_no} (only text/tiny-gif allowed)",
+                    }
+                )
+            if re.search(r"(?:https?://|<script\b)", rhs, re.IGNORECASE):
+                findings.append(
+                    {
+                        "severity": "CRITICAL",
+                        "rule": "sgmodule-map-local-suspicious-payload",
+                        "message": f"[Map Local] payload contains remote URL or <script> at L{line_no}",
+                    }
+                )
 
     max_mitm = policy.get("max_mitm_hostnames")
     if max_mitm is not None and len(mitm_hosts) > max_mitm:

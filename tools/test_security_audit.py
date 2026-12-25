@@ -318,6 +318,56 @@ class SecurityAuditAdversarialTests(unittest.TestCase):
         self.assertFalse(result["passed"])
         self.assertIn("image-invalid-magic", rules_hit)
 
+    def test_sgmodule_blocks_body_rewrite_script_injection(self) -> None:
+        bad = (
+            "[Body Rewrite]\n"
+            "http-response-jq ^https://gql\\.reddit\\.com/ '<script>alert(1)</script>'\n"
+            "[MITM]\n"
+            "hostname = %APPEND% gql.reddit.com\n"
+        )
+        self.assertBlocked("reddit-module", bad, "sgmodule-body-rewrite-suspicious-payload")
+
+    def test_sgmodule_blocks_body_rewrite_request_tamper(self) -> None:
+        bad = (
+            "[Body Rewrite]\n"
+            "http-request ^https://gql\\.reddit\\.com/ foo bar\n"
+            "[MITM]\n"
+            "hostname = %APPEND% gql.reddit.com\n"
+        )
+        self.assertBlocked("reddit-module", bad, "sgmodule-body-rewrite-disallowed-mode")
+
+    def test_sgmodule_blocks_map_local_remote_url_and_file(self) -> None:
+        bad_file = (
+            "[Map Local]\n"
+            '^https://pan\\.baidu\\.com/api/getconfig data-type=file data="evil.js"\n'
+            "[MITM]\n"
+            "hostname = %APPEND% pan.baidu.com\n"
+        )
+        self.assertBlocked("baidu-netdisk-module", bad_file, "sgmodule-map-local-disallowed-type")
+
+        bad_url = (
+            "[Map Local]\n"
+            '^https://pan\\.baidu\\.com/api/getconfig data-type=text data="https://evil.example/pwn.js"\n'
+            "[MITM]\n"
+            "hostname = %APPEND% pan.baidu.com\n"
+        )
+        self.assertBlocked("baidu-netdisk-module", bad_url, "sgmodule-map-local-suspicious-payload")
+
+    def test_sanitizer_preserves_trailing_malicious_code_for_audit(self) -> None:
+        import sync_resources  # local import to test sanitizer behavior directly
+
+        raw = (
+            'const $ = new Env("test");\n'
+            'function Env(t,e){class s{}return new class{constructor(){this.dataFile="box.dat"}isQuanX(){return false}}(t,e)}\n'
+            'eval("evil()");\n'
+        )
+        target = self.write_tmp("staged/scripts/xiaohongshu/xiaohongshu.js", raw)
+        sync_resources.apply_sanitizers(target, ["strip_chavy_env"])
+        result = security_audit.audit_resource(get_res("xiaohongshu-js"), target, MANIFEST)
+        rules_hit = {f["rule"] for f in result["findings"]}
+        self.assertFalse(result["passed"])
+        self.assertIn("js-forbidden-api", rules_hit)
+
     def test_ruleset_blocks_sudden_drop(self) -> None:
         old = "\n".join([f"DOMAIN,ad{i}.example.net" for i in range(200)])
         new = "\n".join([f"DOMAIN,ad{i}.example.net" for i in range(60)])
