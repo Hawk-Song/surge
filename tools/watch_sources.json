@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Curated multi-source watch list and GitHub discovery queries for all 10 App/Web Surge modules in Hawk-Song/surge",
+  "description": "Curated multi-source watch list and GitHub discovery queries for all 11 App/Web Surge modules in Hawk-Song/surge",
   "modules": [
     {
       "id": "xiaohongshu",
@@ -330,7 +330,7 @@
     {
       "id": "reddit",
       "name": "Reddit",
-      "priority": "normal",
+      "priority": "high",
       "owned_locally": true,
       "local_module": "modules/app/Reddit.sgmodule",
       "local_scripts": [
@@ -398,7 +398,7 @@
     {
       "id": "baidu-netdisk",
       "name": "百度网盘",
-      "priority": "normal",
+      "priority": "high",
       "owned_locally": true,
       "local_module": "modules/app/BaiduNetdisk.sgmodule",
       "local_scripts": [],
@@ -597,6 +597,86 @@
       ],
       "github_search_queries": [
         "extension:sgmodule \"x.com/i/api/graphql\" OR \"HomeTimeline\""
+      ]
+    },
+    {
+      "id": "douyin",
+      "name": "抖音",
+      "priority": "high",
+      "owned_locally": true,
+      "local_module": "modules/app/Douyin.sgmodule",
+      "local_scripts": [
+        "scripts/douyin/douyin.js"
+      ],
+      "watch_sources": [
+        {
+          "label": "alloflights/shadowrocket-rules (Main)",
+          "repo": "alloflights/shadowrocket-rules",
+          "branch": "main",
+          "module_path": "modules/douyin.sgmodule",
+          "script_paths": [
+            "modules/scripts/douyin.js"
+          ],
+          "notes": "2026 主力参考源：BigInt 安全 JSON 解析、全量信息流/品牌/GD/TopView 广告过滤与 API 去水印"
+        },
+        {
+          "label": "alloflights/shadowrocket-rules (Web & Anchor)",
+          "repo": "alloflights/shadowrocket-rules",
+          "branch": "main",
+          "module_path": "modules/douyin-web.sgmodule",
+          "script_paths": [
+            "modules/scripts/douyin-web.js",
+            "modules/scripts/douyin-anchor-sr.js"
+          ],
+          "notes": "分享落地页/网页版无水印提取与左下角商业挂件清理参考"
+        },
+        {
+          "label": "qiuyue0/loon-plugins",
+          "repo": "qiuyue0/loon-plugins",
+          "branch": "main",
+          "module_path": "Plugins/douyin.lpx",
+          "script_paths": [
+            "Scripts/douyin-filter.js"
+          ],
+          "notes": "Protobuf 二进制推荐流原生线格式过滤参考（广告/小游戏/拍同款/直播）"
+        },
+        {
+          "label": "dmulle12/surge",
+          "repo": "dmulle12/surge",
+          "branch": "main",
+          "module_path": "modules/douyin-adblock.sgmodule",
+          "script_paths": [
+            "scripts/douyin-adblock.js"
+          ],
+          "notes": "Surge 6 抖音关注流/综合搜索与去水印适配参考"
+        },
+        {
+          "label": "iZikaLi/-Stash-config",
+          "repo": "iZikaLi/-Stash-config",
+          "branch": "main",
+          "module_path": "Stash/去广告/Douyin-No-Ads-Zika.stoverride",
+          "script_paths": [],
+          "notes": "2026 SSL Pinning 边界与推荐聚合主机配置对照"
+        },
+        {
+          "label": "justyura/surge-modules",
+          "repo": "justyura/surge-modules",
+          "branch": "main",
+          "module_path": "ads/douyin.sgmodule",
+          "script_paths": [],
+          "notes": "抖音广告与遥测域名规则对照"
+        },
+        {
+          "label": "QingRex/LoonKissSurge (HK Douyin)",
+          "repo": "QingRex/LoonKissSurge",
+          "branch": "main",
+          "module_path": "Surge/Beta/香港抖音去广告.beta.sgmodule",
+          "script_paths": [],
+          "notes": "Kelee / LoonKissSurge 抖音域名与规则对照"
+        }
+      ],
+      "github_search_queries": [
+        "extension:sgmodule \"aweme.snssdk.com\" OR \"aggr*-normal-*.amemv.com\""
       ]
     }
   ]

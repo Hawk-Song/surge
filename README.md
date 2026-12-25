@@ -171,8 +171,8 @@ Surge 负责在网络层拦截广告请求（主配置已设 `show-error-page-fo
 
 本仓库配备两套互补的自动化机制：
 
-1. **每日安全同步**（[.github/workflows/sync-resources.yml](./.github/workflows/sync-resources.yml)）：每日 UTC `06:00` 自动拉取已登记的规则集、图标及上游同步模块，经多层后门审计通过后自动更新仓库（本地维护的 `YouTube.Enhance`、`Xiaohongshu`、`Douyin`、`Reddit` 与 `X` 不会被覆盖，但每次仍接受审计）。
-2. **每周多源巡检与新方案发现**（[.github/workflows/discover-module-updates.yml](./.github/workflows/discover-module-updates.yml) + [tools/discover_module_updates.py](./tools/discover_module_updates.py) + [tools/watch_sources.json](./tools/watch_sources.json)）：每周日 UTC `15:00` 覆盖全部 10 个巡检模块（含本地维护的小红书、YouTube、Reddit 与 X 网页版），自动对比多源社区参考仓库最新提交、执行 GitHub 全网新仓库发现、提取新增规则/接口差异并调用 `js_ast_audit.mjs` 完成静态安全预审（绝不执行第三方代码）。该工作流严格只读，发现可关注更新时仅自动刷新 `module-discovery` GitHub Issue，配合周度 AI 定时审查后以 **Pull Request** 提交供人工 Review 合并。
+1. **每日安全同步**（[.github/workflows/sync-resources.yml](./.github/workflows/sync-resources.yml)）：每日 UTC `06:00` 自动拉取已登记的规则集、图标及上游同步模块，经多层后门审计通过后自动更新仓库（本地维护的 `YouTube.Enhance`、`Xiaohongshu`、`Douyin`、`Reddit`、`BaiduNetdisk` 与 `X` 不会被覆盖，但每次仍接受审计）。
+2. **每周多源巡检与新方案发现**（[.github/workflows/discover-module-updates.yml](./.github/workflows/discover-module-updates.yml) + [tools/discover_module_updates.py](./tools/discover_module_updates.py) + [tools/watch_sources.json](./tools/watch_sources.json)）：每周日 UTC `15:00` 覆盖全部 **11 个 App/Web 模块**（重点监控本地维护的小红书、YouTube、抖音、Reddit、百度网盘与 X 网页版），自动对比多源社区参考仓库最新提交、执行 GitHub 全网新仓库发现、提取新增规则/接口差异并调用 `js_ast_audit.mjs` 完成静态安全预审（绝不执行第三方代码）。该工作流严格只读，发现可关注更新时仅自动刷新 `module-discovery` GitHub Issue，配合周度 AI 定时审查后以 **Pull Request** 提交供人工 Review 合并。
 
 ### 多层后门检测（Fail-Closed 强拦截机制）
 
@@ -217,7 +217,7 @@ python3 tools/security_audit.py
 # 仅拉取并审计（不修改仓库文件）
 python3 tools/sync_resources.py --dry-run
 
-# 手动运行 10 个 App/Web 模块多源更新与安全预审巡检（支持 --module x 单独检查）
+# 手动运行 11 个 App/Web 模块多源更新与安全预审巡检（支持 --module douyin / --module x 单独检查）
 python3 tools/discover_module_updates.py
 ```
 

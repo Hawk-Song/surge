@@ -25,18 +25,60 @@ class TestDiscoverModuleUpdates(unittest.TestCase):
         cls.mitm_forbidden = cls.manifest.get("mitm_forbidden_keywords", [])
         cls.protected_domains = {d.lower() for d in cls.manifest.get("protected_domains", [])}
 
-    def test_watch_sources_local_paths_exist(self) -> None:
+    def test_watch_sources_covers_all_app_and_web_modules(self) -> None:
         modules = self.watch_cfg.get("modules", [])
-        self.assertEqual(len(modules), 10, "Expected all 10 App/Web modules in watch_sources.json")
+        disk_modules = sorted(
+            str(p.relative_to(REPO_ROOT))
+            for p in [
+                *(REPO_ROOT / "modules" / "app").glob("*.sgmodule"),
+                *(REPO_ROOT / "modules" / "web").glob("*.sgmodule"),
+            ]
+        )
+        watched_modules = sorted(m["local_module"] for m in modules)
+        self.assertEqual(
+            watched_modules,
+            disk_modules,
+            "Every .sgmodule under modules/app/ and modules/web/ must be registered in tools/watch_sources.json",
+        )
+
+        manifest_sync = {
+            r["local_path"]: r.get("sync", True)
+            for r in self.manifest.get("resources", [])
+            if r.get("type") == "sgmodule"
+        }
         seen_ids = set()
         for mod in modules:
             self.assertNotIn(mod["id"], seen_ids)
             seen_ids.add(mod["id"])
             self.assertTrue((REPO_ROOT / mod["local_module"]).exists(), f"Missing {mod['local_module']}")
+            self.assertIn(mod["local_module"], manifest_sync, f"{mod['local_module']} missing from manifest.json")
+            self.assertEqual(
+                mod.get("owned_locally", False),
+                not manifest_sync[mod["local_module"]],
+                f"owned_locally mismatch for {mod['id']} vs manifest.json sync",
+            )
             for sp in mod.get("local_scripts", []):
                 self.assertTrue((REPO_ROOT / sp).exists(), f"Missing {sp}")
             self.assertTrue(mod.get("watch_sources"), f"Module {mod['id']} has empty watch_sources")
             self.assertTrue(mod.get("github_search_queries"), f"Module {mod['id']} has empty search queries")
+
+    def test_extract_loon_lpx_features(self) -> None:
+        lpx_text = """
+#!name=Douyin Filter
+[Rule]
+DOMAIN,ad.douyin.test,REJECT
+[Rewrite]
+^https?:\\/\\/aweme\\.snssdk\\.com\\/api\\/ad\\/splash\\/ reject-dict
+[Script]
+http-response ^https?:\\/\\/aggr1-normal-lq\\.amemv\\.com\\/aweme\\/v1\\/feed\\/ script-path=https://example.test/dy.js, requires-body=true
+[MITM]
+hostname = aweme.snssdk.com, aggr1-normal-lq.amemv.com
+"""
+        feats = dmu.extract_sgmodule_features(lpx_text)
+        self.assertIn("DOMAIN:ad.douyin.test", feats["rule_domains"])
+        self.assertIn("/api/ad/splash", feats["endpoints"])
+        self.assertIn("/aweme/feed", feats["endpoints"])
+        self.assertIn("https://example.test/dy.js", feats["script_urls"])
 
     def test_extract_sgmodule_features_and_diff(self) -> None:
         local_mod = """
@@ -177,7 +219,8 @@ hostname = %APPEND% *.com, accounts.google.com
             ],
         }
         md = dmu.render_markdown_report(sample_report)
-        self.assertIn("Surge App 模块多源更新巡检报告", md)
+        self.assertIn("Surge App/Web 模块多源更新巡检报告", md)
+        self.assertIn("本地维护优先检查：`xiaohongshu`", md)
         self.assertIn("DOMAIN:ad2.xhscdn.com", md)
         self.assertIn("/note/new_ad", md)
         self.assertIn("新于本地", md)

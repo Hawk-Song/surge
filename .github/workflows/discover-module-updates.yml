@@ -1,4 +1,4 @@
-name: Discover Surge App Module Updates
+name: Discover Surge App/Web Module Updates
 
 on:
   schedule:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       module:
-        description: "仅巡检指定模块 ID（留空则巡检全部 9 个 App 模块，如 xiaohongshu、youtube）"
+        description: "仅巡检指定模块 ID（留空则巡检全部 11 个 App/Web 模块，如 xiaohongshu、youtube、douyin、reddit、baidu-netdisk、x）"
         required: false
         default: ""
         type: string

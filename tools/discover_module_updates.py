@@ -239,7 +239,7 @@ def extract_sgmodule_features(text: str) -> dict[str, Any]:
                         h = host.strip().lower()
                         if h and not h.startswith("-"):
                             mitm_hosts.add(h)
-        elif current_section == "URL Rewrite":
+        elif current_section in {"URL Rewrite", "Rewrite"}:
             tokens = s.split()
             if tokens:
                 endpoints.update(extract_endpoints_from_pattern(tokens[0]))
@@ -254,7 +254,15 @@ def extract_sgmodule_features(text: str) -> dict[str, Any]:
                     surge6_features.add("http-response-jq")
                 endpoints.update(extract_endpoints_from_pattern(tokens[1]))
         elif current_section == "Script":
-            if "=" in s:
+            if re.match(r"^http-(?:request|response)\s+", s, re.IGNORECASE):
+                # Loon .lpx script syntax: http-response ^https://... script-path=...
+                m_lpx = re.match(r"^http-(?:request|response)\s+(\S+)", s, re.IGNORECASE)
+                if m_lpx:
+                    endpoints.update(extract_endpoints_from_pattern(m_lpx.group(1)))
+                m_sp = re.search(r"\bscript-path\s*=\s*([^\s,]+)", s, re.IGNORECASE)
+                if m_sp and m_sp.group(1) not in script_urls:
+                    script_urls.append(m_sp.group(1))
+            elif "=" in s:
                 _, rhs = s.split("=", 1)
                 params = security_audit.parse_script_kv(rhs.strip())
                 pat = params.get("pattern", "")
@@ -863,21 +871,25 @@ def inspect_module(
 
 
 def render_markdown_report(report: dict[str, Any]) -> str:
+    local_owned_ids = [f"`{m['id']}`" for m in report["modules"] if m.get("owned_locally")]
+    local_owned_str = "、".join(local_owned_ids) if local_owned_ids else "无"
+
     lines: list[str] = [
-        f"## Surge App 模块多源更新巡检报告（{report['generated_at'][:10]}）",
+        f"## Surge App/Web 模块多源更新巡检报告（{report['generated_at'][:10]}）",
         "",
-        f"- 巡检模块总数：{report['total_modules']}（本地维护优先检查：`xiaohongshu`、`youtube`）",
+        f"- 巡检模块总数：{report['total_modules']}（本地维护优先检查：{local_owned_str}）",
         f"- 发现潜在可合并更新的模块数：**{report['actionable_count']}**",
         f"- 近期窗口：近 {report['recent_days']} 天 | GitHub 全网检索：{'开启' if report['include_search'] else '关闭'}"
         + ("（触发 API 限流，部分搜索已跳过）" if report.get("rate_limited") else ""),
         "",
         "### 总览",
         "",
-        "| 模块 | 维护方式 | 本地最后更新 | 最新参考源更新 | 状态 |",
-        "| :--- | :---: | :---: | :---: | :---: |",
+        "| 模块 | 分类 | 维护方式 | 本地最后更新 | 最新参考源更新 | 状态 |",
+        "| :--- | :---: | :---: | :---: | :---: | :---: |",
     ]
 
     for mod in report["modules"]:
+        category = "Web" if str(mod.get("local_module", "")).startswith("modules/web/") else "App"
         owned = "本地维护" if mod["owned_locally"] else "上游同步"
         local_d = fmt_date(mod["local_last_commit"])
         src_dates = [
@@ -887,7 +899,7 @@ def render_markdown_report(report: dict[str, Any]) -> str:
         ]
         max_src_d = max(src_dates).strftime("%Y-%m-%d") if src_dates else "-"
         badge = "**需关注 / 有候选更新**" if mod["actionable"] else "无新增差异"
-        lines.append(f"| `{mod['id']}` ({mod['name']}) | {owned} | {local_d} | {max_src_d} | {badge} |")
+        lines.append(f"| `{mod['id']}` ({mod['name']}) | {category} | {owned} | {local_d} | {max_src_d} | {badge} |")
 
     lines.append("")
     lines.append("### 分模块详情")
