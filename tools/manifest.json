@@ -849,6 +849,79 @@
         "format": "png",
         "max_bytes": 500000
       }
+    },
+    {
+      "id": "douyin-module",
+      "type": "sgmodule",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "modules/app/Douyin.sgmodule",
+      "policy": {
+        "allowed_sections": ["Rule", "Header Rewrite", "Map Local", "Script", "MITM"],
+        "require_mitm_append": true,
+        "allowed_mitm_hostnames": [
+          "aggr*-normal-*.amemv.com",
+          "aweme.snssdk.com",
+          "webcast-open.douyin.com",
+          "www.iesdouyin.com",
+          "m.douyin.com",
+          "www.douyin.com"
+        ],
+        "allowed_script_types": ["http-response"],
+        "allowed_script_paths": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/douyin/douyin.js"
+        ],
+        "allowed_icon_urls": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Douyin.png"
+        ],
+        "allowed_pattern_domains": [
+          "amemv.com",
+          "snssdk.com",
+          "douyin.com",
+          "iesdouyin"
+        ]
+      }
+    },
+    {
+      "id": "douyin-js",
+      "type": "script_js",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "scripts/douyin/douyin.js",
+      "policy": {
+        "max_bytes": 60000,
+        "max_growth_bytes": 20000,
+        "allowed_urls": [
+          "https://aweme.snssdk.com/aweme/v1/play/?video_id="
+        ],
+        "allowed_domains": [
+          "aweme.snssdk.com"
+        ],
+        "max_api_counts": {
+          "$httpClient": 0,
+          "$task.fetch": 0,
+          "$persistentStore": 0,
+          "$prefs": 0,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 0,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
+      }
+    },
+    {
+      "id": "douyin-icon",
+      "type": "binary_image",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/luestr/IconResource/main/App_icon/120px/TikTok.png",
+      "local_path": "assets/icons/Douyin.png",
+      "policy": {
+        "format": "png",
+        "max_bytes": 500000
+      }
     }
   ]
 }
