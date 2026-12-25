@@ -199,7 +199,7 @@
       "type": "sgmodule",
       "sync": false,
       "upstream": "local",
-      "local_path": "modules/YouTube.Enhance.sgmodule",
+      "local_path": "modules/app/YouTube.Enhance.sgmodule",
       "policy": {
         "allowed_sections": ["Script", "MITM"],
         "require_mitm_append": true,
@@ -276,7 +276,7 @@
       "type": "sgmodule",
       "sync": true,
       "upstream": "https://raw.githubusercontent.com/Hey-sayiwanna/Surge-Modules/main/AppleNews/AppleNewsBilingual.sgmodule",
-      "local_path": "modules/AppleNewsBilingual.sgmodule",
+      "local_path": "modules/app/AppleNewsBilingual.sgmodule",
       "rewrites": [
         {
           "from": "https://raw.githubusercontent.com/Hey-sayiwanna/Surge-Modules/main/AppleNews/AppleNewsBilingual.v4.js",
@@ -333,7 +333,7 @@
       "type": "sgmodule",
       "sync": true,
       "upstream": "https://raw.githubusercontent.com/xingjiu29/1688/refs/heads/main/1688.sgmodule",
-      "local_path": "modules/1688.sgmodule",
+      "local_path": "modules/app/1688.sgmodule",
       "rewrites": [
         {
           "from": "https://raw.githubusercontent.com/xingjiu29/1688/refs/heads/main/1688.js",
@@ -404,7 +404,7 @@
       "type": "sgmodule",
       "sync": true,
       "upstream": "https://raw.githubusercontent.com/xingjiu29/Zhihu/refs/heads/main/Zhihu.sgmodule",
-      "local_path": "modules/Zhihu.sgmodule",
+      "local_path": "modules/app/Zhihu.sgmodule",
       "rewrites": [
         {
           "from": "https://raw.githubusercontent.com/xingjiu29/Zhihu/refs/heads/main/Zhihu.js",
@@ -486,7 +486,7 @@
       "type": "sgmodule",
       "sync": true,
       "upstream": "https://raw.githubusercontent.com/QingRex/LoonKissSurge/refs/heads/main/Surge/Beta/Reddit去广告.beta.sgmodule",
-      "local_path": "modules/Reddit.sgmodule",
+      "local_path": "modules/app/Reddit.sgmodule",
       "rewrites": [
         {
           "from": "https://raw.githubusercontent.com/luestr/IconResource/main/App_icon/120px/Reddit.png",
@@ -519,7 +519,7 @@
       "type": "sgmodule",
       "sync": true,
       "upstream": "https://raw.githubusercontent.com/QingRex/LoonKissSurge/refs/heads/main/Surge/Beta/番茄小说去广告.beta.sgmodule",
-      "local_path": "modules/FanqieNovel.sgmodule",
+      "local_path": "modules/app/FanqieNovel.sgmodule",
       "rewrites": [
         {
           "from": "https://raw.githubusercontent.com/luestr/IconResource/main/App_icon/120px/DragonRead.png",
@@ -549,7 +549,7 @@
       "type": "sgmodule",
       "sync": true,
       "upstream": "https://raw.githubusercontent.com/QingRex/LoonKissSurge/refs/heads/main/Surge/Beta/百度网盘去广告.beta.sgmodule",
-      "local_path": "modules/BaiduNetdisk.sgmodule",
+      "local_path": "modules/app/BaiduNetdisk.sgmodule",
       "rewrites": [
         {
           "from": "https://raw.githubusercontent.com/luestr/IconResource/main/App_icon/120px/BaiduNetDisk.png",
@@ -582,7 +582,7 @@
       "type": "sgmodule",
       "sync": true,
       "upstream": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Surge/module/split/partW/WeiBo.sgmodule",
-      "local_path": "modules/Weibo.sgmodule",
+      "local_path": "modules/app/Weibo.sgmodule",
       "rewrites": [
         {
           "from": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/icons/apps/Weibo-00.png",
@@ -590,7 +590,7 @@
         },
         {
           "from": "https://github.com/fmz200/wool_scripts/raw/main/Surge/module/split/partW/WeiBo.sgmodule",
-          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/Weibo.sgmodule"
+          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Weibo.sgmodule"
         },
         {
           "from": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Scripts/weibo/weibo_ads.js",
@@ -785,7 +785,7 @@
       "type": "sgmodule",
       "sync": true,
       "upstream": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Surge/module/split/partX/Xiaohongshu.sgmodule",
-      "local_path": "modules/Xiaohongshu.sgmodule",
+      "local_path": "modules/app/Xiaohongshu.sgmodule",
       "rewrites": [
         {
           "from": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/icons/apps/xiaohongshu.png",
@@ -793,7 +793,7 @@
         },
         {
           "from": "https://github.com/fmz200/wool_scripts/raw/main/Surge/module/split/partX/Xiaohongshu.sgmodule",
-          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/Xiaohongshu.sgmodule"
+          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Xiaohongshu.sgmodule"
         },
         {
           "from": "https://github.com/fmz200/wool_scripts/raw/main/Scripts/xiaohongshu/xiaohongshu.js",

@@ -14,7 +14,7 @@
 | [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf) | 双端通用主配置 | iOS / macOS | 包含美区直连 DNS/DoH、IPv6 防漏拦、HTTPDNS 与 QUIC 防绕过、双端高性能主力去广告规则集（全部指向本仓库）、策略组一键开关及 MITM 敏感域名排除 |
 | [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule) | 超强力去广告扩展模块 | 仅 macOS（`#!system=mac`） | 叠加本仓库托管的 Sukka `reject_extra`、`reject_phishing` 及 `blackmatrix7` 完整广告域名集（数十万条规则），通过限定仅在 Mac 生效，避免触发 iOS 内存上限（OOM） |
 | [rules/](./rules) | 自托管去广告与防追踪规则集 | iOS / macOS | 包含 Sukka（8 份）、anti-AD（1 份）与 blackmatrix7（3 份）共 12 份上游规则集的本仓库镜像 |
-| [modules/](./modules) | 自托管扩展模块 | iOS / macOS | 共 10 个自托管模块：YouTube、Apple News 双语、1688、知乎、Reddit、番茄小说、百度网盘、微博、小红书及 Sukka MITM（内部脚本与图标路径全部指向本仓库） |
+| [modules/](./modules) | 自托管扩展模块 | iOS / macOS | 按用途分为 [modules/app/](./modules/app)（9 个原生 App 模块：YouTube、Apple News 双语、1688、知乎、Reddit、番茄小说、百度网盘、微博、小红书）、[modules/web/](./modules/web)（预留 Web 模块目录）及根目录通用配套模块 `sukka_mitm_hostnames.sgmodule`（内部脚本与图标路径全部指向本仓库） |
 | [scripts/](./scripts) | 自托管增强与去广告脚本 | iOS / macOS | 托管 YouTube、Apple News 双语、1688、知乎、微博、小红书等模块的 JS 脚本（高风险冗余垫片与 `eval` 分发已在同步时自动安全清洗） |
 | [assets/icons/](./assets/icons) | 自托管模块图标 | iOS / macOS | 托管 7 个应用模块的图标资源（PNG/JPEG 魔数与大小校验） |
 | [tools/](./tools) | 同步与后门安全审计工具 | CI / 本地 | 包含资源清单 `manifest.json`、安全暂存同步与清洗脚本 `sync_resources.py`、多层次后门审计工具 `security_audit.py` / `js_ast_audit.mjs` 及对抗测试集 |
@@ -23,16 +23,18 @@
 
 - 主配置：`https://raw.githubusercontent.com/Hawk-Song/surge/main/Surge-AdBlock-US.conf`
 - Mac 扩展模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/Mac-Ultra-AdBlock.sgmodule`
-- YouTube 去广告增强模块（纯本地无 Worker）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/YouTube.Enhance.sgmodule`
-- Apple News 中英双语 + 去广告模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/AppleNewsBilingual.sgmodule`
-- 阿里巴巴（1688）去广告模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/1688.sgmodule`
-- 知乎去广告与面板净化模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/Zhihu.sgmodule`
-- Reddit 去广告模块（JQ 重写，无 JS）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/Reddit.sgmodule`
-- 番茄小说去广告模块（纯规则，无 JS / MITM）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/FanqieNovel.sgmodule`
-- 百度网盘去广告模块（JQ + Map Local，无 JS）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/BaiduNetdisk.sgmodule`
-- 微博去广告与净化模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/Weibo.sgmodule`
-- 小红书去广告与去水印模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/Xiaohongshu.sgmodule`
 - Sukka URL 正则配套 MITM 模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/sukka_mitm_hostnames.sgmodule`
+- App 模块（`modules/app/`）：
+  - YouTube 去广告增强模块（纯本地无 Worker）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/YouTube.Enhance.sgmodule`
+  - Apple News 中英双语 + 去广告模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/AppleNewsBilingual.sgmodule`
+  - 阿里巴巴（1688）去广告模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/1688.sgmodule`
+  - 知乎去广告与面板净化模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Zhihu.sgmodule`
+  - Reddit 去广告模块（JQ 重写，无 JS）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Reddit.sgmodule`
+  - 番茄小说去广告模块（纯规则，无 JS / MITM）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/FanqieNovel.sgmodule`
+  - 百度网盘去广告模块（JQ + Map Local，无 JS）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/BaiduNetdisk.sgmodule`
+  - 微博去广告与净化模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Weibo.sgmodule`
+  - 小红书去广告与去水印模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Xiaohongshu.sgmodule`
+- Web 模块（`modules/web/`）：当前为空目录占位，后续新增 Web 专用模块时放入此处。
 
 ---
 
@@ -50,7 +52,7 @@
   - **Sukka Ruleset**（`rules/sukka/`）：`domainset/reject.conf`、`non_ip/reject.conf`、`reject-no-drop.conf`、`reject-drop.conf`、`ip/reject.conf`，以及 Mac 扩展使用的 `reject_extra.conf`、`reject_phishing.conf`、`reject-url-regex.conf`（上游聚合 HaGeZi / OISD / AdGuard DNS / EasyList 等欧美与中文顶级规则）。
   - **anti-AD Surge 低内存版**（`rules/anti-ad/surge2.txt`）：覆盖中文 App 开屏/信息流与常见国际广告。
   - **blackmatrix7**（`rules/blackmatrix7/`）：隐私追踪域名集（`Privacy_Domain.list`）、反劫持规则（`Hijacking.list`）及 Mac 扩展完整广告域名集（`Advertising_Domain.list`）。
-  - **扩展模块与脚本**（`modules/` & `scripts/youtube/`）：自托管 `sukka_mitm_hostnames.sgmodule`、`YouTube.Enhance.sgmodule` 及其内部引用的 `youtube.response.js` / `youtube.request.js`。
+  - **扩展模块与脚本**（`modules/` & `scripts/`）：自托管 `modules/app/` 下的 9 个原生 App 模块、`modules/web/`（预留 Web 模块目录）、通用 `modules/sukka_mitm_hostnames.sgmodule` 及全部配套脚本。
   - 所有域名 / Non-IP 拦截规则均启用 `extended-matching`，同时匹配 TLS SNI 与 HTTP Host，防止直连 IP 绕过。
 - **全面防绕过**：
   - 启用 `hijack-dns = *:53` 强制劫持 App 硬编码的明文 DNS；
@@ -107,39 +109,39 @@
 2. **按需安装本仓库自托管的 `.sgmodule` 模块**（在 Surge「模块 → 从 URL 安装」中粘贴）：
    - **YouTube / YouTube Music 去广告 + 后台播放 + 画中画（纯本地无 Worker，内置 JS 同步自托管）**：
      ```text
-     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/YouTube.Enhance.sgmodule
+     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/YouTube.Enhance.sgmodule
      ```
    - **Apple News 中英双语阅读 + 去广告（Hey News，内置 JS 自托管，翻译仅直连微软 Edge / Google 官方接口）**：
      ```text
-     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/AppleNewsBilingual.sgmodule
+     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/AppleNewsBilingual.sgmodule
      ```
    - **阿里巴巴（1688）去广告（纯本地过滤，脚本与图标均已自托管）**：
      ```text
-     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/1688.sgmodule
+     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/1688.sgmodule
      ```
    - **知乎去广告 + 60 项细分开关面板（纯本地过滤，脚本与图标均已自托管）**：
      ```text
-     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/Zhihu.sgmodule
+     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Zhihu.sgmodule
      ```
    - **Reddit 去广告 + 解除 NSFW 提示（纯 `[Body Rewrite]` JQ，无 JS）**：
      ```text
-     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/Reddit.sgmodule
+     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Reddit.sgmodule
      ```
    - **番茄小说去广告（纯 `[Rule]` 规则拦截，无 JS / 无需 MITM）**：
      ```text
-     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/FanqieNovel.sgmodule
+     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/FanqieNovel.sgmodule
      ```
    - **百度网盘去广告（纯 `[Body Rewrite]` + `[Map Local]`，无 JS）**：
      ```text
-     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/BaiduNetdisk.sgmodule
+     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/BaiduNetdisk.sgmodule
      ```
    - **微博去广告与净化（来源 `fmz200/wool_scripts` 开源上游，脚本已自动清洗 `eval` 与冗余 `Env()`）**：
      ```text
-     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/Weibo.sgmodule
+     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Weibo.sgmodule
      ```
    - **小红书去广告与去水印（来源 `fmz200/wool_scripts` 开源上游，脚本已自动清洗冗余 `Env()`）**：
      ```text
-     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/Xiaohongshu.sgmodule
+     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Xiaohongshu.sgmodule
      ```
    - **Sukka URL 正则深度去广告配套 MITM 域名**（仅在取消 [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule#L21) 第 21 行 `reject-url-regex.conf` 注释时搭配安装）：
      ```text
@@ -180,7 +182,7 @@ Surge 负责在网络层拦截广告请求（主配置已设 `show-error-page-fo
 > **安全策略说明（Fail-Closed）**：只要任意一个文件触发安全告警，同步将**立即中止**（绝不覆写仓库文件或提交到 `main`），工作流标记失败并自动创建一个带 `security-alert` 标签的 GitHub Issue 附带完整审计报告。
 >
 > **零不明运行时依赖保证**：
-> - [modules/YouTube.Enhance.sgmodule](./modules/YouTube.Enhance.sgmodule) 与 [scripts/youtube/youtube.request.js](./scripts/youtube/youtube.request.js) 由本仓库本地维护（同步任务不会覆盖），已彻底移除上游的 Cloudflare Worker 转发逻辑，仅在本地对 `initplayback` 返回空 `200` 响应以触发 YouTube 自动回退至 `/youtubei/v1/player`，全程在设备端本地由 [scripts/youtube/youtube.response.js](./scripts/youtube/youtube.response.js) 完成去广告；
+> - [modules/app/YouTube.Enhance.sgmodule](./modules/app/YouTube.Enhance.sgmodule) 与 [scripts/youtube/youtube.request.js](./scripts/youtube/youtube.request.js) 由本仓库本地维护（同步任务不会覆盖），已彻底移除上游的 Cloudflare Worker 转发逻辑，仅在本地对 `initplayback` 返回空 `200` 响应以触发 YouTube 自动回退至 `/youtubei/v1/player`，全程在设备端本地由 [scripts/youtube/youtube.response.js](./scripts/youtube/youtube.response.js) 完成去广告；
 > - `1688.js`、`Zhihu.js`、微博与小红书全部脚本均为纯本地过滤（0 外部网络请求），`Reddit` / `番茄小说` / `百度网盘` 模块完全不含 JS 脚本；`AppleNewsBilingual.v4.js` 翻译请求仅直连微软 Edge 与 Google 官方翻译接口，不经过任何第三方中转服务器。
 
 本地可随时手动执行测试、审计或同步：
