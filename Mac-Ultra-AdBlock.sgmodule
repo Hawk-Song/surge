@@ -18,4 +18,4 @@ DOMAIN-SET,https://raw.githubusercontent.com/Hawk-Song/surge/main/rules/blackmat
 # > 【可选 · 极限 URL 正则拦截】
 # > 取消下行注释可进一步拦截 URL 路径级广告，但必须同时安装并启用
 # > https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/sukka_mitm_hostnames.sgmodule 且开启 MITM 证书解密。
-# RULE-SET,https://raw.githubusercontent.com/Hawk-Song/surge/main/rules/sukka/non_ip/reject-url-regex.conf,🛡️ 广告拦截
+# RULE-SET,https://raw.githubusercontent.com/Hawk-Song/surge/main/rules/sukka/non_ip/reject-url-regex.conf,🛡️ 广告拦截,extended-matching

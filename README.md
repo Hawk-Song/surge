@@ -2,7 +2,7 @@
 
 基于 [Surge 官方文档](https://manual.nssurge.com/) 与 [Rabbit-Spec/Surge](https://github.com/Rabbit-Spec/Surge) 配置规范编写，专为**美国纯直连环境**设计的 **iOS & macOS 双端通用**强力去广告方案。
 
-- **适用版本**：Surge iOS `5.8.0+` / Surge Mac `5.4.0+`（完整支持 Surge 5 & Surge 6）
+- **适用版本**：推荐最新版 Surge 6（iOS `6.1+` / Mac `6.13+`；最低兼容 iOS `5.23.0+` / Mac `6.10.0+`）
 - **适用场景**：身处美国、无需翻墙节点与国内分流规则，追求低延迟直连与深度去广告/防追踪体验的用户
 
 ---
@@ -43,7 +43,7 @@
 ### 1. 零翻墙冗余，纯美区直连调优
 
 - 移除所有代理节点、机场分流与国内 GeoIP 规则，未命中拦截的流量直接 `FINAL,DIRECT`。
-- **美区低延迟 DNS**：默认使用 `dns-server = system, 1.1.1.1, 8.8.8.8, 9.9.9.9` 搭配 Cloudflare / Google DoH，确保 Surge 内的白名单与策略组一键开关完全可控（配置第 50 行同时预留了已注释的 **AdGuard DNS DoQ/DoH** 双重拦截选项，按需开启）。
+- **美区低延迟 DNS**：默认使用 `dns-server = system, 1.1.1.1, 8.8.8.8, 9.9.9.9` 搭配 Cloudflare / Google DoH，确保 Surge 内的白名单与策略组一键开关完全可控（配置第 49 行同时预留了已注释的 **AdGuard DNS DoQ/DoH** 双重拦截选项，按需开启）。
 - **原生 IPv6 防漏拦**：开启 `ipv6 = true` 与 `ipv6-vif = auto`。美国主流运营商（T-Mobile、AT&T、Verizon、Xfinity 等）广泛启用原生 IPv6，开启后可防止广告请求走 IPv6 绕过 Surge VIF。
 
 ### 2. 多层强力去广告、全量自托管与自动后门审计
@@ -53,11 +53,11 @@
   - **anti-AD Surge 低内存版**（`rules/anti-ad/surge2.txt`）：覆盖中文 App 开屏/信息流与常见国际广告。
   - **blackmatrix7**（`rules/blackmatrix7/`）：隐私追踪域名集（`Privacy_Domain.list`）、反劫持规则（`Hijacking.list`）及 Mac 扩展完整广告域名集（`Advertising_Domain.list`）。
   - **扩展模块与脚本**（`modules/` & `scripts/`）：自托管 `modules/app/` 下的 9 个原生 App 模块、`modules/web/`（预留 Web 模块目录）、通用 `modules/sukka_mitm_hostnames.sgmodule` 及全部配套脚本。
-  - 所有域名 / Non-IP 拦截规则均启用 `extended-matching`，同时匹配 TLS SNI 与 HTTP Host，防止直连 IP 绕过。
+  - 所有域名 / Non-IP / URL 正则拦截规则均启用 `extended-matching`，同时匹配 TLS SNI 与 HTTP Host，防止直连 IP 绕过；高频重试风暴规则集（`reject-drop.conf`）与 HTTPDNS 域名/IP 规则启用 `pre-matching`，在 DNS / TCP SYN 阶段即零开销拦截，其余广告规则与 SDK 补充保留在策略组以便随时一键放行。
 - **全面防绕过**：
   - 启用 `hijack-dns = *:53` 强制劫持 App 硬编码的明文 DNS；
-  - 封锁常见私有 HTTPDNS 域名与直连 IP；
-  - 精准屏蔽广告重灾区 App（YouTube、Reddit、Instagram、TikTok、B站、微博、知乎、小红书）的 **QUIC（UDP/443）**，默认采用 `REJECT-NO-DROP` 毫秒级回退至 HTTPS/TCP，既不卡顿又能保证 MITM 去广告稳定生效，同时不误伤 FaceTime / Zoom / Discord。
+  - 封锁常见私有 HTTPDNS 域名、关键词、User-Agent、裸 IP 接口与直连 IP；
+  - `[MITM]` 显式启用 `auto-quic-block = true`，同时精准屏蔽广告重灾区 App（YouTube、Reddit、Instagram、TikTok、B站、微博、知乎、小红书）的 **QUIC（UDP/443）**，默认采用 `REJECT-NO-DROP` 毫秒级回退至 HTTPS/TCP，既不卡顿又能保证 MITM 去广告稳定生效，同时不误伤 FaceTime / Zoom / Discord。
 - **iOS 内存防崩溃 + Mac 火力全开**：利用 Surge「模块开关不跨设备同步」的特性与 `#!system=mac` 标记，iOS 与 Mac 共享同一份主配置，仅在内存充裕的 **Mac** 端启用 [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule)，彻底避免 iOS Network Extension 因内存超限被系统杀后台（OOM）。
 
 ### 3. 可视化一键开关与防误杀保护
@@ -95,7 +95,7 @@
   1. 选中 `Surge-AdBlock-US`，确认出站模式为 **「规则判定 (Rule-Based)」** 并启动即可；
   2. **不需要**开启 `Mac 超强力去广告扩展`（该模块已通过 `#!system=mac` 限制仅在 macOS 生效）。
 
-> **重要提示（iCloud Private Relay）**：如果你在系统中开启了 Apple **「iCloud 专用代理 (Private Relay)」**，Safari 流量会绕过 Surge 导致网页去广告失效。建议直接在系统设置中关闭它，或取消 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L129-L130) 第 129–130 行（`mask.icloud.com`、`mask-h2.icloud.com`）的注释。
+> **重要提示（iCloud Private Relay）**：如果你在系统中开启了 Apple **「iCloud 专用代理 (Private Relay)」**，Safari 流量会绕过 Surge 导致网页去广告失效。建议直接在系统设置中关闭它，或取消 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L147-L148) 第 147–148 行（`mask.icloud.com`、`mask-h2.icloud.com`）的注释。
 
 ### 2. 进阶极限去广告：开启 MITM + 按需安装 App 专用模块
 
@@ -217,18 +217,18 @@ python3 tools/sync_resources.py --dry-run
 - **遇到网站或 App 误杀怎么办？**
   - **临时放行**：在 Surge 界面将 `🔥 强力拦截` 或 `🛡️ 广告拦截` 策略组一键切换为 `DIRECT` 即可快速定位。
   - **添加永久白名单**：
-    - 主配置误杀：写入 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L84-L99) 的 `[Rule]` 顶部自定义白名单区域；
+    - 主配置误杀：写入 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L83-L98) 的 `[Rule]` 顶部自定义白名单区域；
     - Mac 扩展模块误杀：由于 Surge 模块的 `[Rule]` 会插入到主配置 `[Rule]` 最顶部，需将放行规则写在 [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule#L7-L9) 的 `[Rule]` 顶部。
 - **美区返利 / 购物推广链接被拦截**
-  - [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L90-L99) 第 90–99 行已预置 Google Sponsored（`googleadservices.com`）、Rakuten（`rakuten.com` / `ebates.com`）、Slickdeals、CJ Affiliate 等常用白名单模板，在 iOS（或未启用 Mac 扩展模块时）按需取消注释即可放行。
+  - [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L89-L98) 第 89–98 行已预置 Google Sponsored（`googleadservices.com`）、Rakuten（`rakuten.com` / `ebates.com`）、Slickdeals、CJ Affiliate 等常用白名单模板，在 iOS（或未启用 Mac 扩展模块时）按需取消注释即可放行。
   - 若在 **Mac** 上同时启用了 `Mac 超强力去广告扩展`，由于模块 `[Rule]` 优先级高于主配置，需将对应放行规则同步写入本地 [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule#L7-L9) 顶部，或在点击返利跳转时临时将 `🔥 强力拦截` 切为 `DIRECT`。
 - **开启上游 AdGuard DNS 双重拦截（可选）**
-  - 注释 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L47-L50) 第 47 行并取消第 50 行注释即可切换为 AdGuard DoQ/DoH。
+  - 注释 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L46-L49) 第 46 行并取消第 49 行注释即可切换为 AdGuard DoQ/DoH。
   - 注意：启用后，在 Surge 内加入 `DIRECT` 白名单的域名仍可能被上游 AdGuard DNS 拦截。
 - **给局域网其他设备（Apple TV / 游戏机等）共享去广告**
-  - 将 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L27) 中的 `allow-wifi-access` 修改为 `true`。
+  - 将 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L26) 中的 `allow-wifi-access` 修改为 `true`。
 - **HomeKit 摄像头兼容性**
-  - 若遇到 HomeKit 摄像头连接异常，可按需取消 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L65) 中 `compatibility-mode = 5` 的注释（可能影响部分去广告模块，请按需取舍）。
+  - 若遇到 HomeKit 摄像头连接异常，可按需取消 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L64) 中 `compatibility-mode = 5` 的注释（可能影响部分去广告模块，请按需取舍）。
 
 ---
 
