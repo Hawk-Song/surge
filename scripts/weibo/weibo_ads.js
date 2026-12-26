@@ -1,3 +1,25 @@
+/* __SURGE_FAILOPEN_GUARD__ */
+(() => {
+  if (typeof $response === "undefined" || !$response || typeof $response.body !== "string") {
+    if (typeof $done === "function") $done({});
+    return;
+  }
+  const __s = typeof $response.status === "number" ? $response.status : (typeof $response.statusCode === "number" ? $response.statusCode : 200);
+  if (__s < 200 || __s >= 300) {
+    if (typeof $done === "function") $done({});
+    return;
+  }
+  const __b = $response.body;
+  let __c = -1;
+  for (let __i = 0; __i < __b.length; __i++) {
+    const __ch = __b.charCodeAt(__i);
+    if (__ch !== 32 && __ch !== 9 && __ch !== 10 && __ch !== 13 && __ch !== 0xfeff) { __c = __ch; break; }
+  }
+  if (__c !== 123 && __c !== 91) {
+    if (typeof $done === "function") $done({});
+    return;
+  }
+  try {
 /**
  * @author fmz200
  * @function 微博去广告
@@ -13,7 +35,6 @@ try {
   // 1、首次点击发现按钮
   if (url.includes("/search/finder?")) {
     console.log('进入发现页...');
-    console.log(body);
     resp_data.channelInfo.channels[0].titleInfo.style.selectTextColor = "#333333";
     processPayload(resp_data.channelInfo.channels[0].payload);
     removeChannelsTabs(resp_data.channelInfo.channels);
@@ -318,3 +339,7 @@ function deleteCommonAndSemanticBrandParams(item) {
     delete item.data.semantic_brand_params;
   }
 }
+  } catch (_) {
+    if (typeof $done === "function") $done({});
+  }
+})();

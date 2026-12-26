@@ -17,7 +17,7 @@
 | [modules/](./modules) | 自托管扩展模块 | iOS / macOS | 按用途分为 [modules/app/](./modules/app)（15 个原生 App 模块：YouTube、B 站去广告与界面增强、DualSubs 通用/Netflix/Spotify 双语、Apple News 双语、1688、知乎、Reddit、番茄小说、百度网盘、微博、小红书、抖音）、[modules/web/](./modules/web)（2 个 Web 专用模块：X / Twitter 去广告与净化、URL 追踪净化与外链直达）及根目录通用配套模块 `sukka_mitm_hostnames.sgmodule`（内部脚本与图标路径全部指向本仓库） |
 | [scripts/](./scripts) | 自托管增强与去广告脚本 | iOS / macOS | 托管 YouTube、BiliUniverse（ADBlock / Enhanced）、DualSubs（Universal / Netflix / Spotify）、Apple News 双语、1688、知乎、Reddit、微博、小红书、抖音、X (Twitter) 与 URL 追踪净化等模块的 JS 脚本（高风险冗余垫片、`eval` 分发、非 Surge 运行时代码与第三方镜像均已安全清洗） |
 | [assets/icons/](./assets/icons) | 自托管模块图标 | iOS / macOS | 托管 16 个应用/网页模块的图标资源（PNG/JPEG 魔数与大小校验） |
-| [tools/](./tools) | 同步与后门安全审计工具 | CI / 本地 | 包含资源清单 `manifest.json`、安全暂存同步与清洗脚本 `sync_resources.py`、多层次后门审计工具 `security_audit.py` / `js_ast_audit.mjs` 及对抗测试集 |
+| [tools/](./tools) | 同步、后门审计与全量测试工具 | CI / 本地 | 包含资源清单 `manifest.json`、安全暂存同步与 Surge 6 消毒脚本 `sync_resources.py`、多层次后门审计工具 `security_audit.py` / `js_ast_audit.mjs`，以及覆盖全部 19 个模块与 28 支脚本的冒烟测试、回归测试与 ReDoS/性能基准测试 |
 
 **直接导入链接（全部由本仓库自托管，GitHub Raw）**：
 
@@ -229,19 +229,28 @@ Surge 负责在网络层拦截广告请求（主配置已设 `show-error-page-fo
 > - [modules/web/X.sgmodule](./modules/web/X.sgmodule) 与 [scripts/x/x.js](./scripts/x/x.js) 由本仓库本地维护（同步任务不会覆盖），融合 2026 多源社区最佳实践并严格限定仅解密网页端域名（规避原生 X App 的 SSL Pinning 断网风险），全程纯本地 JSON 过滤（0 外部网络请求、0 本地存储读写）；
 > - `1688.js`、`Zhihu.js` 与微博脚本均为纯本地过滤（0 外部网络请求），`番茄小说` / `百度网盘` 模块完全不含 JS 脚本；`AppleNewsBilingual.v4.js` 翻译请求仅直连微软 Edge 与 Google 官方翻译接口，不经过任何第三方中转服务器。
 
-本地可随时手动执行测试、审计、同步或多源巡检：
+本地可随时手动执行全量冒烟测试、回归测试、性能基准、安全审计、同步或多源巡检（GitHub Actions [.github/workflows/ci-tests.yml](./.github/workflows/ci-tests.yml) 也会在每次推送与 PR 时自动校验）：
 
 ```bash
-# 运行全部安全审计与多源巡检单元测试
-python3 -m unittest tools/test_security_audit.py tools/test_discover_module_updates.py
+# 1. 运行全部 19 个模块的静态冒烟、JQ/正则回归、安全审计与巡检单元测试
+python3 -m unittest -v tools/test_modules_smoke.py tools/test_jq_regression.py tools/test_security_audit.py tools/test_discover_module_updates.py
 
-# 对当前仓库所有资源执行完整安全审计
+# 2. 运行全部 28 支 JS 脚本的沙箱冒烟测试（空响应/500/畸形 JSON 容错）
+node tools/test_scripts_smoke.mjs
+
+# 3. 运行全部 15 个 JS 模块的核心功能回归测试
+node tools/test_modules_regression.mjs
+
+# 4. 运行全部 19 个模块（275 条正则）的 ReDoS 防护与核心脚本性能基准校验
+node tools/bench_modules.mjs --check
+
+# 5. 对当前仓库所有资源执行完整安全与后门审计
 python3 tools/security_audit.py
 
-# 仅拉取并审计（不修改仓库文件）
+# 6. 仅拉取上游并审计（不修改仓库文件）
 python3 tools/sync_resources.py --dry-run
 
-# 手动运行 17 个 App/Web 模块多源更新与安全预审巡检（支持 --module douyin / --module url-cleaner 单独检查）
+# 7. 手动运行 17 个 App/Web 模块多源更新与安全预审巡检（支持 --module douyin / --module url-cleaner 单独检查）
 python3 tools/discover_module_updates.py
 ```
 

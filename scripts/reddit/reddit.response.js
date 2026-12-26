@@ -13,111 +13,116 @@
  *   5. 可选隐藏底部 Games 标签实验与游戏推荐卡片（默认开启）：过滤 `ios_devvit_games_bottom_nav` 与 `dev_platform`
  *   6. 可选隐藏非订阅信息流推荐卡片（默认关闭）：保留 Popular 原生内容，仅在开启时过滤推荐卡片
  *
- * 安全保证：纯本地 JSON 过滤，零外部网络请求、零持久化读写、零弹窗通知；非 JSON 响应直接原样放行。
+ * 安全保证：纯本地 JSON 过滤，零外部网络请求、零持久化读写、零弹窗通知；非 JSON 或 /v2p 响应直接原样放行。
  */
 
-"use strict";
+(() => {
+  "use strict";
 
-const AD_CELL_TYPENAMES = new Set([
-  "AdBrandLiftStudyCell",
-  "AdFreeFormCell",
-  "AdGalleryCell",
-  "AdLlmPostSuggestionsCell",
-  "AdMetadataCell",
-  "AdPromotedCommunityPostCell",
-  "AdSpotlightVideoCell",
-  "AdSupplementaryTextCell",
-  "AppInstallCallToActionCell",
-  "CallToActionCell",
-  "MerchandisingUnitCell",
-]);
+  const AD_CELL_TYPENAMES = new Set([
+    "AdBrandLiftStudyCell",
+    "AdFreeFormCell",
+    "AdGalleryCell",
+    "AdLlmPostSuggestionsCell",
+    "AdMetadataCell",
+    "AdPromotedCommunityPostCell",
+    "AdSpotlightVideoCell",
+    "AdSupplementaryTextCell",
+    "AppInstallCallToActionCell",
+    "CallToActionCell",
+    "MerchandisingUnitCell",
+  ]);
 
-const AD_CONTAINER_KEYS = [
-  "commentsPageAds",
-  "commentTreeAds",
-  "pdpCommentsAds",
-];
+  const GAMES_TAB_EXPERIMENT = "ios_devvit_games_bottom_nav";
+  const GAMES_REC_TYPE_ID = "dev_platform";
+  const B64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const V2P_PATH_RE = /\/v2p(?:\/|\?|$)/i;
 
-const NODE_CELL_KEYS = ["cells", "crosspostCells"];
-const GAMES_TAB_EXPERIMENT = "ios_devvit_games_bottom_nav";
-const GAMES_REC_TYPE_ID = "dev_platform";
-const B64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-function isPlainObject(v) {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
-}
-
-function parseBool(val, fallback) {
-  if (val === "true" || val === "1") return true;
-  if (val === "false" || val === "0") return false;
-  return fallback;
-}
-
-function parseArgs(raw) {
-  const args = {
-    unblockNsfw: true,
-    hideGames: true,
-    hideRecommendations: false,
-  };
-  if (typeof raw !== "string" || !raw) return args;
-  const trimmed = raw.trim().replace(/^["']|["']$/g, "");
-  const parts = trimmed.split("&");
-  for (let i = 0; i < parts.length; i++) {
-    const part = parts[i];
-    const eq = part.indexOf("=");
-    if (eq <= 0) continue;
-    const key = part.slice(0, eq).trim();
-    let val = part.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
-    try {
-      val = decodeURIComponent(val);
-    } catch (_) {}
-    const low = val.toLowerCase();
-    if (key === "unblockNsfw") args.unblockNsfw = parseBool(low, true);
-    else if (key === "hideGames") args.hideGames = parseBool(low, true);
-    else if (key === "hideRecommendations") args.hideRecommendations = parseBool(low, false);
+  function isPlainObject(v) {
+    return v !== null && typeof v === "object" && !Array.isArray(v);
   }
-  return args;
-}
 
-function getHeaderCaseInsensitive(headers, targetLower) {
-  if (!isPlainObject(headers)) return "";
-  const keys = Object.keys(headers);
-  for (let i = 0; i < keys.length; i++) {
-    if (keys[i].toLowerCase() === targetLower) {
-      return String(headers[keys[i]] || "");
+  function parseBool(val, fallback) {
+    if (val === "true" || val === "1") return true;
+    if (val === "false" || val === "0") return false;
+    return fallback;
+  }
+
+  function parseArgs(raw) {
+    const args = {
+      unblockNsfw: true,
+      hideGames: true,
+      hideRecommendations: false,
+    };
+    if (typeof raw !== "string" || !raw) return args;
+    const trimmed = raw.trim().replace(/^["']|["']$/g, "");
+    const parts = trimmed.split("&");
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      const eq = part.indexOf("=");
+      if (eq <= 0) continue;
+      const key = part.slice(0, eq).trim();
+      let val = part.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
+      if (val.indexOf("%") !== -1) {
+        try {
+          val = decodeURIComponent(val);
+        } catch (_) {}
+      }
+      const low = val.toLowerCase();
+      if (key === "unblockNsfw") args.unblockNsfw = parseBool(low, true);
+      else if (key === "hideGames") args.hideGames = parseBool(low, true);
+      else if (key === "hideRecommendations") args.hideRecommendations = parseBool(low, false);
     }
+    return args;
   }
-  return "";
-}
 
-function base64EncodeAscii(str) {
-  if (typeof str !== "string" || !str) return null;
-  let out = "";
-  const len = str.length;
-  for (let i = 0; i < len; i += 3) {
-    const b0 = str.charCodeAt(i);
-    if (b0 > 0xff) return null;
-    const has1 = i + 1 < len;
-    const has2 = i + 2 < len;
-    const b1 = has1 ? str.charCodeAt(i + 1) : 0;
-    const b2 = has2 ? str.charCodeAt(i + 2) : 0;
-    if (b1 > 0xff || b2 > 0xff) return null;
-
-    out += B64_ALPHABET[(b0 >> 2) & 0x3f];
-    out += B64_ALPHABET[((b0 & 0x03) << 4) | ((b1 >> 4) & 0x0f)];
-    out += has1 ? B64_ALPHABET[((b1 & 0x0f) << 2) | ((b2 >> 6) & 0x03)] : "=";
-    out += has2 ? B64_ALPHABET[b2 & 0x3f] : "=";
+  function getHeaderCaseInsensitive(headers, targetLower) {
+    if (!isPlainObject(headers)) return "";
+    for (const k in headers) {
+      if (k.toLowerCase() === targetLower) {
+        return String(headers[k] || "");
+      }
+    }
+    return "";
   }
-  return out;
-}
 
-function hasAdCell(node) {
-  for (let k = 0; k < NODE_CELL_KEYS.length; k++) {
-    const cells = node[NODE_CELL_KEYS[k]];
-    if (!Array.isArray(cells)) continue;
+  function firstNonWsCharCode(str) {
+    const len = str.length;
+    for (let i = 0; i < len; i++) {
+      const c = str.charCodeAt(i);
+      if (c !== 32 && c !== 9 && c !== 10 && c !== 13 && c !== 0xfeff) {
+        return c;
+      }
+    }
+    return -1;
+  }
+
+  function base64EncodeAscii(str) {
+    if (typeof str !== "string" || !str) return null;
+    let out = "";
+    const len = str.length;
+    for (let i = 0; i < len; i += 3) {
+      const b0 = str.charCodeAt(i);
+      if (b0 > 0xff) return null;
+      const has1 = i + 1 < len;
+      const has2 = i + 2 < len;
+      const b1 = has1 ? str.charCodeAt(i + 1) : 0;
+      const b2 = has2 ? str.charCodeAt(i + 2) : 0;
+      if (b1 > 0xff || b2 > 0xff) return null;
+
+      out += B64_ALPHABET[(b0 >> 2) & 0x3f];
+      out += B64_ALPHABET[((b0 & 0x03) << 4) | ((b1 >> 4) & 0x0f)];
+      out += has1 ? B64_ALPHABET[((b1 & 0x0f) << 2) | ((b2 >> 6) & 0x03)] : "=";
+      out += has2 ? B64_ALPHABET[b2 & 0x3f] : "=";
+    }
+    return out;
+  }
+
+  function cellsContainAd(cells) {
+    if (!Array.isArray(cells)) return false;
     for (let i = 0; i < cells.length; i++) {
       const cell = cells[i];
-      if (!isPlainObject(cell)) continue;
+      if (!cell || typeof cell !== "object") continue;
       if (
         AD_CELL_TYPENAMES.has(cell.__typename) ||
         cell.isAdPost === true ||
@@ -126,133 +131,132 @@ function hasAdCell(node) {
         return true;
       }
     }
-  }
-  return false;
-}
-
-function isAdNode(node) {
-  if (!isPlainObject(node)) return false;
-  if (
-    node.__typename === "AdPost" ||
-    node.isAdPost === true ||
-    node.isCreatedFromAdsUi === true ||
-    node.isPromoted === true
-  ) {
-    return true;
-  }
-  if (isPlainObject(node.adPayload)) return true;
-  return hasAdCell(node);
-}
-
-function getRecommendationContext(node) {
-  if (!isPlainObject(node)) return null;
-  if (isPlainObject(node.groupRecommendationContext)) {
-    return node.groupRecommendationContext;
-  }
-  if (isPlainObject(node.recommendationContext)) {
-    return node.recommendationContext;
-  }
-  return null;
-}
-
-function isGameRecommendationNode(node) {
-  const ctx = getRecommendationContext(node);
-  if (!ctx) return false;
-  return (
-    typeof ctx.typeIdentifier === "string" &&
-    ctx.typeIdentifier.toLowerCase() === GAMES_REC_TYPE_ID
-  );
-}
-
-function isFeedRecommendationNode(node) {
-  const ctx = getRecommendationContext(node);
-  if (!ctx) return false;
-  const typeName = typeof ctx.typeName === "string" ? ctx.typeName : "";
-  const typeId = typeof ctx.typeIdentifier === "string" ? ctx.typeIdentifier : "";
-  const isHidden = ctx.isContextHidden === true;
-  if (
-    isHidden &&
-    (typeName === "PopularRecommendationContext" ||
-      typeId.indexOf("global_popular") === 0)
-  ) {
     return false;
   }
-  return true;
-}
 
-function shouldDropNode(node, args) {
-  if (!isPlainObject(node)) return false;
-  if (isAdNode(node)) return true;
-  if (args.hideGames && isGameRecommendationNode(node)) return true;
-  if (args.hideRecommendations && isFeedRecommendationNode(node)) return true;
-  return false;
-}
+  function isAdNode(node) {
+    if (
+      node.__typename === "AdPost" ||
+      node.isAdPost === true ||
+      node.isCreatedFromAdsUi === true ||
+      node.isPromoted === true
+    ) {
+      return true;
+    }
+    const ap = node.adPayload;
+    if (ap !== null && typeof ap === "object" && !Array.isArray(ap)) return true;
+    if (node.cells !== undefined && cellsContainAd(node.cells)) return true;
+    if (node.crosspostCells !== undefined && cellsContainAd(node.crosspostCells)) return true;
+    return false;
+  }
 
-function shouldDropItem(item, args) {
-  if (!isPlainObject(item)) return false;
-  if (shouldDropNode(item, args)) return true;
-  if (isPlainObject(item.node) && shouldDropNode(item.node, args)) return true;
-  return false;
-}
+  function getRecommendationContext(node) {
+    const grc = node.groupRecommendationContext;
+    if (grc !== null && typeof grc === "object" && !Array.isArray(grc)) return grc;
+    const rc = node.recommendationContext;
+    if (rc !== null && typeof rc === "object" && !Array.isArray(rc)) return rc;
+    return null;
+  }
 
-function repairEndCursor(container, origLast, keptEdges) {
-  if (!isPlainObject(container.pageInfo)) return;
-  const currentCursor = container.pageInfo.endCursor;
-  if (typeof currentCursor !== "string" || !currentCursor) return;
-  if (!keptEdges.length) return;
+  function shouldDropNode(node, hideGames, hideRecommendations) {
+    if (isAdNode(node)) return true;
+    if (hideGames || hideRecommendations) {
+      const ctx = getRecommendationContext(node);
+      if (ctx) {
+        const typeId = typeof ctx.typeIdentifier === "string" ? ctx.typeIdentifier : "";
+        if (hideGames && typeId.toLowerCase() === GAMES_REC_TYPE_ID) {
+          return true;
+        }
+        if (hideRecommendations) {
+          const typeName = typeof ctx.typeName === "string" ? ctx.typeName : "";
+          if (
+            !(
+              ctx.isContextHidden === true &&
+              (typeName === "PopularRecommendationContext" ||
+                typeId.indexOf("global_popular") === 0)
+            )
+          ) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
 
-  // 优先使用剩余末尾 edge 自带的 cursor
-  for (let i = keptEdges.length - 1; i >= 0; i--) {
-    const edge = keptEdges[i];
-    if (isPlainObject(edge) && typeof edge.cursor === "string" && edge.cursor) {
-      container.pageInfo.endCursor = edge.cursor;
+  function shouldDropItem(item, hideGames, hideRecommendations) {
+    if (item === null || typeof item !== "object" || Array.isArray(item)) return false;
+    if (shouldDropNode(item, hideGames, hideRecommendations)) return true;
+    const inner = item.node;
+    if (inner !== null && typeof inner === "object" && !Array.isArray(inner)) {
+      return shouldDropNode(inner, hideGames, hideRecommendations);
+    }
+    return false;
+  }
+
+  function repairEndCursor(container, origLast, keptEdges) {
+    const pageInfo = container.pageInfo;
+    if (!isPlainObject(pageInfo)) return;
+    const currentCursor = pageInfo.endCursor;
+    if (typeof currentCursor !== "string" || !currentCursor) return;
+    if (!keptEdges.length) return;
+
+    // 优先使用剩余末尾 edge 自带的 cursor
+    for (let i = keptEdges.length - 1; i >= 0; i--) {
+      const edge = keptEdges[i];
+      if (edge && typeof edge === "object" && typeof edge.cursor === "string" && edge.cursor) {
+        pageInfo.endCursor = edge.cursor;
+        return;
+      }
+    }
+
+    // SDUI 信息流无 edge.cursor，endCursor 为末尾 node.groupId 的 Base64 编码
+    const origGroupId =
+      origLast &&
+      typeof origLast === "object" &&
+      origLast.node &&
+      typeof origLast.node === "object" &&
+      typeof origLast.node.groupId === "string"
+        ? origLast.node.groupId
+        : "";
+    if (!origGroupId) return;
+
+    const origCursorB64 = base64EncodeAscii(origGroupId);
+    if (!origCursorB64 || currentCursor !== origCursorB64) return;
+
+    for (let i = keptEdges.length - 1; i >= 0; i--) {
+      const edge = keptEdges[i];
+      const gid =
+        edge &&
+        typeof edge === "object" &&
+        edge.node &&
+        typeof edge.node === "object" &&
+        typeof edge.node.groupId === "string"
+          ? edge.node.groupId
+          : "";
+      if (!gid) continue;
+      const nextCursorB64 = base64EncodeAscii(gid);
+      if (nextCursorB64) {
+        pageInfo.endCursor = nextCursorB64;
+      }
       return;
     }
   }
 
-  // SDUI 信息流无 edge.cursor，endCursor 为末尾 node.groupId 的 Base64 编码
-  const origGroupId =
-    isPlainObject(origLast) &&
-    isPlainObject(origLast.node) &&
-    typeof origLast.node.groupId === "string"
-      ? origLast.node.groupId
-      : "";
-  if (!origGroupId) return;
+  function processPayload(root, args) {
+    let modified = false;
+    const unblockNsfw = args.unblockNsfw;
+    const hideGames = args.hideGames;
+    const hideRecommendations = args.hideRecommendations;
 
-  const origCursorB64 = base64EncodeAscii(origGroupId);
-  if (!origCursorB64 || currentCursor !== origCursorB64) return;
-
-  for (let i = keptEdges.length - 1; i >= 0; i--) {
-    const edge = keptEdges[i];
-    const gid =
-      isPlainObject(edge) &&
-      isPlainObject(edge.node) &&
-      typeof edge.node.groupId === "string"
-        ? edge.node.groupId
-        : "";
-    if (!gid) continue;
-    const nextCursorB64 = base64EncodeAscii(gid);
-    if (nextCursorB64) {
-      container.pageInfo.endCursor = nextCursorB64;
-    }
-    return;
-  }
-}
-
-function processPayload(root, args) {
-  let modified = false;
-
-  function cleanAdContainers(obj) {
-    for (let i = 0; i < AD_CONTAINER_KEYS.length; i++) {
-      const key = AD_CONTAINER_KEYS[i];
-      if (!Object.prototype.hasOwnProperty.call(obj, key)) continue;
+    function cleanOneAdContainer(obj, key) {
       const val = obj[key];
       if (Array.isArray(val)) {
         if (val.length > 0) {
           obj[key] = [];
           modified = true;
         }
-      } else if (isPlainObject(val)) {
+      } else if (val !== null && typeof val === "object") {
         if (Array.isArray(val.adPosts) && val.adPosts.length > 0) {
           val.adPosts = [];
           modified = true;
@@ -270,134 +274,150 @@ function processPayload(root, args) {
         }
       }
     }
-  }
 
-  function filterArrayInPlace(arr) {
-    let writeIdx = 0;
-    let dropped = false;
-    for (let i = 0; i < arr.length; i++) {
-      const item = arr[i];
-      if (shouldDropItem(item, args)) {
-        dropped = true;
-        continue;
+    function filterArrayInPlace(arr) {
+      let writeIdx = 0;
+      let dropped = false;
+      const len = arr.length;
+      for (let i = 0; i < len; i++) {
+        const item = arr[i];
+        if (shouldDropItem(item, hideGames, hideRecommendations)) {
+          dropped = true;
+          continue;
+        }
+        if (dropped) arr[writeIdx] = item;
+        writeIdx++;
       }
-      arr[writeIdx++] = item;
-    }
-    if (dropped) {
-      arr.length = writeIdx;
-      modified = true;
-    }
-    for (let i = 0; i < arr.length; i++) {
-      walk(arr[i]);
-    }
-  }
-
-  function walk(val) {
-    if (Array.isArray(val)) {
-      filterArrayInPlace(val);
-      return;
-    }
-    if (!isPlainObject(val)) return;
-
-    // 1. 解除 NSFW 确认弹窗与媒体模糊提示
-    if (args.unblockNsfw) {
-      if (val.isNsfw === true) {
-        val.isNsfw = false;
+      if (dropped) {
+        arr.length = writeIdx;
         modified = true;
       }
-      if (val.isNsfwMediaBlocked === true) {
-        val.isNsfwMediaBlocked = false;
-        modified = true;
-      }
-      if (val.isNsfwContentShown === false) {
-        val.isNsfwContentShown = true;
-        modified = true;
+      for (let i = 0; i < writeIdx; i++) {
+        const el = arr[i];
+        if (el !== null && typeof el === "object") {
+          walk(el);
+        }
       }
     }
 
-    // 2. 清空评论页 / 帖子详情广告容器
-    cleanAdContainers(val);
+    function walk(val) {
+      if (Array.isArray(val)) {
+        filterArrayInPlace(val);
+        return;
+      }
 
-    // 3. 隐藏底部 Games（Devvit 游戏）标签页实验
-    if (args.hideGames && Array.isArray(val.experimentVariants)) {
-      const variants = val.experimentVariants;
-      const keptVariants = [];
-      for (let i = 0; i < variants.length; i++) {
-        const v = variants[i];
-        if (
-          isPlainObject(v) &&
-          (v.experimentName === GAMES_TAB_EXPERIMENT ||
-            v.name === GAMES_TAB_EXPERIMENT)
-        ) {
+      // 1. 解除 NSFW 确认弹窗与媒体模糊提示
+      if (unblockNsfw) {
+        if (val.isNsfw === true) {
+          val.isNsfw = false;
           modified = true;
-          continue;
         }
-        keptVariants.push(v);
-      }
-      if (keptVariants.length !== variants.length) {
-        val.experimentVariants = keptVariants;
-      }
-    }
-
-    // 4. 可选清空顶层 recommendations 推荐列表
-    if (
-      args.hideRecommendations &&
-      Array.isArray(val.recommendations) &&
-      val.recommendations.length > 0
-    ) {
-      val.recommendations = [];
-      modified = true;
-    }
-
-    // 5. 过滤 edges 并在末尾被移除时修复 pageInfo.endCursor
-    let handledEdges = false;
-    if (Array.isArray(val.edges) && val.edges.length > 0) {
-      handledEdges = true;
-      const origEdges = val.edges;
-      const origLast = origEdges[origEdges.length - 1];
-      const keptEdges = [];
-      for (let i = 0; i < origEdges.length; i++) {
-        const edge = origEdges[i];
-        if (shouldDropItem(edge, args)) {
-          continue;
+        if (val.isNsfwMediaBlocked === true) {
+          val.isNsfwMediaBlocked = false;
+          modified = true;
         }
-        keptEdges.push(edge);
+        if (val.isNsfwContentShown === false) {
+          val.isNsfwContentShown = true;
+          modified = true;
+        }
       }
-      if (keptEdges.length !== origEdges.length) {
+
+      // 2. 清空评论页 / 帖子详情广告容器（直接属性探测，零数组循环与 hasOwn 开销）
+      if (val.commentsPageAds !== undefined) cleanOneAdContainer(val, "commentsPageAds");
+      if (val.commentTreeAds !== undefined) cleanOneAdContainer(val, "commentTreeAds");
+      if (val.pdpCommentsAds !== undefined) cleanOneAdContainer(val, "pdpCommentsAds");
+
+      // 3. 隐藏底部 Games（Devvit 游戏）标签页实验
+      if (hideGames && Array.isArray(val.experimentVariants)) {
+        const variants = val.experimentVariants;
+        let keptVariants = null;
+        for (let i = 0; i < variants.length; i++) {
+          const v = variants[i];
+          if (
+            v &&
+            typeof v === "object" &&
+            (v.experimentName === GAMES_TAB_EXPERIMENT || v.name === GAMES_TAB_EXPERIMENT)
+          ) {
+            if (!keptVariants) keptVariants = variants.slice(0, i);
+            modified = true;
+            continue;
+          }
+          if (keptVariants) keptVariants.push(v);
+        }
+        if (keptVariants) {
+          val.experimentVariants = keptVariants;
+        }
+      }
+
+      // 4. 可选清空顶层 recommendations 推荐列表
+      if (
+        hideRecommendations &&
+        Array.isArray(val.recommendations) &&
+        val.recommendations.length > 0
+      ) {
+        val.recommendations = [];
         modified = true;
-        val.edges = keptEdges;
-        if (
-          keptEdges.length > 0 &&
-          keptEdges[keptEdges.length - 1] !== origLast
-        ) {
-          repairEndCursor(val, origLast, keptEdges);
+      }
+
+      // 5. 过滤 edges 并在末尾被移除时修复 pageInfo.endCursor
+      let handledEdges = false;
+      const origEdges = val.edges;
+      if (Array.isArray(origEdges) && origEdges.length > 0) {
+        handledEdges = true;
+        const origLen = origEdges.length;
+        const origLast = origEdges[origLen - 1];
+        let keptEdges = null;
+        for (let i = 0; i < origLen; i++) {
+          const edge = origEdges[i];
+          if (shouldDropItem(edge, hideGames, hideRecommendations)) {
+            if (!keptEdges) keptEdges = origEdges.slice(0, i);
+            continue;
+          }
+          if (keptEdges) keptEdges.push(edge);
+        }
+        const finalEdges = keptEdges || origEdges;
+        if (keptEdges) {
+          modified = true;
+          val.edges = keptEdges;
+          if (keptEdges.length > 0 && keptEdges[keptEdges.length - 1] !== origLast) {
+            repairEndCursor(val, origLast, keptEdges);
+          }
+        }
+        for (let i = 0; i < finalEdges.length; i++) {
+          const el = finalEdges[i];
+          if (el !== null && typeof el === "object") {
+            walk(el);
+          }
         }
       }
-      for (let i = 0; i < val.edges.length; i++) {
-        walk(val.edges[i]);
+
+      // 6. 递归遍历其余子字段（for..in 避免每个节点分配 Object.keys 数组）
+      for (const k in val) {
+        if (handledEdges && k === "edges") continue;
+        if (hideGames && k === "experimentVariants") continue;
+        const child = val[k];
+        if (child !== null && typeof child === "object") {
+          walk(child);
+        }
       }
     }
 
-    // 6. 递归遍历其余子字段
-    const keys = Object.keys(val);
-    for (let i = 0; i < keys.length; i++) {
-      const k = keys[i];
-      if (handledEdges && k === "edges") continue;
-      if (k === "experimentVariants" && args.hideGames) continue;
-      const child = val[k];
-      if (child !== null && typeof child === "object") {
-        walk(child);
-      }
+    if (root !== null && typeof root === "object") {
+      walk(root);
     }
+    return modified;
   }
 
-  walk(root);
-  return modified;
-}
-
-(function main() {
   try {
     if (typeof $response === "undefined" || !$response || !$response.body) {
+      return $done({});
+    }
+
+    const reqUrl =
+      typeof $request !== "undefined" && $request && typeof $request.url === "string"
+        ? $request.url
+        : "";
+    if (reqUrl && V2P_PATH_RE.test(reqUrl)) {
       return $done({});
     }
 
@@ -411,8 +431,8 @@ function processPayload(root, args) {
       return $done({});
     }
 
-    const trimmed = body.trimStart();
-    if (!trimmed || (trimmed.charCodeAt(0) !== 123 && trimmed.charCodeAt(0) !== 91)) {
+    const firstChar = firstNonWsCharCode(body);
+    if (firstChar !== 123 && firstChar !== 91) {
       return $done({});
     }
 

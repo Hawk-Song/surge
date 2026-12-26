@@ -15,47 +15,47 @@
 URL-REGEX,"^https?:\/\/api\.weibo\.cn\/2\/(push\/active|client\/addlog_batch|ad\/preload)",REJECT-DROP
 URL-REGEX,"^https?:\/\/api-cloudim\.api\.weibo\.com\/v1\/log\/",REJECT-DROP
 # 微博开屏广告
-DOMAIN-SUFFIX,biz.weibo.com,REJECT
-DOMAIN,bootpreload.uve.weibo.com,REJECT
+DOMAIN-SUFFIX,biz.weibo.com,REJECT,extended-matching,pre-matching
+DOMAIN,bootpreload.uve.weibo.com,REJECT,extended-matching,pre-matching
 # 其他广告
-DOMAIN-SUFFIX,fastimage.uve.weibo.com,REJECT
-DOMAIN-SUFFIX,adimg.vue.weibo.com,REJECT
-DOMAIN-SUFFIX,zymo.mps.weibo.com,REJECT
-DOMAIN-SUFFIX,weibomingzi.com,REJECT
-DOMAIN-SUFFIX,sdkapp.uve.weibo.com,REJECT
-DOMAIN-SUFFIX,promote.biz.weibo.cn,REJECT
-DOMAIN-SUFFIX,gw5.push.mcp.weibo.cn,REJECT
-DOMAIN-SUFFIX,gw6.push.mcp.weibo.cn,REJECT
-DOMAIN-SUFFIX,game.weibo.cn,REJECT
-DOMAIN-SUFFIX,adimg.uve.weibo.com,REJECT
-DOMAIN-SUFFIX,game.weibo.com,REJECT
-DOMAIN-SUFFIX,ads.viber.com,REJECT
-DOMAIN-SUFFIX,ads-d.viber.com,REJECT
-DOMAIN-SUFFIX,ads.aws.viber.com,REJECT
-DOMAIN-SUFFIX,alitui.weibo.com,REJECT
-DOMAIN-SUFFIX,dp.im.weibo.cn,REJECT
-DOMAIN-SUFFIX,biz.weibo.com.cn,REJECT
-DOMAIN-SUFFIX,click.uve.weibo.com,REJECT
-DOMAIN-SUFFIX,wax.weibo.com,REJECT
-DOMAIN-SUFFIX,wbapp.uve.weibo.com,REJECT
-DOMAIN-SUFFIX,widget.weibo.com,REJECT
-DOMAIN-SUFFIX,dsp.edm.weibo.cn,REJECT
-DOMAIN-SUFFIX,alitui.weibo.com.cn,REJECT
-DOMAIN-SUFFIX,tui.weibo.com,REJECT
-DOMAIN-SUFFIX,wax.weibo.com.cn,REJECT
-DOMAIN-SUFFIX,ad.weibo.com,REJECT
+DOMAIN-SUFFIX,fastimage.uve.weibo.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,adimg.vue.weibo.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,zymo.mps.weibo.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,weibomingzi.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,sdkapp.uve.weibo.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,promote.biz.weibo.cn,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,gw5.push.mcp.weibo.cn,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,gw6.push.mcp.weibo.cn,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,game.weibo.cn,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,adimg.uve.weibo.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,game.weibo.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,ads.viber.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,ads-d.viber.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,ads.aws.viber.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,alitui.weibo.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,dp.im.weibo.cn,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,biz.weibo.com.cn,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,click.uve.weibo.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,wax.weibo.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,wbapp.uve.weibo.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,widget.weibo.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,dsp.edm.weibo.cn,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,alitui.weibo.com.cn,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,tui.weibo.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,wax.weibo.com.cn,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,ad.weibo.com,REJECT,extended-matching,pre-matching
 # 屏蔽信息收集
-DOMAIN,datacollection.uve.weibo.com,REJECT
-DOMAIN,adpinpai.video.weibocdn.com,REJECT
+DOMAIN,datacollection.uve.weibo.com,REJECT,extended-matching,pre-matching
+DOMAIN,adpinpai.video.weibocdn.com,REJECT,extended-matching,pre-matching
 
 [URL Rewrite]
 ^https?:\/\/sdkapp\.uve\.weibo\.com\/interface\/sdk\/(get-lbs-cell-info\.php|sdkconfig\.php) - reject
 ^https:\/\/api\.weibo\.cn\/2\/logservice\/service\? - reject
 
 [Body Rewrite]
-http-response-jq ^https:\/\/api\.weibo\.cn\/2\/cardlist\? 'del(.items[] | select(.category == "group"))'
+http-response-jq ^https:\/\/api\.weibo\.cn\/2\/cardlist\? 'if (type == "object" and (.items | type) == "array") then .items |= map(select(type != "object" or .category != "group")) else . end'
 # 微博轻享版banner广告
-http-response-jq ^https?:\/\/weibointl\.api\.weibo\.cn\/portal\.php\?a=trends& 'del(.data.banner)'
+http-response-jq ^https?:\/\/weibointl\.api\.weibo\.cn\/portal\.php\?a=trends& 'if (type == "object" and (.data | type) == "object") then del(.data.banner) else . end'
 
 [Map Local]
 # 热门视频 | 热推荐
@@ -88,23 +88,23 @@ http-response-jq ^https?:\/\/weibointl\.api\.weibo\.cn\/portal\.php\?a=trends& '
 ^https:\/\/m?api\.weibo\.c(n|om)\/2\/push\/info\? data-type=text data="{}" status-code=200 header="Content-Type:application/json"
 
 [Script]
-微博移除发现页广告 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/search\/(finder|container_timeline|container_discover)\?, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js, requires-body=true, timeout=60
-微博热搜页面广告 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/(page|flowpage)\?, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js, requires-body=true, timeout=60
-微博话题页面广告 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/searchall\?, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js, requires-body=true, timeout=60
-微博超话页面广告 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/statuses\/container_timeline_topicpage\?, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js, requires-body=true, timeout=60
-微博超话tab页净化 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/statuses\/container_timeline_topic\?, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js, requires-body=true, timeout=60
-微博详情页面广告 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/statuses\/extend\?, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js, requires-body=true, timeout=60
-微博详情页面广告 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/statuses\/container_detail\?, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js, requires-body=true, timeout=60
-微博最顶部的tab页分组 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/groups\/allgroups\/v2, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js, requires-body=true, timeout=60
-微博评论区广告 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/comments\/mix_comments\?, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js, requires-body=true, timeout=60
-微博评论区广告 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/statuses\/(container_detail_comment|container_detail_mix)\?, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js, requires-body=true, timeout=60
-微博转发区广告 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/statuses\/container_detail_forward\?, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js, requires-body=true, timeout=60
-微博转发区广告 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/statuses\/repost_timeline\?, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_main.js, requires-body=true, timeout=60
-微博去广告以及去除各部分推广模块 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)/2/(cardlist|searchall|page|messageflow|statuses/(unread_)?friends(/|_)timeline|groups/timeline|statuses/(container_timeline|container_timeline_hot|unread_hot_timeline|extend|video_mixtimeline)|profile/(me|container_timeline)|video/(community_tab|remind_info|tiny_stream_video_list)|checkin/show|(\!/)?live/media_homelist|comments/build_comments|container/get_item), script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_main.js, requires-body=true, timeout=60
-微博去广告以及去除各部分推广模块 = type=http-response, pattern=^https?:\/\/(sdk|wb)app\.uve\.weibo\.com(/interface/sdk/sdkad.php|/wbapplua/wbpullad.lua), script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_launch.js, requires-body=true, timeout=60
-自定义tab皮肤 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/!\/client\/light_skin, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/zmq_weibo_main.js, requires-body=true, timeout=60
-非会员设置tab皮肤 = type=http-response, pattern=^https?:\/\/new\.vip\.weibo\.c(n|om)\/littleskin\/preview, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/zmq_weibo_main.js, requires-body=true, timeout=60
-解锁微博会员APP图标 = type=http-response, pattern=^https?:\/\/new\.vip\.weibo\.c(n|om)\/aj\/appicon\/list, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_vip.js, requires-body=true, timeout=60
+微博移除发现页广告 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/search\/(finder|container_timeline|container_discover)\?, max-size=4194304, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js, requires-body=true, timeout=60
+微博热搜页面广告 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/(page|flowpage)\?, max-size=4194304, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js, requires-body=true, timeout=60
+微博话题页面广告 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/searchall\?, max-size=4194304, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js, requires-body=true, timeout=60
+微博超话页面广告 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/statuses\/container_timeline_topicpage\?, max-size=4194304, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js, requires-body=true, timeout=60
+微博超话tab页净化 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/statuses\/container_timeline_topic\?, max-size=4194304, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js, requires-body=true, timeout=60
+微博详情页面广告 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/statuses\/extend\?, max-size=4194304, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js, requires-body=true, timeout=60
+微博详情页面广告 #2 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/statuses\/container_detail\?, max-size=4194304, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js, requires-body=true, timeout=60
+微博最顶部的tab页分组 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/groups\/allgroups\/v2, max-size=4194304, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js, requires-body=true, timeout=60
+微博评论区广告 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/comments\/mix_comments\?, max-size=4194304, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js, requires-body=true, timeout=60
+微博评论区广告 #2 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/statuses\/(container_detail_comment|container_detail_mix)\?, max-size=4194304, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js, requires-body=true, timeout=60
+微博转发区广告 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/statuses\/container_detail_forward\?, max-size=4194304, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js, requires-body=true, timeout=60
+微博转发区广告 #2 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/statuses\/repost_timeline\?, max-size=4194304, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_main.js, requires-body=true, timeout=60
+微博去广告以及去除各部分推广模块 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)/2/(cardlist|searchall|page|messageflow|statuses/(unread_)?friends(/|_)timeline|groups/timeline|statuses/(container_timeline|container_timeline_hot|unread_hot_timeline|extend|video_mixtimeline)|profile/(me|container_timeline)|video/(community_tab|remind_info|tiny_stream_video_list)|checkin/show|(\!/)?live/media_homelist|comments/build_comments|container/get_item), max-size=4194304, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_main.js, requires-body=true, timeout=60
+微博去广告以及去除各部分推广模块 #2 = type=http-response, pattern=^https?:\/\/(sdk|wb)app\.uve\.weibo\.com(/interface/sdk/sdkad.php|/wbapplua/wbpullad.lua), max-size=4194304, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_launch.js, requires-body=true, timeout=60
+自定义tab皮肤 = type=http-response, pattern=^https?:\/\/m?api\.weibo\.c(n|om)\/2\/!\/client\/light_skin, max-size=4194304, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/zmq_weibo_main.js, requires-body=true, timeout=60
+非会员设置tab皮肤 = type=http-response, pattern=^https?:\/\/new\.vip\.weibo\.c(n|om)\/littleskin\/preview, max-size=4194304, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/zmq_weibo_main.js, requires-body=true, timeout=60
+解锁微博会员APP图标 = type=http-response, pattern=^https?:\/\/new\.vip\.weibo\.c(n|om)\/aj\/appicon\/list, max-size=4194304, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_vip.js, requires-body=true, timeout=60
 
 [MITM]
 hostname = %APPEND% *.weibo.cn, *.weibo.com, weibo.com

@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+"""
+Regression test suite for JQ Body Rewrites, Map Local payloads, Rule/MITM safety boundaries,
+and URL regex positive/negative matching across all 19 Surge modules.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import re
+import shutil
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_modules_smoke as smoke  # noqa: E402
+
+JQ_BIN = shutil.which("jq")
+
+
+def run_jq(expr: str, payload: object) -> object:
+    assert JQ_BIN is not None, "jq binary not found"
+    proc = subprocess.run(
+        [JQ_BIN, "-c", expr],
+        input=json.dumps(payload, ensure_ascii=False),
+        text=True,
+        capture_output=True,
+    )
+    if proc.returncode != 0:
+        raise AssertionError(f"jq failed (rc={proc.returncode}): {proc.stderr.strip()} | expr={expr}")
+    return json.loads(proc.stdout)
+
+
+def load_module(rel: str) -> dict:
+    return smoke.parse_sgmodule(REPO_ROOT / rel)
+
+
+def get_script_pattern(mod: dict, name: str) -> re.Pattern[str]:
+    for _, line in mod["sections"].get("Script", []):
+        if "=" in line:
+            n, rhs = [x.strip() for x in line.split("=", 1)]
+            if n == name:
+                params = smoke.parse_script_kv(rhs)
+                return re.compile(params["pattern"])
+    raise KeyError(f"Script {name!r} not found in {mod['rel']}")
+
+
+class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
+    # ------------------------------------------------------------------
+    # 1. Mac-Ultra-AdBlock.sgmodule
+    # ------------------------------------------------------------------
+    def test_01_mac_ultra_adblock(self) -> None:
+        mod = load_module("Mac-Ultra-AdBlock.sgmodule")
+        self.assertEqual(mod["meta"].get("system"), "mac")
+        rules = [line for _, line in mod["sections"].get("Rule", [])]
+        self.assertEqual(len(rules), 3)
+        for r in rules:
+            self.assertTrue(r.startswith("DOMAIN-SET,"))
+            self.assertIn("extended-matching", r)
+            url = r.split(",", 2)[1].strip()
+            local = REPO_ROOT / url.removeprefix(smoke.RAW_BASE)
+            lines = [x.strip() for x in local.read_text(encoding="utf-8").splitlines() if x.strip() and not x.startswith("#")]
+            self.assertGreater(len(lines), 20000, f"Ruleset {local} unexpectedly small")
+            line_set = set(lines)
+            for safe in ("apple.com", "github.com", "google.com"):
+                self.assertNotIn(safe, line_set)
+
+    # ------------------------------------------------------------------
+    # 2. modules/sukka_mitm_hostnames.sgmodule
+    # ------------------------------------------------------------------
+    def test_02_sukka_mitm_hostnames(self) -> None:
+        mod = load_module("modules/sukka_mitm_hostnames.sgmodule")
+        has_append, hosts = smoke.extract_mitm_hosts(mod)
+        self.assertTrue(has_append)
+        self.assertGreater(len(hosts), 100)
+        for bad in ("*.apple.com", "icloud.com", "github.com", "*"):
+            self.assertNotIn(bad, hosts)
+
+    # ------------------------------------------------------------------
+    # 3. modules/app/FanqieNovel.sgmodule
+    # ------------------------------------------------------------------
+    def test_03_fanqie_novel_rules(self) -> None:
+        mod = load_module("modules/app/FanqieNovel.sgmodule")
+        rules = [line for _, line in mod["sections"].get("Rule", [])]
+        blocked = {r.split(",")[1].strip() for r in rules if r.startswith("DOMAIN,")}
+        self.assertIn("log3-applog.fqnovel.com", blocked)
+        self.assertIn("ads3-normal.zijieapi.com", blocked)
+        self.assertIn("minigame3-normal.zijieapi.com", blocked)
+        # Ensure normal reading/API domains are NOT blocked
+        for safe in ("api.fqnovel.com", "reading.fqnovel.com", "novel.snssdk.com"):
+            self.assertNotIn(safe, blocked)
+
+    # ------------------------------------------------------------------
+    # 4. modules/app/BaiduNetdisk.sgmodule (JQ + URL Rewrite + Map Local)
+    # ------------------------------------------------------------------
+    def test_04_baidu_netdisk_jq_and_regexes(self) -> None:
+        mod = load_module("modules/app/BaiduNetdisk.sgmodule")
+        jq_entries = smoke.extract_jq_entries(mod)
+        self.assertEqual(len(jq_entries), 3)
+
+        # 4a. kingkongdistrict JQ
+        kk_pat, kk_expr = jq_entries[0][1], jq_entries[0][2]
+        self.assertRegex("https://pan.baidu.com/feed/kingkongdistrict?clienttype=1", kk_pat)
+        kk_out = run_jq(
+            kk_expr,
+            {
+                "errno": 0,
+                "data": {
+                    "data": [
+                        {"type": "album", "name": "相册"},
+                        {"type": "novel", "name": "小说"},
+                        {"type": "shortplay", "name": "短剧"},
+                        {"type": "print", "name": "打印"},
+                        {"type": "job_hunt", "name": "求职"},
+                        {"type": "backup", "name": "备份"},
+                    ]
+                },
+            },
+        )
+        self.assertEqual([x["type"] for x in kk_out["data"]["data"]], ["album", "backup"])
+        self.assertEqual(run_jq(kk_expr, {"errno": 0, "data": None}), {"errno": 0, "data": None})
+
+        # 4b. cardinfos JQ
+        ci_pat, ci_expr = jq_entries[1][1], jq_entries[1][2]
+        self.assertRegex("https://pan.baidu.com/feed/cardinfos?a=1", ci_pat)
+        ci_out = run_jq(
+            ci_expr,
+            {
+                "errno": 0,
+                "data": {
+                    "cards": [
+                        {"source": "product", "id": 1},
+                        {"source": "ad", "id": 2},
+                        {"source": "recent", "id": 3},
+                        {"source": "vip_promo", "id": 4},
+                        "malformed",
+                    ]
+                },
+            },
+        )
+        self.assertEqual([x["id"] for x in ci_out["data"]["cards"]], [1, 3])
+        self.assertEqual(run_jq(ci_expr, {}), {})
+
+        # 4c. tasklist JQ
+        tl_pat, tl_expr = jq_entries[2][1], jq_entries[2][2]
+        self.assertRegex("https://pan.baidu.com/api/taskscore/tasklist?channel=ios", tl_pat)
+        tl_out = run_jq(tl_expr, {"errno": 0, "result": {"score": 10, "list": [{"id": 1}, {"id": 2}]}})
+        self.assertEqual(tl_out, {"errno": 0, "result": {"score": 10, "list": []}})
+
+        # 4d. URL Rewrite & Map Local anti-false-positive checks
+        url_rewrites = [re.compile(line.split()[0]) for _, line in mod["sections"].get("URL Rewrite", [])]
+        map_locals = [re.compile(line.split()[0]) for _, line in mod["sections"].get("Map Local", [])]
+
+        # afd/entry must NOT hit URL Rewrite (handled by Map Local for instant 200 {})
+        afd_entry = "https://afd.baidu.com/afd/entry?client=ios"
+        self.assertFalse(any(r.search(afd_entry) for r in url_rewrites))
+        self.assertTrue(any(r.search(afd_entry) for r in map_locals))
+
+        # afd/other MUST hit URL Rewrite reject
+        self.assertTrue(any(r.search("https://afd.baidu.com/ad/splash") for r in url_rewrites))
+
+        # Core Netdisk file/share/download/membership APIs must NEVER be touched
+        safe_urls = [
+            "https://pan.baidu.com/rest/2.0/xpan/file?method=list&dir=%2F",
+            "https://pan.baidu.com/rest/2.0/xpan/multimedia?method=filemetas",
+            "https://pan.baidu.com/api/share/set?channel=chunlei",
+            "https://pan.baidu.com/rest/2.0/membership/user?method=query",
+            "https://issuecdn.baidupcs.com/issue/netdisk/iOS/normal_asset.png",
+        ]
+        for u in safe_urls:
+            self.assertFalse(any(r.search(u) for r in url_rewrites), f"URL Rewrite false-positive on {u}")
+            self.assertFalse(any(r.search(u) for r in map_locals), f"Map Local false-positive on {u}")
+
+    # ------------------------------------------------------------------
+    # 5. modules/app/BiliBili.ADBlock.sgmodule (JQ + gRPC base64 + regex)
+    # ------------------------------------------------------------------
+    def test_05_bilibili_adblock_jq_and_grpc(self) -> None:
+        mod = load_module("modules/app/BiliBili.ADBlock.sgmodule")
+        jq_entries = smoke.extract_jq_entries(mod)
+        self.assertEqual(len(jq_entries), 1)
+        pat, expr = jq_entries[0][1], jq_entries[0][2]
+        self.assertRegex("https://api.bilibili.com/pgc/view/v2/app/season?season_id=123", pat)
+        out = run_jq(expr, {"code": 0, "data": {"title": "Test", "payment": {"vip": 1}}})
+        self.assertEqual(out, {"code": 0, "data": {"title": "Test"}})
+        self.assertEqual(run_jq(expr, {"code": 0, "data": None}), {"code": 0, "data": None})
+
+        # Verify empty gRPC frame in Map Local decodes to exact 5 zero bytes (1-byte flag + 4-byte length 0)
+        ml_lines = [line for _, line in mod["sections"].get("Map Local", [])]
+        grpc_line = next(l for l in ml_lines if "DefaultWords" in l)
+        m = re.search(r'data="([^"]+)"', grpc_line)
+        self.assertIsNotNone(m)
+        decoded = base64.b64decode(m.group(1))
+        self.assertEqual(decoded, b"\x00\x00\x00\x00\x00")
+
+    # ------------------------------------------------------------------
+    # 6. modules/app/Weibo.sgmodule (JQ + regex coverage)
+    # ------------------------------------------------------------------
+    def test_06_weibo_jq(self) -> None:
+        mod = load_module("modules/app/Weibo.sgmodule")
+        jq_entries = smoke.extract_jq_entries(mod)
+        self.assertEqual(len(jq_entries), 2)
+
+        # cardlist JQ removes category == "group" and preserves normal cards
+        card_out = run_jq(
+            jq_entries[0][2],
+            {"items": [{"category": "group", "id": 1}, {"category": "feed", "id": 2}]},
+        )
+        self.assertEqual(card_out, {"items": [{"category": "feed", "id": 2}]})
+
+        # weibointl trends banner JQ removes .data.banner and keeps .data.list
+        banner_out = run_jq(
+            jq_entries[1][2],
+            {"data": {"banner": [{"ad": 1}], "list": [{"topic": "news"}]}},
+        )
+        self.assertEqual(banner_out, {"data": {"list": [{"topic": "news"}]}})
+
+    # ------------------------------------------------------------------
+    # 7. SSL Pinning & Mutual-Exclusivity Guards (Douyin, X, YouTube, DualSubs)
+    # ------------------------------------------------------------------
+    def test_07_ssl_pinning_and_regex_boundaries(self) -> None:
+        # Douyin: must NEVER MITM api*.amemv.com or *.amemv.com
+        dy = load_module("modules/app/Douyin.sgmodule")
+        _, dy_hosts = smoke.extract_mitm_hosts(dy)
+        for pinned in ("api3-normal-c.amemv.com", "api5-core-lq.amemv.com", "api-social.amemv.com"):
+            self.assertFalse(smoke.mitm_matches_host(dy_hosts, pinned), f"Douyin MITM violates SSL pinning for {pinned}")
+        self.assertTrue(smoke.mitm_matches_host(dy_hosts, "aggr3-normal-hl.amemv.com"))
+
+        # Douyin: douyin-feed and douyin-aggr must be mutually exclusive
+        p_feed = get_script_pattern(dy, "douyin-feed")
+        p_aggr = get_script_pattern(dy, "douyin-aggr")
+        feed_url = "https://aggr3-normal-hl.amemv.com/aweme/v2/feed/?count=6"
+        aggr_url = "https://aggr3-normal-hl.amemv.com/aweme/v1/follow/feed/?count=6"
+        self.assertTrue(p_feed.search(feed_url))
+        self.assertFalse(p_aggr.search(feed_url), "douyin-aggr overlapped with douyin-feed!")
+        self.assertFalse(p_feed.search(aggr_url))
+        self.assertTrue(p_aggr.search(aggr_url))
+
+        # X: must NEVER MITM api.x.com or api.twitter.com
+        xm = load_module("modules/web/X.sgmodule")
+        _, x_hosts = smoke.extract_mitm_hosts(xm)
+        for pinned in ("api.x.com", "api.twitter.com"):
+            self.assertFalse(smoke.mitm_matches_host(x_hosts, pinned), f"X MITM violates SSL pinning for {pinned}")
+
+        # YouTube: initplayback skips owc=yes/1 & pai=0 & pvi=0 probe, matches real playback
+        yt = load_module("modules/app/YouTube.Enhance.sgmodule")
+        p_ump = get_script_pattern(yt, "youtube.enhance.ump")
+        self.assertTrue(p_ump.search("https://rr1---sn-abc.googlevideo.com/initplayback?cpn=xyz&rn=1&owc=yes&pai=0&pvi=0"))
+        self.assertTrue(p_ump.search("https://rr1---sn-abc.googlevideo.com/initplayback?cpn=xyz&id=123"))
+        self.assertFalse(p_ump.search("https://rr1---sn-abc.googlevideo.com/initplayback?owc=yes&pai=0&pvi=0"))
+        self.assertFalse(p_ump.search("https://rr1---sn-abc.googlevideo.com/initplayback?owc=1&pai=0&pvi=0"))
+
+        # AppleNewsBilingual: excludes AgEk*, matches AgE* and imgfile
+        an = load_module("modules/app/AppleNewsBilingual.sgmodule")
+        p_an = get_script_pattern(an, "AppleNewsBilingual")
+        self.assertTrue(p_an.search("https://c.apple.news/AgEabc123_XYZ"))
+        self.assertTrue(p_an.search("https://c.apple.news/P/1/docid123/imgfile?size=1"))
+        self.assertFalse(p_an.search("https://c.apple.news/AgEk123456"))
+
+        # DualSubs.Universal: matches subtitle/M3U8, NEVER matches video segments (.ts/.m4s/.mp4)
+        dsu = load_module("modules/app/DualSubs.Universal.sgmodule")
+        dsu_pats = [re.compile(pat) for _, _, pat in smoke.extract_all_regexes(dsu)]
+        self.assertTrue(any(p.search("https://vod.media.dssott.com/ps01/disney/11111111-2222-3333-4444-555555555555/cbcs-all-1.m3u8") for p in dsu_pats))
+        self.assertTrue(any(p.search("https://vod-sub-ww.live.cf.md.bbci.co.uk/iplayer/subtitles/test.xml") for p in dsu_pats))
+        for media_seg in (
+            "https://vod.media.dssott.com/ps01/disney/11111111-2222-3333-4444-555555555555/r/seg_0001.m4s",
+            "https://cf.prod.media.max.com/v1/video/chunk_12345.mp4",
+            "https://vod-us.cbsaavideo.com/assets/2026/video/segment_99.ts",
+            "https://cdn.content.britbox.co.uk/show/ep1.ism/video_1080p_0042.m4s",
+        ):
+            self.assertFalse(any(p.search(media_seg) for p in dsu_pats), f"DualSubs.Universal matched media segment {media_seg}")
+
+        # DualSubs.Spotify: .json and .proto scripts should be mutually exclusive
+        dss = load_module("modules/app/DualSubs.Spotify.sgmodule")
+        p_req_json = get_script_pattern(dss, "DualSubs.Spotify.Lyrics.request.json")
+        p_req_proto = get_script_pattern(dss, "DualSubs.Spotify.Lyrics.request.proto")
+        sp_json_url = "https://spclient.wg.spotify.com/color-lyrics/v2/track/4cOdK2wGLETKBW3PvgPWqT?format=json&vocalRemoval=false"
+        sp_proto_url = "https://spclient.wg.spotify.com/color-lyrics/v2/track/4cOdK2wGLETKBW3PvgPWqT?vocalRemoval=false"
+        self.assertTrue(p_req_json.search(sp_json_url))
+        self.assertFalse(p_req_proto.search(sp_json_url), "Spotify request.proto overlaps with request.json!")
+        self.assertFalse(p_req_json.search(sp_proto_url))
+        self.assertTrue(p_req_proto.search(sp_proto_url))
+
+        # 1688: URL Rewrite rejects appkey=21622010 only
+        m1688 = load_module("modules/app/1688.sgmodule")
+        rw_1688 = [re.compile(line.split()[0]) for _, line in m1688["sections"].get("URL Rewrite", [])]
+        self.assertTrue(any(r.search("https://amdc.m.taobao.com/amdc/mobileDispatch?a=1&appkey=21622010") for r in rw_1688))
+        self.assertFalse(any(r.search("https://amdc.m.taobao.com/amdc/mobileDispatch?a=1&appkey=99999999") for r in rw_1688))
+
+        # URLCleaner: X API paths must NOT match tracking cleaner
+        uc = load_module("modules/web/URLCleaner.sgmodule")
+        p_uc_intl = get_script_pattern(uc, "url-cleaner-tracking-intl")
+        self.assertTrue(p_uc_intl.search("https://x.com/jack/status/123456?s=20&t=abc"))
+        self.assertFalse(p_uc_intl.search("https://x.com/i/api/graphql/xyz/HomeTimeline?variables=1"))
+
+        # Xiaohongshu: covers both xiaohongshu.com & rnote.com, does NOT intercept detailfeed/preload
+        xhs = load_module("modules/app/Xiaohongshu.sgmodule")
+        xhs_pats = [re.compile(pat) for _, _, pat in smoke.extract_all_regexes(xhs)]
+        self.assertTrue(any(p.search("https://edith.rnote.com/api/sns/v6/homefeed?a=1") for p in xhs_pats))
+        self.assertFalse(any(p.search("https://edith.xiaohongshu.com/api/sns/v1/note/detailfeed/preload?a=1") for p in xhs_pats))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

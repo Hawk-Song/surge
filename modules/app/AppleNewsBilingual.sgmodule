@@ -10,21 +10,21 @@
 
 [Rule]
 # 1. Apple News 核心双广告域名（iadsdk.apple.com 含 news.iadsdk.apple.com + iadcontent.apple.com）及 iAd 配套广告接口秒断
-DOMAIN-SUFFIX,iadsdk.apple.com,REJECT-NO-DROP,pre-matching
-DOMAIN,iadcontent.apple.com,REJECT-NO-DROP,pre-matching
-DOMAIN,iadmoo.apple.com,REJECT-NO-DROP,pre-matching
-DOMAIN,iadworkbench.apple.com,REJECT-NO-DROP,pre-matching
-DOMAIN-SUFFIX,iad.apple.com,REJECT-NO-DROP,pre-matching
-DOMAIN-SUFFIX,iad-apple.com,REJECT-NO-DROP,pre-matching
-DOMAIN-SUFFIX,advp.apple.com,REJECT-NO-DROP,pre-matching
-DOMAIN-SUFFIX,qwapi.com,REJECT-NO-DROP,pre-matching
-DOMAIN,qwapi.apple.com,REJECT-NO-DROP,pre-matching
-DOMAIN,banners.itunes.apple.com,REJECT-NO-DROP,pre-matching
+DOMAIN-SUFFIX,iadsdk.apple.com,REJECT-NO-DROP,extended-matching,pre-matching
+DOMAIN,iadcontent.apple.com,REJECT-NO-DROP,extended-matching,pre-matching
+DOMAIN,iadmoo.apple.com,REJECT-NO-DROP,extended-matching,pre-matching
+DOMAIN,iadworkbench.apple.com,REJECT-NO-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,iad.apple.com,REJECT-NO-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,iad-apple.com,REJECT-NO-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,advp.apple.com,REJECT-NO-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,qwapi.com,REJECT-NO-DROP,extended-matching,pre-matching
+DOMAIN,qwapi.apple.com,REJECT-NO-DROP,extended-matching,pre-matching
+DOMAIN,banners.itunes.apple.com,REJECT-NO-DROP,extended-matching,pre-matching
 # 2. 阻止正文 CDN 走 QUIC，确保走 HTTP/2 由下方脚本解密翻译
-AND,((DOMAIN,c.apple.news),(PROTOCOL,QUIC)),REJECT-NO-DROP
+AND,((DOMAIN,c.apple.news),(PROTOCOL,UDP),(DEST-PORT,443)),REJECT-NO-DROP
 
 [Script]
-AppleNewsBilingual = type=http-response,pattern=^https?:\/\/c\.apple\.news\/(?:(?!AgEk)AgE[A-Za-z0-9_-]+|P\/1\/[^/?#]+\/imgfile(?:\?|$)),requires-body=1,binary-body-mode=1,max-size=1048576,timeout=15,engine={{{脚本引擎}}},argument="繁体中文={{{繁体中文}}}&翻译引擎={{{翻译引擎}}}&翻译出口策略={{{翻译出口策略}}}&译文样式={{{译文样式}}}",script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/apple-news/AppleNewsBilingual.v4.js,script-update-interval=86400
+AppleNewsBilingual = type=http-response, pattern=^https?:\/\/c\.apple\.news\/(?:(?!AgEk)AgE[A-Za-z0-9_-]+|P\/1\/[^/?#]+\/imgfile(?:\?|$)), requires-body=true, binary-body-mode=true, max-size=1048576, timeout=15, engine={{{脚本引擎}}}, argument="繁体中文={{{繁体中文}}}&翻译引擎={{{翻译引擎}}}&翻译出口策略={{{翻译出口策略}}}&译文样式={{{译文样式}}}", script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/apple-news/AppleNewsBilingual.v4.js, script-update-interval=86400
 
 [MITM]
 hostname = %APPEND% c.apple.news

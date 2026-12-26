@@ -72,6 +72,164 @@ WEIBO_SAFE_DISPATCH_REPLACEMENT = (
     'if (typeof func !== "function") throw new Error("Unknown handler: " + method);'
 )
 
+FAILOPEN_GUARD_MARKER = "/* __SURGE_FAILOPEN_GUARD__ */"
+FAILOPEN_GUARD_PREFIX = (
+    f"{FAILOPEN_GUARD_MARKER}\n"
+    "(() => {\n"
+    '  if (typeof $response === "undefined" || !$response || typeof $response.body !== "string") {\n'
+    '    if (typeof $done === "function") $done({});\n'
+    "    return;\n"
+    "  }\n"
+    '  const __s = typeof $response.status === "number" ? $response.status : (typeof $response.statusCode === "number" ? $response.statusCode : 200);\n'
+    "  if (__s < 200 || __s >= 300) {\n"
+    '    if (typeof $done === "function") $done({});\n'
+    "    return;\n"
+    "  }\n"
+    "  const __b = $response.body;\n"
+    "  let __c = -1;\n"
+    "  for (let __i = 0; __i < __b.length; __i++) {\n"
+    "    const __ch = __b.charCodeAt(__i);\n"
+    "    if (__ch !== 32 && __ch !== 9 && __ch !== 10 && __ch !== 13 && __ch !== 0xfeff) { __c = __ch; break; }\n"
+    "  }\n"
+    "  if (__c !== 123 && __c !== 91) {\n"
+    '    if (typeof $done === "function") $done({});\n'
+    "    return;\n"
+    "  }\n"
+    "  try {\n"
+)
+FAILOPEN_GUARD_SUFFIX = (
+    "\n  } catch (_) {\n"
+    '    if (typeof $done === "function") $done({});\n'
+    "  }\n"
+    "})();\n"
+)
+
+
+def _modernize_sgmodule_surge6(text: str) -> str:
+    """Deterministically upgrade an upstream .sgmodule to modern Surge 6 syntax and safety limits."""
+    lines = text.splitlines()
+    out: list[str] = []
+    section: str | None = None
+    seen_script_names: dict[str, int] = {}
+
+    for raw in lines:
+        s = raw.strip()
+        if not s or s.startswith("#") or s.startswith("//") or s.startswith(";"):
+            out.append(raw)
+            continue
+
+        sec_m = re.match(r"^\[([^\]]+)\]$", s)
+        if sec_m:
+            section = sec_m.group(1).strip()
+            out.append(raw)
+            continue
+
+        if section == "Rule":
+            line = raw
+            # Upgrade legacy (PROTOCOL,QUIC) -> (PROTOCOL,UDP),(DEST-PORT,443)
+            if "(PROTOCOL,QUIC)" in line:
+                line = line.replace("(PROTOCOL,QUIC)", "(PROTOCOL,UDP),(DEST-PORT,443)")
+            # Upgrade UDP/443 QUIC REJECT -> REJECT-NO-DROP for instant TCP fallback
+            if "(PROTOCOL,UDP)" in line and "(DEST-PORT,443)" in line and line.rstrip().endswith(",REJECT"):
+                line = line.rstrip()[:-7] + ",REJECT-NO-DROP"
+            # Add extended-matching,pre-matching to bare DOMAIN/DOMAIN-SUFFIX REJECT* rules
+            m_dom = re.match(r"^(DOMAIN(?:-SUFFIX)?,[^,]+,(?:REJECT|REJECT-DROP|REJECT-NO-DROP))(?:\s*)$", line.strip())
+            if m_dom:
+                line = m_dom.group(1) + ",extended-matching,pre-matching"
+            elif re.match(r"^(DOMAIN(?:-SUFFIX)?,[^,]+,(?:REJECT|REJECT-DROP|REJECT-NO-DROP),pre-matching)$", line.strip()):
+                parts = line.strip().rsplit(",pre-matching", 1)
+                line = parts[0] + ",extended-matching,pre-matching"
+            out.append(line)
+            continue
+
+        if section == "Body Rewrite":
+            line = raw
+            # Harden known unsafe upstream JQ filters against null/non-object/non-array payloads
+            line = line.replace(
+                "'del(.items[] | select(.category == \"group\"))'",
+                "'if (type == \"object\" and (.items | type) == \"array\") then .items |= map(select(type != \"object\" or .category != \"group\")) else . end'",
+            )
+            line = line.replace(
+                "'del(.data.banner)'",
+                "'if (type == \"object\" and (.data | type) == \"object\") then del(.data.banner) else . end'",
+            )
+            out.append(line)
+            continue
+
+        if section == "Script" and "=" in raw:
+            name_raw, rhs = raw.split("=", 1)
+            name = name_raw.strip()
+            count = seen_script_names.get(name, 0) + 1
+            seen_script_names[name] = count
+            unique_name = name if count == 1 else f"{name} #{count}"
+
+            # Parse comma-separated k=v tokens while preserving quotes & inline #!REQUIREMENT
+            rhs_clean = security_audit.strip_inline_requirement(rhs.strip())
+            trailing_req = rhs.strip()[len(rhs_clean):]
+
+            tokens: list[str] = []
+            buf: list[str] = []
+            in_q = False
+            for idx, ch in enumerate(rhs_clean):
+                if ch == '"' and (idx == 0 or rhs_clean[idx - 1] != "\\"):
+                    in_q = not in_q
+                    buf.append(ch)
+                elif ch == "," and not in_q:
+                    tokens.append("".join(buf).strip())
+                    buf = []
+                else:
+                    buf.append(ch)
+            if buf:
+                tokens.append("".join(buf).strip())
+
+            kv_list: list[tuple[str, str]] = []
+            keys_present: set[str] = set()
+            script_type = ""
+            requires_body = False
+
+            for tok in tokens:
+                if "=" not in tok:
+                    continue
+                k, v = tok.split("=", 1)
+                k_low = k.strip().lower()
+                v_clean = v.strip()
+                if k_low == "type":
+                    script_type = v_clean.lower()
+                elif k_low == "requires-body":
+                    if v_clean == "1":
+                        v_clean = "true"
+                    elif v_clean == "0":
+                        v_clean = "false"
+                    requires_body = v_clean.lower() == "true"
+                elif k_low == "binary-body-mode":
+                    if v_clean == "1":
+                        v_clean = "true"
+                    elif v_clean == "0":
+                        v_clean = "false"
+                elif k_low == "max-size" and v_clean == "-1":
+                    v_clean = "8388608"
+                kv_list.append((k_low, v_clean))
+                keys_present.add(k_low)
+
+            # Insert finite max-size and explicit timeout right before script-path if missing
+            insert_extras: list[tuple[str, str]] = []
+            if requires_body and "max-size" not in keys_present:
+                insert_extras.append(("max-size", "4194304"))
+            if "timeout" not in keys_present:
+                insert_extras.append(("timeout", "10" if script_type == "http-request" else "15"))
+
+            if insert_extras:
+                sp_idx = next((i for i, (k, _) in enumerate(kv_list) if k == "script-path"), len(kv_list))
+                kv_list = kv_list[:sp_idx] + insert_extras + kv_list[sp_idx:]
+
+            rebuilt = ", ".join(f"{k}={v}" for k, v in kv_list)
+            out.append(f"{unique_name} = {rebuilt}{trailing_req}")
+            continue
+
+        out.append(raw)
+
+    return "\n".join(out) + ("\n" if text.endswith("\n") else "")
+
 
 def encode_url(url: str) -> str:
     parts = urllib.parse.urlsplit(url)
@@ -169,6 +327,13 @@ def apply_sanitizers(path: Path, sanitizers: list[str]) -> None:
             if not pattern.search(text):
                 raise ValueError(f"replace_weibo_eval_dispatch: Expected eval(method) dispatch not found in {path.name}")
             text = pattern.sub(WEIBO_SAFE_DISPATCH_REPLACEMENT, text, count=1)
+        elif name == "modernize_sgmodule_surge6":
+            text = _modernize_sgmodule_surge6(text)
+        elif name == "harden_json_response_failopen":
+            # Remove verbose full-body console.log spam if present (e.g. weibo_ads.js)
+            text = re.sub(r"^\s*console\.log\(\s*body\s*\);\s*\n", "", text, flags=re.MULTILINE)
+            if FAILOPEN_GUARD_MARKER not in text:
+                text = FAILOPEN_GUARD_PREFIX + text + FAILOPEN_GUARD_SUFFIX
         else:
             raise ValueError(f"Unknown sanitizer: {name}")
     path.write_text(text, encoding="utf-8")

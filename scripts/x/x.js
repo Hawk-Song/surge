@@ -24,17 +24,6 @@
 
   const MAX_WALK_DEPTH = 28;
 
-  const PROMOTED_KEYS = [
-    "promotedMetadata",
-    "promoted_metadata",
-    "promotedContent",
-    "promoted_content",
-    "tweetPromotedMetadata",
-    "promotedTrendMetadata",
-    "promoted_trend_metadata",
-    "advertiser_results",
-  ];
-
   const VIDEO_AD_KEYS = [
     "vmapUrl",
     "vmap_url",
@@ -61,6 +50,10 @@
     /^(?:who-to-follow|whotofollow|who-to-subscribe|connect-module|topics-module|topic-follow-prompt|communities-to-join|lists-to-follow|creator-subscriptions)(?:[-_]|$)/i;
   const MESSAGE_PROMPT_ID_RE = /^(?:message[-_]?prompt|messages-)/i;
   const CURSOR_ID_RE = /^(?:cursor[-_])|(?:[-_]cursor[-_])/i;
+  const PROMOTED_COMP_RE = /promoted|ad_slot/i;
+  const PROMOTED_INJ_RE = /promoted|advert/i;
+  const PROMOTED_TYPE_RE = /promoted|ad/i;
+  const JSON_CT_RE = /json|javascript/i;
 
   function isPlainObject(val) {
     return val !== null && typeof val === "object" && !Array.isArray(val);
@@ -75,7 +68,7 @@
     if (typeof val === "number") return val !== 0;
     if (typeof val !== "string") return fallback;
     const s = val.trim().toLowerCase();
-    if (!s || (s.startsWith("{{{") && s.endsWith("}}}"))) return fallback;
+    if (!s || (s.charCodeAt(0) === 123 && s.startsWith("{{{") && s.endsWith("}}}"))) return fallback;
     if (s === "true" || s === "1" || s === "on" || s === "yes") return true;
     if (s === "false" || s === "0" || s === "off" || s === "no") return false;
     return fallback;
@@ -98,7 +91,7 @@
     } else if (typeof rawArg === "string") {
       const trimmed = rawArg.trim();
       if (!trimmed) return cfg;
-      if (trimmed.charAt(0) === "{") {
+      if (trimmed.charCodeAt(0) === 123) {
         try {
           source = JSON.parse(trimmed);
         } catch (_) {
@@ -113,13 +106,20 @@
           if (eqIdx <= 0) continue;
           let k = part.slice(0, eqIdx).trim();
           let v = part.slice(eqIdx + 1).trim();
-          try {
-            k = decodeURIComponent(k);
-          } catch (_) {}
-          try {
-            v = decodeURIComponent(v);
-          } catch (_) {}
-          source[k] = v.replace(/^"|"$/g, "");
+          if (k.indexOf("%") !== -1) {
+            try {
+              k = decodeURIComponent(k);
+            } catch (_) {}
+          }
+          if (v.indexOf("%") !== -1) {
+            try {
+              v = decodeURIComponent(v);
+            } catch (_) {}
+          }
+          if (v.length >= 2 && v.charCodeAt(0) === 34 && v.charCodeAt(v.length - 1) === 34) {
+            v = v.slice(1, -1);
+          }
+          source[k] = v;
         }
       }
     }
@@ -165,10 +165,9 @@
   function getHeaderCaseInsensitive(headers, targetName) {
     if (!isPlainObject(headers)) return "";
     const target = targetName.toLowerCase();
-    const keys = Object.keys(headers);
-    for (let i = 0; i < keys.length; i++) {
-      if (keys[i].toLowerCase() === target) {
-        return String(headers[keys[i]] || "");
+    for (const k in headers) {
+      if (k.toLowerCase() === target) {
+        return String(headers[k] || "");
       }
     }
     return "";
@@ -188,34 +187,35 @@
   }
 
   function getEntryContainer(entry) {
-    if (!isPlainObject(entry)) return null;
-    if (isPlainObject(entry.content)) return entry.content;
-    if (isPlainObject(entry.item)) return entry.item;
+    const c = entry.content;
+    if (c !== null && typeof c === "object" && !Array.isArray(c)) return c;
+    const it = entry.item;
+    if (it !== null && typeof it === "object" && !Array.isArray(it)) return it;
     return null;
   }
 
   function getItemContent(container) {
-    if (!isPlainObject(container)) return null;
-    if (isPlainObject(container.itemContent)) return container.itemContent;
-    if (isPlainObject(container.content)) return container.content;
-    if (isPlainObject(container.item) && isPlainObject(container.item.content)) {
-      return container.item.content;
+    if (!container) return null;
+    const ic = container.itemContent;
+    if (ic !== null && typeof ic === "object" && !Array.isArray(ic)) return ic;
+    const cc = container.content;
+    if (cc !== null && typeof cc === "object" && !Array.isArray(cc)) return cc;
+    const it = container.item;
+    if (it !== null && typeof it === "object" && !Array.isArray(it)) {
+      const itc = it.content;
+      if (itc !== null && typeof itc === "object" && !Array.isArray(itc)) return itc;
     }
     return null;
   }
 
   function extractText(val) {
     if (typeof val === "string") return val;
-    if (isPlainObject(val) && typeof val.text === "string") return val.text;
+    if (val !== null && typeof val === "object" && typeof val.text === "string") return val.text;
     return "";
   }
 
-  function isCursorEntry(entry) {
-    if (!isPlainObject(entry)) return false;
-    const entryId = typeof entry.entryId === "string" ? entry.entryId : "";
-    if (CURSOR_ID_RE.test(entryId)) return true;
-
-    const container = getEntryContainer(entry);
+  function isCursorParts(entryId, container, itemContent) {
+    if (entryId && CURSOR_ID_RE.test(entryId)) return true;
     if (!container) return false;
     if (
       container.__typename === "TimelineTimelineCursor" ||
@@ -224,45 +224,60 @@
     ) {
       return true;
     }
-    if (isPlainObject(container.operation) && container.operation.cursor) {
+    if (container.operation && typeof container.operation === "object" && container.operation.cursor) {
       return true;
     }
-    const itemContent = getItemContent(container);
     if (
       itemContent &&
       (itemContent.__typename === "TimelineTimelineCursor" ||
         itemContent.itemType === "TimelineTimelineCursor" ||
-        isPlainObject(itemContent.cursor))
+        (itemContent.cursor !== null && typeof itemContent.cursor === "object"))
     ) {
       return true;
     }
     return false;
   }
 
+  function isCursorEntry(entry) {
+    if (!isPlainObject(entry)) return false;
+    const entryId = typeof entry.entryId === "string" ? entry.entryId : "";
+    const container = getEntryContainer(entry);
+    const itemContent = getItemContent(container);
+    return isCursorParts(entryId, container, itemContent);
+  }
+
   function hasPromotedClientEvent(clientEventInfo) {
-    if (!isPlainObject(clientEventInfo)) return false;
-    if (
-      typeof clientEventInfo.component === "string" &&
-      /promoted|ad_slot/i.test(clientEventInfo.component)
-    ) {
+    if (!clientEventInfo || typeof clientEventInfo !== "object") return false;
+    const comp = clientEventInfo.component;
+    if (typeof comp === "string" && PROMOTED_COMP_RE.test(comp)) {
       return true;
     }
-    if (
-      isPlainObject(clientEventInfo.details) &&
-      isPlainObject(clientEventInfo.details.timelinesDetails) &&
-      typeof clientEventInfo.details.timelinesDetails.injectionType === "string" &&
-      /promoted|advert/i.test(clientEventInfo.details.timelinesDetails.injectionType)
-    ) {
-      return true;
+    const details = clientEventInfo.details;
+    if (details && typeof details === "object") {
+      const td = details.timelinesDetails;
+      if (td && typeof td === "object") {
+        const inj = td.injectionType;
+        if (typeof inj === "string" && PROMOTED_INJ_RE.test(inj)) {
+          return true;
+        }
+      }
     }
     return false;
   }
 
   function hasPromotedSignal(obj) {
-    if (!isPlainObject(obj)) return false;
-    for (let i = 0; i < PROMOTED_KEYS.length; i++) {
-      const k = PROMOTED_KEYS[i];
-      if (hasOwn(obj, k) && obj[k]) return true;
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return false;
+    if (
+      obj.promotedMetadata ||
+      obj.promoted_metadata ||
+      obj.promotedContent ||
+      obj.promoted_content ||
+      obj.tweetPromotedMetadata ||
+      obj.promotedTrendMetadata ||
+      obj.promoted_trend_metadata ||
+      obj.advertiser_results
+    ) {
+      return true;
     }
     if (
       obj.ad_id &&
@@ -271,190 +286,144 @@
         obj.ad_metadata ||
         obj.creative_id ||
         obj.is_promoted ||
-        /promoted|ad/i.test(String(obj.type || obj.__typename || "")))
+        PROMOTED_TYPE_RE.test(String(obj.type || obj.__typename || "")))
     ) {
       return true;
     }
-    if (hasPromotedClientEvent(obj.clientEventInfo)) return true;
+    if (obj.clientEventInfo && hasPromotedClientEvent(obj.clientEventInfo)) return true;
     return false;
   }
 
-  function isPromotedTrendEntry(entry) {
-    if (!isPlainObject(entry) || isCursorEntry(entry)) return false;
-    const entryId = typeof entry.entryId === "string" ? entry.entryId : "";
-    if (PROMOTED_TREND_ID_RE.test(entryId)) return true;
-
-    const container = getEntryContainer(entry);
-    const itemContent = getItemContent(container);
-    const candidates = [container, itemContent];
-
-    if (itemContent && isPlainObject(itemContent.trend)) {
-      candidates.push(itemContent.trend);
-    }
-    if (container && isPlainObject(container.item) && isPlainObject(container.item.content)) {
-      candidates.push(container.item.content);
-      if (isPlainObject(container.item.content.trend)) {
-        candidates.push(container.item.content.trend);
-      }
-    }
-
-    for (let i = 0; i < candidates.length; i++) {
-      const c = candidates[i];
-      if (!isPlainObject(c)) continue;
-      if (
-        c.__typename === "TimelineTrend" ||
-        c.itemType === "TimelineTrend" ||
-        isPlainObject(c.trend_metadata) ||
-        c.promotedTrendMetadata ||
-        c.promoted_trend_metadata
-      ) {
-        if (hasPromotedSignal(c)) return true;
-      }
+  function isTrendPromotedNode(c) {
+    if (!c || typeof c !== "object" || Array.isArray(c)) return false;
+    if (
+      c.__typename === "TimelineTrend" ||
+      c.itemType === "TimelineTrend" ||
+      (c.trend_metadata !== null && typeof c.trend_metadata === "object") ||
+      c.promotedTrendMetadata ||
+      c.promoted_trend_metadata
+    ) {
+      return hasPromotedSignal(c);
     }
     return false;
   }
 
-  function isPromotedTweetEntry(entry) {
-    if (!isPlainObject(entry) || isCursorEntry(entry)) return false;
-    const entryId = typeof entry.entryId === "string" ? entry.entryId : "";
-    if (PROMOTED_ENTRY_ID_RE.test(entryId)) return true;
+  function isPromotedTrendParts(entryId, container, itemContent) {
+    if (entryId && PROMOTED_TREND_ID_RE.test(entryId)) return true;
+    if (isTrendPromotedNode(container)) return true;
+    if (isTrendPromotedNode(itemContent)) return true;
+    if (itemContent && itemContent.trend && isTrendPromotedNode(itemContent.trend)) return true;
+    if (container && container.item && container.item.content) {
+      const ic2 = container.item.content;
+      if (isTrendPromotedNode(ic2)) return true;
+      if (ic2.trend && isTrendPromotedNode(ic2.trend)) return true;
+    }
+    return false;
+  }
 
-    if (hasPromotedClientEvent(entry.clientEventInfo)) return true;
-
-    const container = getEntryContainer(entry);
-    if (hasPromotedSignal(container)) return true;
-
-    const itemContent = getItemContent(container);
-    if (hasPromotedSignal(itemContent)) return true;
-
+  function isPromotedTweetParts(entry, entryId, container, itemContent) {
+    if (entryId && PROMOTED_ENTRY_ID_RE.test(entryId)) return true;
+    if (entry.clientEventInfo && hasPromotedClientEvent(entry.clientEventInfo)) return true;
+    if (container && hasPromotedSignal(container)) return true;
     if (itemContent) {
-      let tweetResult = isPlainObject(itemContent.tweet_results)
-        ? itemContent.tweet_results.result
-        : null;
-      for (let depth = 0; depth < 3 && isPlainObject(tweetResult); depth++) {
+      if (hasPromotedSignal(itemContent)) return true;
+      const tr = itemContent.tweet_results;
+      let tweetResult = tr && typeof tr === "object" ? tr.result : null;
+      for (let depth = 0; depth < 3 && tweetResult && typeof tweetResult === "object"; depth++) {
         if (hasPromotedSignal(tweetResult)) return true;
-        tweetResult = isPlainObject(tweetResult.tweet) ? tweetResult.tweet : null;
+        tweetResult = tweetResult.tweet && typeof tweetResult.tweet === "object" ? tweetResult.tweet : null;
       }
-      if (hasPromotedSignal(itemContent.tweet)) return true;
+      if (itemContent.tweet && hasPromotedSignal(itemContent.tweet)) return true;
     }
-
-    if (container && isPlainObject(container.item) && isPlainObject(container.item.content)) {
-      if (hasPromotedSignal(container.item.content)) return true;
-      if (hasPromotedSignal(container.item.content.tweet)) return true;
+    if (container && container.item && container.item.content) {
+      const ic2 = container.item.content;
+      if (hasPromotedSignal(ic2)) return true;
+      if (ic2.tweet && hasPromotedSignal(ic2.tweet)) return true;
     }
-
     return false;
   }
 
-  function isAdCarouselEntry(entry) {
-    if (!isPlainObject(entry) || isCursorEntry(entry)) return false;
-    const container = getEntryContainer(entry);
-    return !!(container && container.displayType === "Carousel");
+  function isPromptNode(c) {
+    if (!c || typeof c !== "object") return false;
+    const tn = c.__typename;
+    const it = c.itemType;
+    return (
+      tn === "TimelinePrompt" ||
+      tn === "TimelineMessagePrompt" ||
+      it === "TimelinePrompt" ||
+      it === "TimelineMessagePrompt"
+    );
   }
 
-  function isUpsellEntry(entry) {
-    if (!isPlainObject(entry) || isCursorEntry(entry)) return false;
-    const entryId = typeof entry.entryId === "string" ? entry.entryId : "";
-    if (UPSELL_ENTRY_ID_RE.test(entryId)) return true;
-
-    const container = getEntryContainer(entry);
-    const itemContent = getItemContent(container);
-    const candidates = [entry, container, itemContent];
-
-    let isPrompt = MESSAGE_PROMPT_ID_RE.test(entryId);
-    for (let i = 0; i < candidates.length; i++) {
-      const c = candidates[i];
-      if (!isPlainObject(c)) continue;
-      if (
-        c.__typename === "TimelinePrompt" ||
-        c.__typename === "TimelineMessagePrompt" ||
-        c.itemType === "TimelinePrompt" ||
-        c.itemType === "TimelineMessagePrompt"
-      ) {
-        isPrompt = true;
-      }
+  function matchesUpsellNode(node) {
+    if (!node || typeof node !== "object") return false;
+    const cei = node.clientEventInfo;
+    if (cei && typeof cei === "object") {
+      if (typeof cei.component === "string" && UPSELL_TEXT_RE.test(cei.component)) return true;
+      if (typeof cei.element === "string" && UPSELL_TEXT_RE.test(cei.element)) return true;
     }
+    const contentNode = node.content && typeof node.content === "object" && !Array.isArray(node.content) ? node.content : node;
+    const headerText = extractText(contentNode.headerText || contentNode.header);
+    if (headerText && UPSELL_TEXT_RE.test(headerText)) return true;
+    const bodyText = extractText(contentNode.bodyText || contentNode.body);
+    if (bodyText && UPSELL_TEXT_RE.test(bodyText)) return true;
+    return false;
+  }
+
+  function isUpsellParts(entry, entryId, container, itemContent) {
+    if (entryId && UPSELL_ENTRY_ID_RE.test(entryId)) return true;
+    const isPrompt =
+      (entryId && MESSAGE_PROMPT_ID_RE.test(entryId)) ||
+      isPromptNode(entry) ||
+      isPromptNode(container) ||
+      isPromptNode(itemContent);
     if (!isPrompt) return false;
-
-    for (let j = 0; j < candidates.length; j++) {
-      const node = candidates[j];
-      if (!isPlainObject(node)) continue;
-      if (isPlainObject(node.clientEventInfo)) {
-        if (
-          typeof node.clientEventInfo.component === "string" &&
-          UPSELL_TEXT_RE.test(node.clientEventInfo.component)
-        ) {
-          return true;
-        }
-        if (
-          typeof node.clientEventInfo.element === "string" &&
-          UPSELL_TEXT_RE.test(node.clientEventInfo.element)
-        ) {
-          return true;
-        }
-      }
-      const contentNode = isPlainObject(node.content) ? node.content : node;
-      const headerText = extractText(contentNode.headerText || contentNode.header);
-      const bodyText = extractText(contentNode.bodyText || contentNode.body);
-      if (UPSELL_TEXT_RE.test(headerText) || UPSELL_TEXT_RE.test(bodyText)) {
-        return true;
-      }
-    }
-
-    return false;
+    return (
+      matchesUpsellNode(entry) ||
+      matchesUpsellNode(container) ||
+      matchesUpsellNode(itemContent)
+    );
   }
 
-  function isRecommendationEntry(entry) {
-    if (!isPlainObject(entry) || isCursorEntry(entry)) return false;
-    const entryId = typeof entry.entryId === "string" ? entry.entryId : "";
-    if (RECOMMENDATION_ENTRY_ID_RE.test(entryId)) return true;
-
-    const container = getEntryContainer(entry);
-    const itemContent = getItemContent(container);
-    const nodes = [entry, container, itemContent];
-
-    for (let i = 0; i < nodes.length; i++) {
-      const n = nodes[i];
-      if (
-        isPlainObject(n) &&
-        isPlainObject(n.clientEventInfo) &&
-        isPlainObject(n.clientEventInfo.details) &&
-        isPlainObject(n.clientEventInfo.details.timelinesDetails)
-      ) {
-        const inj = n.clientEventInfo.details.timelinesDetails.injectionType;
-        if (typeof inj === "string" && RECOMMENDATION_INJECTION_TYPES[inj]) {
-          return true;
-        }
-      }
-    }
-
-    return false;
+  function hasRecInjection(n) {
+    if (!n || typeof n !== "object") return false;
+    const cei = n.clientEventInfo;
+    if (!cei || typeof cei !== "object") return false;
+    const details = cei.details;
+    if (!details || typeof details !== "object") return false;
+    const td = details.timelinesDetails;
+    if (!td || typeof td !== "object") return false;
+    const inj = td.injectionType;
+    return typeof inj === "string" && RECOMMENDATION_INJECTION_TYPES[inj] === true;
   }
 
-  function classifyAndCheckRemoval(entry, cfg, stats) {
-    if (!isPlainObject(entry) || isCursorEntry(entry)) return false;
+  function isRecommendationParts(entry, entryId, container, itemContent) {
+    if (entryId && RECOMMENDATION_ENTRY_ID_RE.test(entryId)) return true;
+    return hasRecInjection(entry) || hasRecInjection(container) || hasRecInjection(itemContent);
+  }
 
-    if (isPromotedTrendEntry(entry)) {
+  function classifyAndCheckRemoval(entry, entryId, container, itemContent, cfg, stats) {
+    if (isPromotedTrendParts(entryId, container, itemContent)) {
       stats.promotedTrends += 1;
       stats.total += 1;
       return true;
     }
-    if (isPromotedTweetEntry(entry)) {
+    if (isPromotedTweetParts(entry, entryId, container, itemContent)) {
       stats.promotedTweets += 1;
       stats.total += 1;
       return true;
     }
-    if (cfg.removeAdCarousels && isAdCarouselEntry(entry)) {
+    if (cfg.removeAdCarousels && container && container.displayType === "Carousel") {
       stats.carousels += 1;
       stats.total += 1;
       return true;
     }
-    if (cfg.removeUpsell && isUpsellEntry(entry)) {
+    if (cfg.removeUpsell && isUpsellParts(entry, entryId, container, itemContent)) {
       stats.upsells += 1;
       stats.total += 1;
       return true;
     }
-    if (cfg.removeRecommendations && isRecommendationEntry(entry)) {
+    if (cfg.removeRecommendations && isRecommendationParts(entry, entryId, container, itemContent)) {
       stats.recommendations += 1;
       stats.total += 1;
       return true;
@@ -470,23 +439,38 @@
 
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
-      if (classifyAndCheckRemoval(item, cfg, stats)) {
+      if (!isPlainObject(item)) {
+        kept.push(item);
+        nonCursorKept += 1;
+        continue;
+      }
+      const entryId = typeof item.entryId === "string" ? item.entryId : "";
+      const container = getEntryContainer(item);
+      const itemContent = getItemContent(container);
+      const cursor = isCursorParts(entryId, container, itemContent);
+      if (!cursor && classifyAndCheckRemoval(item, entryId, container, itemContent, cfg, stats)) {
         removedCount += 1;
         continue;
       }
       kept.push(item);
-      if (!isCursorEntry(item)) {
+      if (!cursor) {
         nonCursorKept += 1;
+        if (cfg.unlockSensitiveMedia) {
+          walkSensitiveMedia(item, stats, 0);
+        }
       }
     }
     return { items: kept, removedCount, nonCursorKept };
   }
 
   function processEntry(entry, cfg, stats) {
-    if (!isPlainObject(entry) || isCursorEntry(entry)) return true;
-    if (classifyAndCheckRemoval(entry, cfg, stats)) return false;
-
+    if (!isPlainObject(entry)) return true;
+    const entryId = typeof entry.entryId === "string" ? entry.entryId : "";
     const container = getEntryContainer(entry);
+    const itemContent = getItemContent(container);
+    if (isCursorParts(entryId, container, itemContent)) return true;
+    if (classifyAndCheckRemoval(entry, entryId, container, itemContent, cfg, stats)) return false;
+
     if (container) {
       if (Array.isArray(container.items) && container.items.length > 0) {
         const res = cleanModuleItems(container.items, cfg, stats);
@@ -498,7 +482,8 @@
         }
       }
       if (
-        isPlainObject(container.timelineModule) &&
+        container.timelineModule &&
+        typeof container.timelineModule === "object" &&
         Array.isArray(container.timelineModule.items) &&
         container.timelineModule.items.length > 0
       ) {
@@ -512,28 +497,35 @@
       }
     }
 
+    if (cfg.unlockSensitiveMedia) {
+      walkSensitiveMedia(entry, stats, 0);
+    }
+
     return true;
   }
 
   function filterEntriesArray(entries, cfg, stats) {
     if (!Array.isArray(entries)) return entries;
-    const kept = [];
+    let kept = null;
     for (let i = 0; i < entries.length; i++) {
-      if (processEntry(entries[i], cfg, stats)) {
-        kept.push(entries[i]);
+      const entry = entries[i];
+      if (!processEntry(entry, cfg, stats)) {
+        if (!kept) kept = entries.slice(0, i);
+      } else if (kept) {
+        kept.push(entry);
       }
     }
-    return kept;
+    return kept || entries;
   }
 
   function cleanInstructions(instructions, cfg, stats) {
     if (!Array.isArray(instructions)) return instructions;
-    const keptInstructions = [];
+    let keptInstructions = null;
 
     for (let i = 0; i < instructions.length; i++) {
       const inst = instructions[i];
       if (!isPlainObject(inst)) {
-        keptInstructions.push(inst);
+        if (keptInstructions) keptInstructions.push(inst);
         continue;
       }
 
@@ -543,7 +535,7 @@
         inst.entries = filterEntriesArray(inst.entries, cfg, stats);
       }
 
-      if (isPlainObject(inst.addEntries) && Array.isArray(inst.addEntries.entries)) {
+      if (inst.addEntries && typeof inst.addEntries === "object" && Array.isArray(inst.addEntries.entries)) {
         inst.addEntries.entries = filterEntriesArray(inst.addEntries.entries, cfg, stats);
       }
 
@@ -561,31 +553,33 @@
         }
       }
 
-      if (isPlainObject(inst.replaceEntry) && isPlainObject(inst.replaceEntry.entry)) {
+      if (inst.replaceEntry && typeof inst.replaceEntry === "object" && isPlainObject(inst.replaceEntry.entry)) {
         if (!processEntry(inst.replaceEntry.entry, cfg, stats)) {
           dropInstruction = true;
         }
       }
 
-      if (!dropInstruction) {
+      if (dropInstruction) {
+        if (!keptInstructions) keptInstructions = instructions.slice(0, i);
+      } else if (keptInstructions) {
         keptInstructions.push(inst);
       }
     }
 
-    return keptInstructions;
+    return keptInstructions || instructions;
   }
 
   function cleanVideoConfig(obj, stats) {
-    if (!isPlainObject(obj) || !isPlainObject(obj.track)) return;
     const track = obj.track;
+    if (!track || typeof track !== "object" || Array.isArray(track)) return;
     for (let i = 0; i < VIDEO_AD_KEYS.length; i++) {
       const key = VIDEO_AD_KEYS[i];
-      if (hasOwn(track, key) && track[key] !== null && typeof track[key] !== "undefined") {
+      if (track[key] !== null && typeof track[key] !== "undefined") {
         delete track[key];
         stats.videoAds += 1;
         stats.total += 1;
       }
-      if (hasOwn(obj, key) && obj[key] !== null && typeof obj[key] !== "undefined") {
+      if (obj[key] !== null && typeof obj[key] !== "undefined") {
         delete obj[key];
         stats.videoAds += 1;
         stats.total += 1;
@@ -594,12 +588,14 @@
   }
 
   function cleanLegacyTrends(obj, stats) {
-    if (!isPlainObject(obj) || !Array.isArray(obj.trends)) return;
-    const kept = [];
-    for (let i = 0; i < obj.trends.length; i++) {
-      const trend = obj.trends[i];
+    const trends = obj.trends;
+    if (!Array.isArray(trends)) return;
+    let kept = null;
+    for (let i = 0; i < trends.length; i++) {
+      const trend = trends[i];
       if (
-        isPlainObject(trend) &&
+        trend &&
+        typeof trend === "object" &&
         (trend.promoted_content ||
           trend.promotedMetadata ||
           trend.promoted_metadata ||
@@ -608,101 +604,91 @@
       ) {
         stats.promotedTrends += 1;
         stats.total += 1;
+        if (!kept) kept = trends.slice(0, i);
         continue;
       }
-      kept.push(trend);
+      if (kept) kept.push(trend);
     }
-    obj.trends = kept;
+    if (kept) obj.trends = kept;
   }
 
   function hasUsableMedia(legacy) {
-    if (!isPlainObject(legacy)) return false;
-    if (
-      isPlainObject(legacy.extended_entities) &&
-      Array.isArray(legacy.extended_entities.media) &&
-      legacy.extended_entities.media.length > 0
-    ) {
+    if (!legacy || typeof legacy !== "object") return false;
+    const ext = legacy.extended_entities;
+    if (ext && typeof ext === "object" && Array.isArray(ext.media) && ext.media.length > 0) {
       return true;
     }
-    if (
-      isPlainObject(legacy.entities) &&
-      Array.isArray(legacy.entities.media) &&
-      legacy.entities.media.length > 0
-    ) {
+    const ent = legacy.entities;
+    if (ent && typeof ent === "object" && Array.isArray(ent.media) && ent.media.length > 0) {
       return true;
     }
     return false;
   }
 
   function cleanSensitiveMediaNode(node, stats) {
-    if (!isPlainObject(node)) return;
-
-    if (hasOwn(node, "sensitive_media_warning") && node.sensitive_media_warning) {
+    if (node.sensitive_media_warning) {
       delete node.sensitive_media_warning;
       stats.sensitiveUnlocked += 1;
       stats.total += 1;
     }
-    if (hasOwn(node, "blurred_image_interstitial") && node.blurred_image_interstitial) {
+    if (node.blurred_image_interstitial) {
       delete node.blurred_image_interstitial;
       stats.sensitiveUnlocked += 1;
       stats.total += 1;
     }
 
     const vis = node.media_visibility_results || node.mediaVisibilityResults;
-    if (isPlainObject(vis) && hasOwn(vis, "blurred_image_interstitial") && vis.blurred_image_interstitial) {
+    if (vis && typeof vis === "object" && vis.blurred_image_interstitial) {
       delete vis.blurred_image_interstitial;
       stats.sensitiveUnlocked += 1;
       stats.total += 1;
     }
 
-    if (hasOwn(node, "display_sensitive_media") && node.display_sensitive_media === false) {
+    if (node.display_sensitive_media === false) {
       node.display_sensitive_media = true;
       stats.sensitiveUnlocked += 1;
       stats.total += 1;
     }
 
-    if (
-      isPlainObject(node.legacy) &&
-      node.legacy.possibly_sensitive === true &&
-      hasUsableMedia(node.legacy)
-    ) {
-      node.legacy.possibly_sensitive = false;
+    const leg = node.legacy;
+    if (leg && typeof leg === "object" && leg.possibly_sensitive === true && hasUsableMedia(leg)) {
+      leg.possibly_sensitive = false;
       stats.sensitiveUnlocked += 1;
       stats.total += 1;
     }
   }
 
-  function walkSensitiveMedia(node, stats, visited, depth) {
+  function walkSensitiveMedia(node, stats, depth) {
     if (node === null || typeof node !== "object" || depth > MAX_WALK_DEPTH) return;
-    if (visited.has(node)) return;
-    visited.add(node);
-
     if (Array.isArray(node)) {
       for (let i = 0; i < node.length; i++) {
-        walkSensitiveMedia(node[i], stats, visited, depth + 1);
+        const child = node[i];
+        if (child !== null && typeof child === "object") {
+          walkSensitiveMedia(child, stats, depth + 1);
+        }
       }
       return;
     }
 
     cleanSensitiveMediaNode(node, stats);
 
-    const keys = Object.keys(node);
-    for (let j = 0; j < keys.length; j++) {
-      const child = node[keys[j]];
+    for (const k in node) {
+      const child = node[k];
       if (child !== null && typeof child === "object") {
-        walkSensitiveMedia(child, stats, visited, depth + 1);
+        walkSensitiveMedia(child, stats, depth + 1);
       }
     }
   }
 
-  function walkAndClean(node, cfg, stats, visited, depth) {
+  function walkAndClean(node, cfg, stats, depth) {
     if (node === null || typeof node !== "object" || depth > MAX_WALK_DEPTH) return;
-    if (visited.has(node)) return;
-    visited.add(node);
 
     if (Array.isArray(node)) {
       for (let i = 0; i < node.length; i++) {
-        walkAndClean(node[i], cfg, stats, visited, depth + 1);
+        const item = node[i];
+        if (item !== null && typeof item === "object") {
+          walkAndClean(item, cfg, stats, depth + 1);
+        }
       }
       return;
     }
@@ -711,21 +697,19 @@
       node.instructions = cleanInstructions(node.instructions, cfg, stats);
     }
 
-    cleanVideoConfig(node, stats);
-    cleanLegacyTrends(node, stats);
+    if (node.track) cleanVideoConfig(node, stats);
+    if (node.trends) cleanLegacyTrends(node, stats);
+    if (cfg.unlockSensitiveMedia) cleanSensitiveMediaNode(node, stats);
 
-    const keys = Object.keys(node);
-    for (let j = 0; j < keys.length; j++) {
-      const k = keys[j];
+    for (const k in node) {
       if (k === "instructions" || k === "trends") continue;
       const child = node[k];
+      if (child === null || typeof child !== "object") continue;
       if (k === "entries" && Array.isArray(child)) {
         node.entries = filterEntriesArray(child, cfg, stats);
         continue;
       }
-      if (child !== null && typeof child === "object") {
-        walkAndClean(child, cfg, stats, visited, depth + 1);
-      }
+      walkAndClean(child, cfg, stats, depth + 1);
     }
   }
 
@@ -747,7 +731,7 @@
     }
 
     const contentType = getHeaderCaseInsensitive($response.headers, "content-type");
-    if (contentType && !/json|javascript/i.test(contentType)) {
+    if (contentType && !JSON_CT_RE.test(contentType)) {
       $done({});
       return;
     }
@@ -788,19 +772,7 @@
       total: 0,
     };
 
-    const visited =
-      typeof WeakSet !== "undefined"
-        ? new WeakSet()
-        : { has: () => false, add: () => {} };
-    walkAndClean(data, cfg, stats, visited, 0);
-
-    if (cfg.unlockSensitiveMedia) {
-      const mediaVisited =
-        typeof WeakSet !== "undefined"
-          ? new WeakSet()
-          : { has: () => false, add: () => {} };
-      walkSensitiveMedia(data, stats, mediaVisited, 0);
-    }
+    walkAndClean(data, cfg, stats, 0);
 
     if (stats.total === 0) {
       $done({});

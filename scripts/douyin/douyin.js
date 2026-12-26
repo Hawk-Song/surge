@@ -210,9 +210,27 @@
     return v === true || v === 1 || v === "1" || v === "true";
   }
 
+  const PB_GAME_MARKER_CODES = PB_GAME_MARKERS.map((w) => {
+    const arr = new Uint8Array(w.length);
+    for (let i = 0; i < w.length; i++) arr[i] = w.charCodeAt(i);
+    return arr;
+  });
+  const LONG_INT_CANDIDATE_RE = /(?:^|[^\d"])-?\d{16,}/;
+  const JSON_BIGINT_SCAN_RE = /"(?:[^"\\]+|\\[\s\S])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
+  const UTF8_DECODER = typeof TextDecoder === "function" ? new TextDecoder("utf-8", { fatal: false }) : null;
+  const UTF8_ENCODER = typeof TextEncoder === "function" ? new TextEncoder() : null;
+
   function isPosNum(v) {
     if (typeof v === "number") return v > 0;
-    if (typeof v === "string" && /^\d+$/.test(v.trim())) return Number(v) > 0;
+    if (typeof v === "string") {
+      const t = v.trim();
+      if (!t) return false;
+      for (let i = 0; i < t.length; i++) {
+        const c = t.charCodeAt(i);
+        if (c < 48 || c > 57) return false;
+      }
+      return Number(t) > 0;
+    }
     return false;
   }
 
@@ -237,8 +255,8 @@
   // UTF-8 Bytes <-> String (zero fromCharCode / unescape)
   // ============================================================================
   function bytesToUtf8(buf) {
-    if (typeof TextDecoder === "function") {
-      return new TextDecoder("utf-8", { fatal: false }).decode(buf);
+    if (UTF8_DECODER) {
+      return UTF8_DECODER.decode(buf);
     }
     let hex = "";
     for (let i = 0; i < buf.length; i++) {
@@ -249,8 +267,8 @@
   }
 
   function utf8ToBytes(str) {
-    if (typeof TextEncoder === "function") {
-      return new TextEncoder().encode(str);
+    if (UTF8_ENCODER) {
+      return UTF8_ENCODER.encode(str);
     }
     const encoded = encodeURIComponent(str);
     const out = [];
@@ -281,8 +299,9 @@
   function pbReadVarint(buf, pos, numeric) {
     let value = 0;
     let factor = 1;
+    const len = buf.length;
     for (let i = 0; i < 10; i++) {
-      if (pos >= buf.length) throw new Error("truncated varint");
+      if (pos >= len) throw new Error("truncated varint");
       const b = buf[pos++];
       if (numeric) {
         value += (b & 127) * factor;
@@ -299,7 +318,8 @@
   function pbFields(buf) {
     const out = [];
     let p = 0;
-    while (p < buf.length) {
+    const len = buf.length;
+    while (p < len) {
       const start = p;
       let key;
       [key, p] = pbReadVarint(buf, p, true);
@@ -323,28 +343,40 @@
       } else {
         throw new Error("unsupported wire type");
       }
-      if (p > buf.length) throw new Error("truncated field");
+      if (p > len) throw new Error("truncated field");
       out.push({ number, wire, start, end: p, begin, valueEnd: end });
     }
     return out;
   }
 
-  function containsAsciiIgnoreCase(buf, word) {
-    const len = word.length;
-    outer: for (let i = 0; i <= buf.length - len; i++) {
-      for (let j = 0; j < len; j++) {
+  function containsCodesIgnoreCase(buf, codes) {
+    const len = codes.length;
+    const limit = buf.length - len;
+    const first = codes[0];
+    outer: for (let i = 0; i <= limit; i++) {
+      let c0 = buf[i];
+      if (c0 >= 65 && c0 <= 90) c0 += 32;
+      if (c0 !== first) continue;
+      for (let j = 1; j < len; j++) {
         let c = buf[i + j];
         if (c >= 65 && c <= 90) c += 32;
-        if (c !== word.charCodeAt(j)) continue outer;
+        if (c !== codes[j]) continue outer;
       }
       return true;
     }
     return false;
   }
 
+  function containsAnyGameMarker(buf) {
+    for (let m = 0; m < PB_GAME_MARKER_CODES.length; m++) {
+      if (containsCodesIgnoreCase(buf, PB_GAME_MARKER_CODES[m])) return true;
+    }
+    return false;
+  }
+
   function hasSameShotAction(value, inButton, depth) {
     if (!value || typeof value !== "object" || depth > 8) return false;
-    for (const key of Object.keys(value)) {
+    for (const key in value) {
       const item = value[key];
       const norm = key.replace(/_/g, "").toLowerCase();
       const isLabelKey =
@@ -357,9 +389,11 @@
       ) {
         return true;
       }
-      const nextInButton =
-        /^(?:button|btn|cta)(?:info|list)?$/.test(norm) || (inButton && Array.isArray(value));
-      if (hasSameShotAction(item, nextInButton, depth + 1)) return true;
+      if (item && typeof item === "object") {
+        const nextInButton =
+          /^(?:button|btn|cta)(?:info|list)?$/.test(norm) || (inButton && Array.isArray(value));
+        if (hasSameShotAction(item, nextInButton, depth + 1)) return true;
+      }
     }
     return false;
   }
@@ -379,9 +413,14 @@
     }
     if (!depth) return false;
     try {
-      return pbFields(buf).some(
-        (f) => f.wire === 2 && pbComponentHasSameShot(buf.subarray(f.begin, f.valueEnd), depth - 1)
-      );
+      const sub = pbFields(buf);
+      for (let i = 0; i < sub.length; i++) {
+        const f = sub[i];
+        if (f.wire === 2 && pbComponentHasSameShot(buf.subarray(f.begin, f.valueEnd), depth - 1)) {
+          return true;
+        }
+      }
+      return false;
     } catch (_) {
       return false;
     }
@@ -393,50 +432,73 @@
     let removed = 0;
     let size = 0;
 
-    for (const part of parts) {
+    for (let pi = 0; pi < parts.length; pi++) {
+      const part = parts[pi];
       let drop = false;
       if (part.number === 5 && part.wire === 2) {
         const entry = buf.subarray(part.begin, part.valueEnd);
         const inner = pbFields(entry);
-        const hasField = (n) => inner.some((f) => f.number === n && f.wire === 2);
+        let has218 = false;
+        let has238 = false;
+        let has126 = false;
+        let has415 = false;
+        let isMetaAd = false;
+        let isGame = false;
+        let isSameShot = false;
 
-        const isAdCard =
-          (hasField(238) && !hasField(218)) ||
-          inner.some((f) => {
-            if (f.number !== 70 || f.wire !== 2) return false;
+        // Single pass over inner fields with early exit for definite drops
+        for (let i = 0; i < inner.length; i++) {
+          const f = inner[i];
+          if (f.wire !== 2) continue;
+          const n = f.number;
+          if (n === 218) {
+            has218 = true;
+          } else if (n === 238) {
+            has238 = true;
+          } else if (n === 126) {
+            has126 = true;
+          } else if (n === 415) {
+            has415 = true;
+            if (cfg.blockSameShot) {
+              drop = true;
+              break;
+            }
+          } else if (n === 70) {
             const meta = parseJsonBytes(entry.subarray(f.begin, f.valueEnd));
-            return !!(
+            if (
               meta &&
               ((meta.ad_data && isOn(meta.ad_data.is_ads)) ||
                 isOn(meta.is_ads) ||
                 isOn(meta.is_ad))
-            );
-          });
+            ) {
+              isMetaAd = true;
+              drop = true;
+              break;
+            }
+          } else if ((n === 72 || n === 121 || n === 1030) && (cfg.blockGame || cfg.blockSameShot)) {
+            const subBuf = entry.subarray(f.begin, f.valueEnd);
+            if (cfg.blockGame && containsAnyGameMarker(subBuf)) {
+              isGame = true;
+              drop = true;
+              break;
+            }
+            if (cfg.blockSameShot && pbComponentHasSameShot(subBuf, 2)) {
+              isSameShot = true;
+              drop = true;
+              break;
+            }
+          }
+        }
 
-        const isGameCard =
-          cfg.blockGame &&
-          inner.some(
-            (f) =>
-              f.wire === 2 &&
-              (f.number === 72 || f.number === 121 || f.number === 1030) &&
-              PB_GAME_MARKERS.some((marker) =>
-                containsAsciiIgnoreCase(entry.subarray(f.begin, f.valueEnd), marker)
-              )
-          );
-
-        const isSameShotCard =
-          cfg.blockSameShot &&
-          (hasField(415) ||
-            inner.some(
-              (f) =>
-                f.wire === 2 &&
-                (f.number === 72 || f.number === 121 || f.number === 1030) &&
-                pbComponentHasSameShot(entry.subarray(f.begin, f.valueEnd), 2)
-            ));
-
-        const isLiveCard = cfg.blockLive && hasField(126) && !hasField(218);
-
-        drop = isAdCard || isGameCard || isSameShotCard || isLiveCard;
+        if (!drop) {
+          drop =
+            isMetaAd ||
+            isGame ||
+            isSameShot ||
+            (has238 && !has218) ||
+            (cfg.blockSameShot && has415) ||
+            (cfg.blockLive && has126 && !has218);
+        }
       }
 
       if (drop) {
@@ -451,7 +513,8 @@
 
     const output = new Uint8Array(size);
     let offset = 0;
-    for (const part of keep) {
+    for (let i = 0; i < keep.length; i++) {
+      const part = keep[i];
       const slice = buf.subarray(part.start, part.end);
       output.set(slice, offset);
       offset += slice.length;
@@ -463,17 +526,19 @@
   // 2. BigInt-Safe JSON Parsing & Serialization
   // ============================================================================
   function parseJsonBigIntSafe(raw) {
+    // Fast-path: no 16+ digit unquoted integers present -> native JSON.parse directly
+    if (!LONG_INT_CANDIDATE_RE.test(raw)) {
+      return { data: JSON.parse(raw), prefix: "", exact: [] };
+    }
     let prefix = "__DY_INT64_";
     while (raw.indexOf(prefix) !== -1) prefix += "X";
     const exact = [];
-    const prepared = raw.replace(
-      /"(?:[^"\\]+|\\[\s\S])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g,
-      (tok) => {
-        if (tok.charCodeAt(0) === 34 || !/^-?\d{16,}$/.test(tok)) return tok;
-        if (Math.abs(Number(tok)) <= 9007199254740991) return tok;
-        return '"' + prefix + (exact.push(tok) - 1) + '__"';
-      }
-    );
+    const prepared = raw.replace(JSON_BIGINT_SCAN_RE, (tok) => {
+      if (tok.charCodeAt(0) === 34 || tok.length < 16) return tok;
+      if (tok.indexOf(".") !== -1 || tok.indexOf("e") !== -1 || tok.indexOf("E") !== -1) return tok;
+      if (Math.abs(Number(tok)) <= 9007199254740991) return tok;
+      return '"' + prefix + (exact.push(tok) - 1) + '__"';
+    });
     const data = JSON.parse(prepared);
     return { data, prefix, exact };
   }
@@ -629,16 +694,19 @@
 
   function detectAd(obj) {
     if (!isPlainObject(obj)) return false;
-    for (const flag of AD_FLAGS) {
-      if (isOn(obj[flag])) return true;
+    for (let i = 0; i < AD_FLAGS.length; i++) {
+      const v = obj[AD_FLAGS[i]];
+      if (v && isOn(v)) return true;
     }
-    for (const numKey of AD_NUMS) {
-      if (isPosNum(obj[numKey])) return true;
+    for (let i = 0; i < AD_NUMS.length; i++) {
+      const v = obj[AD_NUMS[i]];
+      if (v && isPosNum(v)) return true;
     }
-    for (const objKey of AD_OBJS) {
-      if (hasPayload(obj[objKey])) return true;
+    for (let i = 0; i < AD_OBJS.length; i++) {
+      const v = obj[AD_OBJS[i]];
+      if (v && hasPayload(v)) return true;
     }
-    if (Number(obj.aweme_type) === 34) return true;
+    if (obj.aweme_type !== undefined && Number(obj.aweme_type) === 34) return true;
     if (obj.card_type === "ad" || obj.card_type === "commercial") return true;
     if (obj.live_window_show === true || obj.promoted_other_live === true) return true;
 
@@ -663,7 +731,8 @@
       }
     }
     if (Array.isArray(obj.card_entries)) {
-      for (const card of obj.card_entries) {
+      for (let i = 0; i < obj.card_entries.length; i++) {
+        const card = obj.card_entries[i];
         if (
           isPlainObject(card) &&
           (isOn(card.is_ad) ||
@@ -677,10 +746,10 @@
       }
     }
     if (
-      hasAdLabel(obj.label_top_text) ||
-      hasAdLabel(obj.commerce_top_labels) ||
-      hasAdLabel(obj.video_labels) ||
-      hasAdLabel(obj.ad_tag_list)
+      (obj.label_top_text && hasAdLabel(obj.label_top_text)) ||
+      (obj.commerce_top_labels && hasAdLabel(obj.commerce_top_labels)) ||
+      (obj.video_labels && hasAdLabel(obj.video_labels)) ||
+      (obj.ad_tag_list && hasAdLabel(obj.ad_tag_list))
     ) {
       return true;
     }
@@ -690,15 +759,18 @@
   function stripAnchorsFromItem(item) {
     if (!isPlainObject(item)) return false;
     let hit = false;
-    for (const key of ANCHOR_STRIP_KEYS) {
+    for (let i = 0; i < ANCHOR_STRIP_KEYS.length; i++) {
+      const key = ANCHOR_STRIP_KEYS[i];
       if (item[key] != null) {
         delete item[key];
         hit = true;
       }
     }
     if (Array.isArray(item.interaction_stickers) && item.interaction_stickers.length > 0) {
+      const stickers = item.interaction_stickers;
       const kept = [];
-      for (const st of item.interaction_stickers) {
+      for (let i = 0; i < stickers.length; i++) {
+        const st = stickers[i];
         if (
           isPlainObject(st) &&
           (hasPayload(st.ad_info) ||
@@ -712,37 +784,44 @@
         }
         kept.push(st);
       }
-      if (kept.length !== item.interaction_stickers.length) {
+      if (kept.length !== stickers.length) {
         item.interaction_stickers = kept;
       }
     }
     return hit;
   }
 
+  const PLAYWM_RE = /\/playwm(?=\/|\?|$)/g;
+  const WATERMARK_RE = /([?&])watermark=\d+/g;
+  const LOGO_NAME_RE = /([?&])logo_name=[^&]+/g;
+  const VIDEO_ADDR_KEYS = ["play_addr", "play_addr_h264", "play_addr_265", "play_addr_bytevc1", "download_addr"];
+
   function cleanMediaUrl(rawUrl) {
-    return rawUrl
-      .replace(/\/playwm(?=\/|\?|$)/g, "/play")
-      .replace(/([?&])watermark=\d+/g, "$1watermark=0")
-      .replace(/([?&])logo_name=[^&]+/g, "");
+    let out = rawUrl;
+    if (out.indexOf("playwm") !== -1) out = out.replace(PLAYWM_RE, "/play");
+    if (out.indexOf("watermark=") !== -1) out = out.replace(WATERMARK_RE, "$1watermark=0");
+    if (out.indexOf("logo_name=") !== -1) out = out.replace(LOGO_NAME_RE, "");
+    return out;
   }
 
   function cloneSimple(val) {
     if (!val || typeof val !== "object") return val;
-    try {
-      return JSON.parse(JSON.stringify(val));
-    } catch (_) {
-      return val;
-    }
+    if (Array.isArray(val)) return val.slice();
+    const out = Object.assign({}, val);
+    if (Array.isArray(val.url_list)) out.url_list = val.url_list.slice();
+    return out;
   }
 
   function normalizeAddress(addr) {
     if (!isPlainObject(addr) || !Array.isArray(addr.url_list)) return false;
     let changed = false;
-    for (let i = 0; i < addr.url_list.length; i++) {
-      if (typeof addr.url_list[i] === "string") {
-        const next = cleanMediaUrl(addr.url_list[i]);
-        if (next !== addr.url_list[i]) {
-          addr.url_list[i] = next;
+    const urls = addr.url_list;
+    for (let i = 0; i < urls.length; i++) {
+      const u = urls[i];
+      if (typeof u === "string") {
+        const next = cleanMediaUrl(u);
+        if (next !== u) {
+          urls[i] = next;
           changed = true;
         }
       }
@@ -754,26 +833,29 @@
     if (!isPlainObject(video)) return false;
     let changed = false;
 
-    for (const k of ["play_addr", "play_addr_h264", "play_addr_265", "play_addr_bytevc1", "download_addr"]) {
-      if (normalizeAddress(video[k])) changed = true;
+    for (let i = 0; i < VIDEO_ADDR_KEYS.length; i++) {
+      if (normalizeAddress(video[VIDEO_ADDR_KEYS[i]])) changed = true;
     }
 
     let bestCleanAddr = video.play_addr;
     if (Array.isArray(video.bit_rate) && video.bit_rate.length > 0) {
-      for (const br of video.bit_rate) {
-        if (isPlainObject(br) && normalizeAddress(br.play_addr)) changed = true;
-      }
-      const scored = video.bit_rate
-        .filter((br) => isPlainObject(br) && isPlainObject(br.play_addr) && Array.isArray(br.play_addr.url_list) && br.play_addr.url_list.length > 0)
-        .slice()
-        .sort((a, b) => {
-          const aPx = (Number(a.play_addr.width) || 0) * (Number(a.play_addr.height) || 0);
-          const bPx = (Number(b.play_addr.width) || 0) * (Number(b.play_addr.height) || 0);
-          if (bPx !== aPx) return bPx - aPx;
-          return (Number(b.bit_rate) || 0) - (Number(a.bit_rate) || 0);
-        });
-      if (scored.length > 0) {
-        bestCleanAddr = scored[0].play_addr;
+      let bestPx = -1;
+      let bestBr = -1;
+      const brList = video.bit_rate;
+      for (let i = 0; i < brList.length; i++) {
+        const br = brList[i];
+        if (!isPlainObject(br)) continue;
+        const pa = br.play_addr;
+        if (normalizeAddress(pa)) changed = true;
+        if (isPlainObject(pa) && Array.isArray(pa.url_list) && pa.url_list.length > 0) {
+          const px = (Number(pa.width) || 0) * (Number(pa.height) || 0);
+          const rate = Number(br.bit_rate) || 0;
+          if (px > bestPx || (px === bestPx && rate > bestBr)) {
+            bestPx = px;
+            bestBr = rate;
+            bestCleanAddr = pa;
+          }
+        }
       }
     }
 
@@ -791,7 +873,7 @@
       video.has_download_suffix_logo_addr = false;
       changed = true;
     }
-    if (hasOwn(video, "misc_download_addrs")) {
+    if (video.misc_download_addrs !== undefined) {
       delete video.misc_download_addrs;
       changed = true;
     }
@@ -801,7 +883,8 @@
   function normalizeImageList(images) {
     if (!Array.isArray(images)) return false;
     let changed = false;
-    for (const img of images) {
+    for (let i = 0; i < images.length; i++) {
+      const img = images[i];
       if (!isPlainObject(img)) continue;
       if (normalizeAddress(img.display_image)) changed = true;
       if (normalizeAddress(img.origin_image)) changed = true;
@@ -838,7 +921,7 @@
       item.prevent_download = false;
       changed = true;
     }
-    if (hasOwn(item, "download_status") && item.download_status !== 0) {
+    if (item.download_status !== undefined && item.download_status !== 0) {
       item.download_status = 0;
       changed = true;
     }
@@ -896,7 +979,8 @@
   function stripTopAdLists(obj) {
     if (!isPlainObject(obj)) return false;
     let changed = false;
-    for (const key of AD_LISTS) {
+    for (let i = 0; i < AD_LISTS.length; i++) {
+      const key = AD_LISTS[i];
       if (Array.isArray(obj[key]) && obj[key].length > 0) {
         obj[key] = [];
         changed = true;
@@ -910,7 +994,8 @@
     let changed = false;
     const kept = [];
 
-    for (const wrap of list) {
+    for (let i = 0; i < list.length; i++) {
+      const wrap = list[i];
       if (!isPlainObject(wrap)) {
         kept.push(wrap);
         continue;
@@ -961,7 +1046,7 @@
 
     if (changed) {
       list.length = 0;
-      for (const k of kept) list.push(k);
+      for (let i = 0; i < kept.length; i++) list.push(kept[i]);
     }
     return changed;
   }
@@ -1011,8 +1096,8 @@
     if (Array.isArray(body.item_list)) arrays.push(body.item_list);
     if (isPlainObject(body.data) && Array.isArray(body.data.item_list)) arrays.push(body.data.item_list);
 
-    for (const arr of arrays) {
-      if (processFeedArray(arr, cfg)) changed = true;
+    for (let i = 0; i < arrays.length; i++) {
+      if (processFeedArray(arrays[i], cfg)) changed = true;
     }
 
     if (isPlainObject(body.aweme_detail)) {
@@ -1026,6 +1111,13 @@
   // ============================================================================
   // 5. Web & Share Page Watermark-Free Media Extractor (Pure HTML/CSS, zero JS)
   // ============================================================================
+  const WEB_TAG_REGEXES = [
+    /<script[^>]+id=["']RENDER_DATA["'][^>]*>([\s\S]*?)<\/script>/i,
+    /<script[^>]+id=["']SIGI_STATE["'][^>]*>([\s\S]*?)<\/script>/i,
+    /<script[^>]+id=["']__UNIVERSAL_DATA_FOR_REHYDRATION__["'][^>]*>([\s\S]*?)<\/script>/i,
+    /<script[^>]+id=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i,
+  ];
+
   function decodeMaybe(raw) {
     try {
       return decodeURIComponent(raw);
@@ -1081,19 +1173,8 @@
   }
 
   function extractWebPageData(html) {
-    const tagIds = [
-      "RENDER_DATA",
-      "SIGI_STATE",
-      "__UNIVERSAL_DATA_FOR_REHYDRATION__",
-      "__NEXT_DATA__",
-    ];
-    for (const id of tagIds) {
-      const escapedId = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const re = new RegExp(
-        "<script[^>]+id=[\"']" + escapedId + "[\"'][^>]*>([\\s\\S]*?)<\\/script>",
-        "i"
-      );
-      const m = html.match(re);
+    for (let i = 0; i < WEB_TAG_REGEXES.length; i++) {
+      const m = html.match(WEB_TAG_REGEXES[i]);
       if (m && m[1]) {
         try {
           return JSON.parse(decodeMaybe(m[1].trim()));

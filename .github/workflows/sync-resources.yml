@@ -96,9 +96,15 @@ jobs:
           echo "Sync exited with status ${{ steps.sync.outputs.exit_code }} (2 = security alert blocked, 3 = network error)."
           exit ${{ steps.sync.outputs.exit_code }}
 
-      - name: Re-verify repository resources after promotion
+      - name: Re-verify repository resources, smoke, regression & performance after promotion
         if: inputs.dry_run != true
-        run: python3 tools/security_audit.py
+        run: |
+          python3 tools/security_audit.py
+          python3 tools/test_modules_smoke.py
+          python3 tools/test_jq_regression.py
+          node tools/test_scripts_smoke.mjs
+          node tools/test_modules_regression.mjs
+          node tools/bench_modules.mjs --check
 
       - name: Commit and push verified resource updates
         if: inputs.dry_run != true

@@ -31,7 +31,7 @@ AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN,update.pan.baidu.com,extended-matchi
 ^https?:\/\/pan\.baidu\.com\/api\/(?:analytics|operate\/trace\/set)(?:\/|\?|$) - reject
 ^https?:\/\/update\.pan\.baidu\.com\/statistics(?:\/|\?|$) - reject
 ^https?:\/\/ndstatic\.cdn\.bcebos\.com\/activity\/welfare(?:\/|\?|$) - reject
-^https?:\/\/issuecdn\.baidupcs\.com\/issue\/netdisk\/(?:guanggao|ts_ad\/|.*(?:guanggao|splash|advert|\/ad\/)) - reject
+^https?:\/\/issuecdn\.baidupcs\.com\/issue\/netdisk\/(?:ts_ad\/|[^?#]*(?:guanggao|splash|advert|\/ad\/)) - reject
 
 [Body Rewrite]
 # 首页金刚区精简：移除小说、短剧、打印、求职推广入口，保留相册/视频/文档/备份等核心入口（空值安全）
@@ -71,7 +71,7 @@ http-response-jq ^https?:\/\/pan\.baidu\.com\/api\/taskscore\/tasklist(?:\?|$) '
 ^https?:\/\/pan\.baidu\.com\/queryintent\/queryhint(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
 
 # 横幅广告图片（返回 1x1 透明 GIF 避免界面破图）
-^https?:\/\/staticsns\.cdn\.bcebos\.com\/amis\/.+\/banner\.png(?:\?|$) data-type=tiny-gif status-code=200
+^https?:\/\/staticsns\.cdn\.bcebos\.com\/amis\/[^?#]+\/banner\.png(?:\?|$) data-type=tiny-gif status-code=200
 
 [MITM]
 hostname = %APPEND% pan.baidu.com, afd.baidu.com, ndstatic.cdn.bcebos.com, staticsns.cdn.bcebos.com, issuecdn.baidupcs.com, update.pan.baidu.com

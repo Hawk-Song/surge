@@ -461,6 +461,73 @@ class SecurityAuditAdversarialTests(unittest.TestCase):
             "js-sensitive-credential-access",
         )
 
+    def test_sanitizer_modernize_sgmodule_surge6_and_idempotency(self) -> None:
+        import sync_resources
+
+        raw = (
+            "#!name=Test\n"
+            "#!desc=Test\n\n"
+            "[Rule]\n"
+            "DOMAIN,ad.example.com,REJECT\n"
+            "DOMAIN-SUFFIX,track.example.com,REJECT-NO-DROP,pre-matching\n"
+            "AND,((DOMAIN,c.apple.news),(PROTOCOL,QUIC)),REJECT\n\n"
+            "[Body Rewrite]\n"
+            "http-response-jq ^https:\\/\\/api\\.weibo\\.cn\\/2\\/cardlist\\? 'del(.items[] | select(.category == \"group\"))'\n"
+            "http-response-jq ^https?:\\/\\/weibointl\\.api\\.weibo\\.cn\\/portal\\.php\\?a=trends& 'del(.data.banner)'\n\n"
+            "[Script]\n"
+            "dup = type=http-response, pattern=^https:\\/\\/a\\.example\\.com\\/, requires-body=1, binary-body-mode=1, max-size=-1, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_main.js\n"
+            "dup = type=http-response, pattern=^https:\\/\\/b\\.example\\.com\\/, requires-body=true, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js\n"
+            'req = type=http-request, pattern=^https:\\/\\/c\\.example\\.com\\/, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/reddit/reddit.request.js #!REQUIREMENT "\'{{{lang}}}\' != \'off\'"\n'
+        )
+        target = self.write_tmp("staged/modules/app/test.sgmodule", raw)
+        sync_resources.apply_sanitizers(target, ["modernize_sgmodule_surge6"])
+        once = target.read_text(encoding="utf-8")
+
+        self.assertIn("DOMAIN,ad.example.com,REJECT,extended-matching,pre-matching", once)
+        self.assertIn("DOMAIN-SUFFIX,track.example.com,REJECT-NO-DROP,extended-matching,pre-matching", once)
+        self.assertIn("AND,((DOMAIN,c.apple.news),(PROTOCOL,UDP),(DEST-PORT,443)),REJECT-NO-DROP", once)
+        self.assertIn('if (type == "object" and (.items | type) == "array")', once)
+        self.assertIn('if (type == "object" and (.data | type) == "object")', once)
+        self.assertIn("dup = type=http-response,", once)
+        self.assertIn("dup #2 = type=http-response,", once)
+        self.assertIn("requires-body=true, binary-body-mode=true, max-size=8388608, timeout=15,", once)
+        self.assertIn("max-size=4194304, timeout=15,", once)
+        self.assertIn('timeout=10, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/reddit/reddit.request.js #!REQUIREMENT "\'{{{lang}}}\' != \'off\'"', once)
+
+        # Verify strict idempotency
+        sync_resources.apply_sanitizers(target, ["modernize_sgmodule_surge6"])
+        twice = target.read_text(encoding="utf-8")
+        self.assertEqual(once, twice)
+
+    def test_sanitizer_harden_json_response_failopen_and_audit(self) -> None:
+        import sync_resources
+
+        raw = (
+            "let body = $response.body;\n"
+            "console.log(body);\n"
+            "let obj = JSON.parse(body);\n"
+            "$done({ body: JSON.stringify(obj) });\n"
+        )
+        target = self.write_tmp("staged/scripts/weibo/weibo_vip.js", raw)
+        sync_resources.apply_sanitizers(target, ["harden_json_response_failopen"])
+        once = target.read_text(encoding="utf-8")
+
+        self.assertIn(sync_resources.FAILOPEN_GUARD_MARKER, once)
+        self.assertNotIn("console.log(body);", once)
+        self.assertTrue(security_audit.audit_resource(get_res("weibo-vip-js"), target, MANIFEST)["passed"])
+
+        # Verify idempotency
+        sync_resources.apply_sanitizers(target, ["harden_json_response_failopen"])
+        self.assertEqual(once, target.read_text(encoding="utf-8"))
+
+        # Verify injected backdoor inside guarded script is still caught
+        evil = self.write_tmp("staged/scripts/weibo/weibo_ads.js", 'eval("evil()");\n')
+        sync_resources.apply_sanitizers(evil, ["harden_json_response_failopen"])
+        res = security_audit.audit_resource(get_res("weibo-ads-js"), evil, MANIFEST)
+        self.assertFalse(res["passed"])
+        self.assertIn("js-forbidden-api", {f["rule"] for f in res["findings"]})
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+

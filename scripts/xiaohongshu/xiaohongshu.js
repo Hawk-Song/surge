@@ -235,15 +235,22 @@
     return true;
   }
 
+  const IMG_ORIG_RE = /\?imageView2\/2[^&]*&redImage\/frame\/0/g;
+  const IMG_2K_RE = /imageView2\/2\/([wh])\/(\d+)\/format/g;
+  const HEX24_RE = /^[a-f0-9]{24}$/i;
+  const TIME_PREFIX_RE = /^\(\d{2}(?:\d{2})?-\d{2}(?:-\d{2}| \d{2}:\d{2})\) /;
+
+  function pad2(n) {
+    return n < 10 ? "0" + n : String(n);
+  }
+
   function enhanceImageUrl(str, quality) {
+    if (str.indexOf("imageView2") === -1) return str;
     if (quality === "original") {
-      return str.replace(
-        /\?imageView2\/2[^&]*&redImage\/frame\/0/g,
-        "?imageView2/0/format/png&redImage/frame/0"
-      );
+      return str.replace(IMG_ORIG_RE, "?imageView2/0/format/png&redImage/frame/0");
     }
     return str.replace(
-      /imageView2\/2\/([wh])\/(\d+)\/format/g,
+      IMG_2K_RE,
       (match, dim, px) => (Number(px) < 2160 ? `imageView2/2/${dim}/2160/format` : match)
     );
   }
@@ -266,7 +273,7 @@
       }
       return changed;
     }
-    for (const key of Object.keys(node)) {
+    for (const key in node) {
       const v = node[key];
       if (typeof v === "string") {
         const next = enhanceImageUrl(v, quality);
@@ -285,16 +292,17 @@
     if (!node || typeof node !== "object") return false;
     let changed = false;
     if (Array.isArray(node)) {
-      for (const item of node) {
-        if (removeRedId(item)) changed = true;
+      for (let i = 0; i < node.length; i++) {
+        const item = node[i];
+        if (item && typeof item === "object" && removeRedId(item)) changed = true;
       }
       return changed;
     }
-    if (hasOwn(node, "red_id")) {
+    if (node.red_id !== undefined) {
       delete node.red_id;
       changed = true;
     }
-    for (const key of Object.keys(node)) {
+    for (const key in node) {
       const val = node[key];
       if (val && typeof val === "object") {
         if (removeRedId(val)) changed = true;
@@ -317,19 +325,42 @@
     return changed;
   }
 
+  function recordHarvestedIds(node, vi, box, masterUrl, cache) {
+    let added = false;
+    const id0 = node.video_id;
+    const id1 = node.file_id;
+    const id2 = node.live_photo_file_id;
+    const id3 = vi && vi.video ? vi.video.video_id : undefined;
+    const id4 = node.live_photo && node.live_photo.media ? node.live_photo.media.video_id : undefined;
+    const id5 = box.video_id;
+    const ids = [id0, id1, id2, id3, id4, id5];
+    for (let i = 0; i < 6; i++) {
+      const id = ids[i];
+      if (id !== undefined && id !== null && id !== "") {
+        const key = String(id);
+        if (cache[key] !== masterUrl) {
+          cache[key] = masterUrl;
+          added = true;
+        }
+      }
+    }
+    return added;
+  }
+
   // 递归收割评论区实况照片与评论视频的最高清无水印流（适配 9.55+）
   function harvestCommentMedia(node, cache) {
     if (!node || typeof node !== "object") return false;
     let added = false;
     if (Array.isArray(node)) {
-      for (const item of node) {
-        if (harvestCommentMedia(item, cache)) added = true;
+      for (let i = 0; i < node.length; i++) {
+        const item = node[i];
+        if (item && typeof item === "object" && harvestCommentMedia(item, cache)) added = true;
       }
       return added;
     }
 
     let vi = node.video_info;
-    if (typeof vi === "string") {
+    if (typeof vi === "string" && vi.length > 10 && vi.indexOf("stream") !== -1) {
       try {
         vi = JSON.parse(vi);
       } catch (_) {
@@ -337,36 +368,31 @@
       }
     }
 
-    const streamBoxes = [];
-    if (isPlainObject(vi) && isPlainObject(vi.stream)) streamBoxes.push(vi);
-    if (isPlainObject(node.live_photo?.media?.stream)) streamBoxes.push(node.live_photo.media);
-    if (isPlainObject(node.video_info_v2?.media?.stream)) streamBoxes.push(node.video_info_v2.media);
-    if (isPlainObject(node.media?.stream)) streamBoxes.push(node.media);
-    if (isPlainObject(node.stream) && (node.stream.h265 || node.stream.h264)) streamBoxes.push(node);
-
-    for (const box of streamBoxes) {
-      const best = selectBestStream(box.stream?.h265, box.stream?.h264);
-      if (!best?.master_url) continue;
-      const ids = [
-        node.video_id,
-        node.file_id,
-        node.live_photo_file_id,
-        vi?.video?.video_id,
-        node.live_photo?.media?.video_id,
-        box.video_id,
-      ];
-      for (const id of ids) {
-        if (id !== undefined && id !== null && id !== "") {
-          const key = String(id);
-          if (cache[key] !== best.master_url) {
-            cache[key] = best.master_url;
-            added = true;
-          }
-        }
-      }
+    if (vi && typeof vi === "object" && isPlainObject(vi.stream)) {
+      const best = selectBestStream(vi.stream.h265, vi.stream.h264);
+      if (best && best.master_url && recordHarvestedIds(node, vi, vi, best.master_url, cache)) added = true;
+    }
+    if (node.live_photo && node.live_photo.media && isPlainObject(node.live_photo.media.stream)) {
+      const box = node.live_photo.media;
+      const best = selectBestStream(box.stream.h265, box.stream.h264);
+      if (best && best.master_url && recordHarvestedIds(node, vi, box, best.master_url, cache)) added = true;
+    }
+    if (node.video_info_v2 && node.video_info_v2.media && isPlainObject(node.video_info_v2.media.stream)) {
+      const box = node.video_info_v2.media;
+      const best = selectBestStream(box.stream.h265, box.stream.h264);
+      if (best && best.master_url && recordHarvestedIds(node, vi, box, best.master_url, cache)) added = true;
+    }
+    if (node.media && isPlainObject(node.media.stream)) {
+      const box = node.media;
+      const best = selectBestStream(box.stream.h265, box.stream.h264);
+      if (best && best.master_url && recordHarvestedIds(node, vi, box, best.master_url, cache)) added = true;
+    }
+    if (isPlainObject(node.stream) && (node.stream.h265 || node.stream.h264)) {
+      const best = selectBestStream(node.stream.h265, node.stream.h264);
+      if (best && best.master_url && recordHarvestedIds(node, vi, node, best.master_url, cache)) added = true;
     }
 
-    for (const key of Object.keys(node)) {
+    for (const key in node) {
       const val = node[key];
       if (val && typeof val === "object") {
         if (harvestCommentMedia(val, cache)) added = true;
@@ -379,27 +405,27 @@
     if (!node || typeof node !== "object") return false;
     let changed = false;
     if (Array.isArray(node)) {
-      for (const item of node) {
-        if (swapCommentDownloadUrls(item, cache)) changed = true;
+      for (let i = 0; i < node.length; i++) {
+        const item = node[i];
+        if (item && typeof item === "object" && swapCommentDownloadUrls(item, cache)) changed = true;
       }
       return changed;
     }
 
-    const candidateIds = [node.video_id, node.file_id];
     let replacement = null;
-    for (const rawId of candidateIds) {
-      if (rawId !== undefined && rawId !== null && rawId !== "") {
-        const hit = cache[String(rawId)];
-        if (typeof hit === "string" && hit.length > 0) {
-          replacement = hit;
-          break;
-        }
-      }
+    if (node.video_id !== undefined && node.video_id !== null && node.video_id !== "") {
+      const hit = cache[String(node.video_id)];
+      if (typeof hit === "string" && hit.length > 0) replacement = hit;
+    }
+    if (!replacement && node.file_id !== undefined && node.file_id !== null && node.file_id !== "") {
+      const hit = cache[String(node.file_id)];
+      if (typeof hit === "string" && hit.length > 0) replacement = hit;
     }
 
     if (replacement) {
       let replacedAny = false;
-      for (const field of COMMENT_DOWNLOAD_URL_FIELDS) {
+      for (let i = 0; i < COMMENT_DOWNLOAD_URL_FIELDS.length; i++) {
+        const field = COMMENT_DOWNLOAD_URL_FIELDS[i];
         if (typeof node[field] === "string" && node[field].length > 0 && node[field] !== replacement) {
           node[field] = replacement;
           changed = true;
@@ -412,7 +438,7 @@
       }
     }
 
-    for (const key of Object.keys(node)) {
+    for (const key in node) {
       const val = node[key];
       if (val && typeof val === "object") {
         if (swapCommentDownloadUrls(val, cache)) changed = true;
@@ -421,34 +447,40 @@
     return changed;
   }
 
-  function formatFeedTimestamp(noteId, nowDate) {
-    if (typeof noteId !== "string" || !/^[a-f0-9]{24}$/i.test(noteId)) return "";
+  function formatFeedTimestamp(noteId, nowDate, nowYear, maxValidTs) {
+    if (typeof noteId !== "string" || noteId.length !== 24 || !HEX24_RE.test(noteId)) return "";
     const tsSec = parseInt(noteId.slice(0, 8), 16);
-    const maxValidTs = Math.floor(nowDate.getTime() / 1000) + 86400 * 7;
-    if (!Number.isFinite(tsSec) || tsSec < MIN_VALID_NOTE_TS || tsSec > maxValidTs) return "";
+    const maxTs = maxValidTs !== undefined ? maxValidTs : Math.floor(nowDate.getTime() / 1000) + 604800;
+    if (!Number.isFinite(tsSec) || tsSec < MIN_VALID_NOTE_TS || tsSec > maxTs) return "";
     const d = new Date(tsSec * 1000);
     if (Number.isNaN(d.getTime())) return "";
-    const pad = (n) => String(n).padStart(2, "0");
-    if (d.getFullYear() === nowDate.getFullYear()) {
-      return `(${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}) `;
+    const yr = nowYear !== undefined ? nowYear : nowDate.getFullYear();
+    if (d.getFullYear() === yr) {
+      return `(${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}) `;
     }
-    return `(${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}) `;
+    return `(${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}) `;
   }
 
   function hasTimePrefix(str) {
-    return /^\(\d{2}-\d{2} \d{2}:\d{2}\) /.test(str) || /^\(\d{4}-\d{2}-\d{2}\) /.test(str);
+    return str.charCodeAt(0) === 40 && TIME_PREFIX_RE.test(str);
   }
 
-  function prependFeedTime(item, nowDate) {
+  function prependFeedTime(item, nowDate, nowYear, maxValidTs) {
     if (item?.model_type !== "note") return false;
-    const prefix = formatFeedTimestamp(item.id, nowDate);
+    const prefix = formatFeedTimestamp(item.id, nowDate, nowYear, maxValidTs);
     if (!prefix) return false;
     let changed = false;
-    for (const field of ["display_title", "title", "name"]) {
-      if (typeof item[field] === "string" && item[field].length > 0 && !hasTimePrefix(item[field])) {
-        item[field] = prefix + item[field];
-        changed = true;
-      }
+    if (typeof item.display_title === "string" && item.display_title.length > 0 && !hasTimePrefix(item.display_title)) {
+      item.display_title = prefix + item.display_title;
+      changed = true;
+    }
+    if (typeof item.title === "string" && item.title.length > 0 && !hasTimePrefix(item.title)) {
+      item.title = prefix + item.title;
+      changed = true;
+    }
+    if (typeof item.name === "string" && item.name.length > 0 && !hasTimePrefix(item.name)) {
+      item.name = prefix + item.name;
+      changed = true;
     }
     return changed;
   }
@@ -600,8 +632,11 @@
     else if (url.includes("/homefeed")) {
       if (Array.isArray(obj.data)) {
         const nowDate = args.showFeedTime ? new Date() : null;
+        const nowYear = nowDate ? nowDate.getFullYear() : 0;
+        const maxValidTs = nowDate ? Math.floor(nowDate.getTime() / 1000) + 604800 : 0;
         const kept = [];
-        for (const item of obj.data) {
+        for (let i = 0; i < obj.data.length; i++) {
+          const item = obj.data[i];
           if (!isPlainObject(item)) {
             kept.push(item);
             continue;
@@ -614,7 +649,7 @@
             modified = true;
             continue;
           }
-          if (hasOwn(item, "card_icon") && item.card_icon !== null && item.card_icon !== false && item.card_icon !== "") {
+          if (item.card_icon !== undefined && item.card_icon !== null && item.card_icon !== false && item.card_icon !== "") {
             modified = true;
             continue;
           }
@@ -626,11 +661,11 @@
             modified = true;
             continue;
           }
-          if (hasOwn(item, "related_ques")) {
+          if (item.related_ques !== undefined) {
             delete item.related_ques;
             modified = true;
           }
-          if (nowDate && prependFeedTime(item, nowDate)) {
+          if (nowDate && prependFeedTime(item, nowDate, nowYear, maxValidTs)) {
             modified = true;
           }
           kept.push(item);
@@ -736,7 +771,7 @@
               if (!isPlainObject(item)) continue;
               let hit = item.file_id ? map[String(item.file_id)] : null;
               if (!hit && item.video_id) {
-                for (const key of Object.keys(map)) {
+                for (const key in map) {
                   if (map[key]?.video_id === String(item.video_id)) {
                     hit = map[key];
                     break;
@@ -829,18 +864,23 @@
         if (removeRedId(obj.data)) modified = true;
 
         const comments = Array.isArray(obj.data.comments) ? obj.data.comments : [];
-        for (const comment of comments) {
+        for (let i = 0; i < comments.length; i++) {
+          const comment = comments[i];
           if (fixCommentFlags(comment)) modified = true;
           if (Array.isArray(comment?.sub_comments)) {
-            for (const sub of comment.sub_comments) {
-              if (fixCommentFlags(sub)) modified = true;
+            for (let j = 0; j < comment.sub_comments.length; j++) {
+              if (fixCommentFlags(comment.sub_comments[j])) modified = true;
             }
           }
         }
 
-        const prev = readStore(STORE_COMMENT_MEDIA);
-        const cache = isPlainObject(prev) ? prev : {};
-        if (harvestCommentMedia(obj.data, cache)) {
+        const fresh = {};
+        if (harvestCommentMedia(obj.data, fresh)) {
+          const prev = readStore(STORE_COMMENT_MEDIA);
+          const cache = isPlainObject(prev) ? prev : {};
+          for (const k in fresh) {
+            cache[k] = fresh[k];
+          }
           writeStore(STORE_COMMENT_MEDIA, capMap(cache, 300));
         }
       }

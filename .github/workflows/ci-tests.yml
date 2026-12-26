@@ -1,0 +1,57 @@
+name: Surge Modules CI (Smoke, Regression, Performance & Security)
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify jq installation
+        run: jq --version
+
+      - name: Run Python smoke, JQ regression, security & discovery unit tests
+        run: |
+          python3 -m unittest -v \
+            tools/test_security_audit.py \
+            tools/test_discover_module_updates.py \
+            tools/test_modules_smoke.py \
+            tools/test_jq_regression.py
+
+      - name: Run JS runtime smoke tests (all 28 scripts)
+        run: node tools/test_scripts_smoke.mjs
+
+      - name: Run JS behavioral regression tests (all 15 JS-backed modules)
+        run: node tools/test_modules_regression.mjs
+
+      - name: Run ReDoS & performance budget benchmark check
+        run: node tools/bench_modules.mjs --check
+
+      - name: Run full repository security & backdoor audit
+        run: python3 tools/security_audit.py

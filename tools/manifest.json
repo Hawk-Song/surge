@@ -372,6 +372,9 @@
           "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/apple-news/AppleNewsBilingual.v4.js"
         }
       ],
+      "sanitizers": [
+        "modernize_sgmodule_surge6"
+      ],
       "policy": {
         "allowed_sections": [
           "Rule",
@@ -442,6 +445,9 @@
           "from": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/19/68/a0/1968a03a-9968-6dc9-28e0-b647a836e81b/AppIcon-0-0-1x_U007emarketing-0-6-0-sRGB-85-220.png/512x512bb.jpg",
           "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/1688.jpg"
         }
+      ],
+      "sanitizers": [
+        "modernize_sgmodule_surge6"
       ],
       "policy": {
         "allowed_sections": [
@@ -523,6 +529,9 @@
           "from": "https://raw.githubusercontent.com/xingjiu29/Zhihu/main/Zhihu.png",
           "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Zhihu.png"
         }
+      ],
+      "sanitizers": [
+        "modernize_sgmodule_surge6"
       ],
       "policy": {
         "allowed_sections": [
@@ -811,6 +820,9 @@
           "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/zmq_weibo_main.js"
         }
       ],
+      "sanitizers": [
+        "modernize_sgmodule_surge6"
+      ],
       "policy": {
         "allowed_sections": [
           "Rule",
@@ -852,6 +864,9 @@
       "sync": true,
       "upstream": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Scripts/weibo/weibo_ads.js",
       "local_path": "scripts/weibo/weibo_ads.js",
+      "sanitizers": [
+        "harden_json_response_failopen"
+      ],
       "policy": {
         "max_bytes": 60000,
         "max_growth_bytes": 30000,
@@ -880,7 +895,8 @@
       "local_path": "scripts/weibo/weibo_main.js",
       "sanitizers": [
         "strip_chavy_env",
-        "replace_weibo_eval_dispatch"
+        "replace_weibo_eval_dispatch",
+        "harden_json_response_failopen"
       ],
       "policy": {
         "max_bytes": 80000,
@@ -912,6 +928,9 @@
       "sync": true,
       "upstream": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Scripts/weibo/weibo_vip.js",
       "local_path": "scripts/weibo/weibo_vip.js",
+      "sanitizers": [
+        "harden_json_response_failopen"
+      ],
       "policy": {
         "max_bytes": 10000,
         "max_growth_bytes": 5000,
@@ -971,7 +990,8 @@
       "local_path": "scripts/weibo/zmq_weibo_main.js",
       "sanitizers": [
         "strip_chavy_env",
-        "replace_weibo_eval_dispatch"
+        "replace_weibo_eval_dispatch",
+        "harden_json_response_failopen"
       ],
       "policy": {
         "max_bytes": 80000,
