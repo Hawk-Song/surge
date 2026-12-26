@@ -814,7 +814,19 @@ def check_sgmodule(
                     )
             dtype_m = re.search(r"\bdata-type\s*=\s*([A-Za-z0-9_-]+)", rhs, re.IGNORECASE)
             dtype = dtype_m.group(1).lower() if dtype_m else ""
-            if dtype not in {"text", "tiny-gif"}:
+            allowed_b64 = set(policy.get("allowed_map_local_base64", []))
+            if dtype == "base64" and allowed_b64:
+                data_m = re.search(r'\bdata\s*=\s*"([^"]*)"', rhs)
+                b64_val = data_m.group(1) if data_m else ""
+                if b64_val not in allowed_b64:
+                    findings.append(
+                        {
+                            "severity": "CRITICAL",
+                            "rule": "sgmodule-map-local-disallowed-base64",
+                            "message": f"[Map Local] base64 payload '{b64_val[:40]}' not in allowlist at L{line_no}",
+                        }
+                    )
+            elif dtype not in {"text", "tiny-gif"}:
                 findings.append(
                     {
                         "severity": "CRITICAL",

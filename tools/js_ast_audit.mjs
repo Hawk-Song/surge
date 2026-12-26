@@ -877,8 +877,8 @@ function main() {
     policy = JSON.parse(policyArg);
   }
   const result = auditJs(filePath, policy);
+  process.exitCode = result.findings.length > 0 ? 1 : 0;
   process.stdout.write(JSON.stringify(result, null, 2) + "\n");
-  process.exit(result.findings.length > 0 ? 1 : 0);
 }
 
 main();

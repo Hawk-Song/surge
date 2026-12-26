@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Curated multi-source watch list and GitHub discovery queries for all 11 App/Web Surge modules in Hawk-Song/surge",
+  "description": "Curated multi-source watch list and GitHub discovery queries for all 17 App/Web Surge modules in Hawk-Song/surge",
   "modules": [
     {
       "id": "xiaohongshu",
@@ -677,6 +677,191 @@
       ],
       "github_search_queries": [
         "extension:sgmodule \"aweme.snssdk.com\" OR \"aggr*-normal-*.amemv.com\""
+      ]
+    },
+    {
+      "id": "bilibili-adblock",
+      "name": "BiliBili 去广告 (Biliverse ADBlock)",
+      "priority": "high",
+      "owned_locally": true,
+      "local_module": "modules/app/BiliBili.ADBlock.sgmodule",
+      "local_scripts": [
+        "scripts/bilibili/adblock.request.js",
+        "scripts/bilibili/adblock.response.js"
+      ],
+      "watch_sources": [
+        {
+          "label": "Biliverse/ADBlock (上游源码模板与 Releases)",
+          "repo": "Biliverse/ADBlock",
+          "branch": "main",
+          "module_path": "template/surge.handlebars",
+          "script_paths": [],
+          "notes": "官方上游（构建产物发布在 GitHub Releases，本地自托管经安全清洗与 Surge 原生参数化）"
+        },
+        {
+          "label": "Biliverse/ADBlock CHANGELOG",
+          "repo": "Biliverse/ADBlock",
+          "branch": "main",
+          "module_path": "CHANGELOG.md",
+          "script_paths": [],
+          "notes": "版本发布记录追踪"
+        }
+      ],
+      "github_search_queries": [
+        "extension:sgmodule \"bilibili.app.viewunite\" OR \"Biliverse/ADBlock\""
+      ]
+    },
+    {
+      "id": "bilibili-enhanced",
+      "name": "BiliBili 界面增强 (Biliverse Enhanced)",
+      "priority": "normal",
+      "owned_locally": true,
+      "local_module": "modules/app/BiliBili.Enhanced.sgmodule",
+      "local_scripts": [
+        "scripts/bilibili/enhanced.request.js",
+        "scripts/bilibili/enhanced.response.js"
+      ],
+      "watch_sources": [
+        {
+          "label": "Biliverse/Enhanced (上游源码模板与 Releases)",
+          "repo": "Biliverse/Enhanced",
+          "branch": "main",
+          "module_path": "template/surge.handlebars",
+          "script_paths": [],
+          "notes": "官方上游（构建产物发布在 GitHub Releases，本地自托管纯本地版本）"
+        },
+        {
+          "label": "Biliverse/Enhanced CHANGELOG",
+          "repo": "Biliverse/Enhanced",
+          "branch": "main",
+          "module_path": "CHANGELOG.md",
+          "script_paths": [],
+          "notes": "版本发布记录追踪"
+        }
+      ],
+      "github_search_queries": [
+        "extension:sgmodule \"bilibili.app.show.v1.Mixture\" OR \"Biliverse/Enhanced\""
+      ]
+    },
+    {
+      "id": "dualsubs-universal",
+      "name": "DualSubs 通用流媒体双语字幕",
+      "priority": "normal",
+      "owned_locally": true,
+      "local_module": "modules/app/DualSubs.Universal.sgmodule",
+      "local_scripts": [
+        "scripts/dualsubs/manifest.response.js",
+        "scripts/dualsubs/composite.response.js",
+        "scripts/dualsubs/translate.response.js"
+      ],
+      "watch_sources": [
+        {
+          "label": "DualSubs/Universal (上游源码模板与 Releases)",
+          "repo": "DualSubs/Universal",
+          "branch": "main",
+          "module_path": "template/surge.handlebars",
+          "script_paths": [],
+          "notes": "官方上游（构建产物发布在 GitHub Releases；本仓库刻意排除 Apple 域、s3.amazonaws.com 与 doubleclick）"
+        },
+        {
+          "label": "DualSubs/Universal CHANGELOG",
+          "repo": "DualSubs/Universal",
+          "branch": "main",
+          "module_path": "CHANGELOG.md",
+          "script_paths": [],
+          "notes": "版本发布记录追踪"
+        }
+      ],
+      "github_search_queries": [
+        "extension:sgmodule \"DualSubs/Universal\" \"Manifest.response.bundle.js\""
+      ]
+    },
+    {
+      "id": "dualsubs-netflix",
+      "name": "DualSubs Netflix 双语字幕",
+      "priority": "normal",
+      "owned_locally": true,
+      "local_module": "modules/app/DualSubs.Netflix.sgmodule",
+      "local_scripts": [
+        "scripts/dualsubs/translate.response.js"
+      ],
+      "watch_sources": [
+        {
+          "label": "DualSubs/Netflix (上游源码模板与 Releases)",
+          "repo": "DualSubs/Netflix",
+          "branch": "main",
+          "module_path": "template/surge.handlebars",
+          "script_paths": [],
+          "notes": "官方上游（构建产物发布在 GitHub Releases）"
+        },
+        {
+          "label": "DualSubs/Netflix CHANGELOG",
+          "repo": "DualSubs/Netflix",
+          "branch": "main",
+          "module_path": "CHANGELOG.md",
+          "script_paths": [],
+          "notes": "版本发布记录追踪"
+        }
+      ],
+      "github_search_queries": [
+        "extension:sgmodule \"oca.nflxvideo.net\" \"DualSubs\""
+      ]
+    },
+    {
+      "id": "dualsubs-spotify",
+      "name": "DualSubs Spotify 双语歌词",
+      "priority": "normal",
+      "owned_locally": true,
+      "local_module": "modules/app/DualSubs.Spotify.sgmodule",
+      "local_scripts": [
+        "scripts/dualsubs/spotify.request.js",
+        "scripts/dualsubs/spotify.response.js",
+        "scripts/dualsubs/translate.response.js",
+        "scripts/dualsubs/external.lyrics.response.js"
+      ],
+      "watch_sources": [
+        {
+          "label": "DualSubs/Spotify (上游源码模板与 Releases)",
+          "repo": "DualSubs/Spotify",
+          "branch": "main",
+          "module_path": "template/surge.handlebars",
+          "script_paths": [],
+          "notes": "官方上游（本仓库已剥离未审计的第三方 NeteaseMusicNodeJS 镜像）"
+        },
+        {
+          "label": "DualSubs/Spotify CHANGELOG",
+          "repo": "DualSubs/Spotify",
+          "branch": "main",
+          "module_path": "CHANGELOG.md",
+          "script_paths": [],
+          "notes": "版本发布记录追踪"
+        }
+      ],
+      "github_search_queries": [
+        "extension:sgmodule \"color-lyrics/v2/track\" \"DualSubs\""
+      ]
+    },
+    {
+      "id": "url-cleaner",
+      "name": "URL 追踪净化与外链直达",
+      "priority": "normal",
+      "owned_locally": true,
+      "local_module": "modules/web/URLCleaner.sgmodule",
+      "local_scripts": [
+        "scripts/url-cleaner/url_cleaner.js"
+      ],
+      "watch_sources": [
+        {
+          "label": "ClearURLs/Rules (全球开源追踪参数规则库参考)",
+          "repo": "ClearURLs/Rules",
+          "branch": "master",
+          "module_path": "data.min.json",
+          "script_paths": [],
+          "notes": "纯参考追踪参数清单（本地脚本独立实现，0 外部网络请求）"
+        }
+      ],
+      "github_search_queries": [
+        "extension:sgmodule \"link.zhihu.com\" \"spm_id_from\""
       ]
     }
   ]

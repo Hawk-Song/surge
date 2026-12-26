@@ -189,7 +189,9 @@
       "upstream": "https://ruleset.skk.moe/Modules/sukka_mitm_hostnames.sgmodule",
       "local_path": "modules/sukka_mitm_hostnames.sgmodule",
       "policy": {
-        "allowed_sections": ["MITM"],
+        "allowed_sections": [
+          "MITM"
+        ],
         "require_mitm_append": true,
         "max_mitm_hostnames": 400
       }
@@ -201,7 +203,13 @@
       "upstream": "local",
       "local_path": "modules/app/YouTube.Enhance.sgmodule",
       "policy": {
-        "allowed_sections": ["Rule", "URL Rewrite", "Header Rewrite", "Script", "MITM"],
+        "allowed_sections": [
+          "Rule",
+          "URL Rewrite",
+          "Header Rewrite",
+          "Script",
+          "MITM"
+        ],
         "require_mitm_append": true,
         "allowed_mitm_hostnames": [
           "*.googlevideo.com",
@@ -210,7 +218,10 @@
           "www.youtube.com",
           "s.youtube.com"
         ],
-        "allowed_script_types": ["http-request", "http-response"],
+        "allowed_script_types": [
+          "http-request",
+          "http-response"
+        ],
         "allowed_script_paths": [
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/youtube/key.js",
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/youtube/request.js",
@@ -362,14 +373,24 @@
         }
       ],
       "policy": {
-        "allowed_sections": ["Rule", "Script", "MITM"],
+        "allowed_sections": [
+          "Rule",
+          "Script",
+          "MITM"
+        ],
         "require_mitm_append": true,
-        "allowed_mitm_hostnames": ["c.apple.news"],
-        "allowed_script_types": ["http-response"],
+        "allowed_mitm_hostnames": [
+          "c.apple.news"
+        ],
+        "allowed_script_types": [
+          "http-response"
+        ],
         "allowed_script_paths": [
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/apple-news/AppleNewsBilingual.v4.js"
         ],
-        "allowed_pattern_domains": ["c.apple.news"]
+        "allowed_pattern_domains": [
+          "c.apple.news"
+        ]
       }
     },
     {
@@ -423,21 +444,31 @@
         }
       ],
       "policy": {
-        "allowed_sections": ["Rule", "URL Rewrite", "Header Rewrite", "Script", "MITM"],
+        "allowed_sections": [
+          "Rule",
+          "URL Rewrite",
+          "Header Rewrite",
+          "Script",
+          "MITM"
+        ],
         "require_mitm_append": true,
         "allowed_mitm_hostnames": [
           "*.gds.alibabadns.com",
           "acs.m.taobao.com",
           "amdc.m.taobao.com"
         ],
-        "allowed_script_types": ["http-response"],
+        "allowed_script_types": [
+          "http-response"
+        ],
         "allowed_script_paths": [
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/1688/1688.js"
         ],
         "allowed_icon_urls": [
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/1688.jpg"
         ],
-        "allowed_pattern_domains": ["taobao.com"]
+        "allowed_pattern_domains": [
+          "taobao.com"
+        ]
       }
     },
     {
@@ -494,7 +525,11 @@
         }
       ],
       "policy": {
-        "allowed_sections": ["Rule", "Script", "MITM"],
+        "allowed_sections": [
+          "Rule",
+          "Script",
+          "MITM"
+        ],
         "require_mitm_append": true,
         "allowed_mitm_hostnames": [
           "api.zhihu.com",
@@ -503,14 +538,19 @@
           "www.zhihu.com",
           "billboard-er.zhihu.com"
         ],
-        "allowed_script_types": ["http-request", "http-response"],
+        "allowed_script_types": [
+          "http-request",
+          "http-response"
+        ],
         "allowed_script_paths": [
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/zhihu/Zhihu.js"
         ],
         "allowed_icon_urls": [
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Zhihu.png"
         ],
-        "allowed_pattern_domains": ["zhihu.com"]
+        "allowed_pattern_domains": [
+          "zhihu.com"
+        ]
       }
     },
     {
@@ -566,14 +606,21 @@
       "upstream": "local",
       "local_path": "modules/app/Reddit.sgmodule",
       "policy": {
-        "allowed_sections": ["Rule", "Script", "MITM"],
+        "allowed_sections": [
+          "Rule",
+          "Script",
+          "MITM"
+        ],
         "require_mitm_append": true,
         "allowed_mitm_hostnames": [
           "gql.reddit.com",
           "gql-fed.reddit.com",
           "cf.gql-fed.reddit.com"
         ],
-        "allowed_script_types": ["http-request", "http-response"],
+        "allowed_script_types": [
+          "http-request",
+          "http-response"
+        ],
         "allowed_script_paths": [
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/reddit/reddit.request.js",
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/reddit/reddit.response.js"
@@ -581,7 +628,9 @@
         "allowed_icon_urls": [
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Reddit.png"
         ],
-        "allowed_pattern_domains": ["reddit.com"]
+        "allowed_pattern_domains": [
+          "reddit.com"
+        ]
       }
     },
     {
@@ -660,7 +709,9 @@
         }
       ],
       "policy": {
-        "allowed_sections": ["Rule"],
+        "allowed_sections": [
+          "Rule"
+        ],
         "allowed_icon_urls": [
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/DragonRead.png"
         ]
@@ -684,7 +735,13 @@
       "upstream": "local",
       "local_path": "modules/app/BaiduNetdisk.sgmodule",
       "policy": {
-        "allowed_sections": ["Rule", "URL Rewrite", "Body Rewrite", "Map Local", "MITM"],
+        "allowed_sections": [
+          "Rule",
+          "URL Rewrite",
+          "Body Rewrite",
+          "Map Local",
+          "MITM"
+        ],
         "require_mitm_append": true,
         "allowed_mitm_hostnames": [
           "pan.baidu.com",
@@ -755,10 +812,23 @@
         }
       ],
       "policy": {
-        "allowed_sections": ["Rule", "URL Rewrite", "Body Rewrite", "Map Local", "Script", "MITM"],
+        "allowed_sections": [
+          "Rule",
+          "URL Rewrite",
+          "Body Rewrite",
+          "Map Local",
+          "Script",
+          "MITM"
+        ],
         "require_mitm_append": true,
-        "allowed_mitm_hostnames": ["*.weibo.cn", "*.weibo.com", "weibo.com"],
-        "allowed_script_types": ["http-response"],
+        "allowed_mitm_hostnames": [
+          "*.weibo.cn",
+          "*.weibo.com",
+          "weibo.com"
+        ],
+        "allowed_script_types": [
+          "http-response"
+        ],
         "allowed_script_paths": [
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js",
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_main.js",
@@ -769,7 +839,11 @@
         "allowed_icon_urls": [
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Weibo.png"
         ],
-        "allowed_pattern_domains": ["weibo.c", "weibo.com", "weibo.cn"]
+        "allowed_pattern_domains": [
+          "weibo.c",
+          "weibo.com",
+          "weibo.cn"
+        ]
       }
     },
     {
@@ -804,14 +878,19 @@
       "sync": true,
       "upstream": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Scripts/weibo/weibo_main.js",
       "local_path": "scripts/weibo/weibo_main.js",
-      "sanitizers": ["strip_chavy_env", "replace_weibo_eval_dispatch"],
+      "sanitizers": [
+        "strip_chavy_env",
+        "replace_weibo_eval_dispatch"
+      ],
       "policy": {
         "max_bytes": 80000,
         "max_growth_bytes": 40000,
         "allowed_urls": [
           "https://h5.sinaimg.cn/upload/1007/25/2018/05/03/timeline_icon_ad_delete.png"
         ],
-        "allowed_domains": ["h5.sinaimg.cn"],
+        "allowed_domains": [
+          "h5.sinaimg.cn"
+        ],
         "max_api_counts": {
           "$httpClient": 0,
           "$task.fetch": 0,
@@ -839,7 +918,10 @@
         "allowed_urls": [
           "https://github.com/fmz200/wool_scripts/raw/main/Scripts/weibo/weibo_vip.js"
         ],
-        "allowed_domains": ["github.com", "new.vip.weibo.cn"],
+        "allowed_domains": [
+          "github.com",
+          "new.vip.weibo.cn"
+        ],
         "max_api_counts": {
           "$httpClient": 0,
           "$task.fetch": 0,
@@ -887,14 +969,19 @@
       "sync": true,
       "upstream": "https://raw.githubusercontent.com/zmqcherish/proxy-script/main/weibo_main.js",
       "local_path": "scripts/weibo/zmq_weibo_main.js",
-      "sanitizers": ["strip_chavy_env", "replace_weibo_eval_dispatch"],
+      "sanitizers": [
+        "strip_chavy_env",
+        "replace_weibo_eval_dispatch"
+      ],
       "policy": {
         "max_bytes": 80000,
         "max_growth_bytes": 40000,
         "allowed_urls": [
           "https://h5.sinaimg.cn/upload/1007/25/2018/05/03/timeline_icon_ad_delete.png"
         ],
-        "allowed_domains": ["h5.sinaimg.cn"],
+        "allowed_domains": [
+          "h5.sinaimg.cn"
+        ],
         "max_api_counts": {
           "$httpClient": 0,
           "$task.fetch": 0,
@@ -928,7 +1015,13 @@
       "upstream": "local",
       "local_path": "modules/app/Xiaohongshu.sgmodule",
       "policy": {
-        "allowed_sections": ["Rule", "URL Rewrite", "Map Local", "Script", "MITM"],
+        "allowed_sections": [
+          "Rule",
+          "URL Rewrite",
+          "Map Local",
+          "Script",
+          "MITM"
+        ],
         "require_mitm_append": true,
         "allowed_mitm_hostnames": [
           "edith.xiaohongshu.com",
@@ -944,14 +1037,19 @@
           "so.rnote.com",
           "mediacloud.rnote.com"
         ],
-        "allowed_script_types": ["http-response"],
+        "allowed_script_types": [
+          "http-response"
+        ],
         "allowed_script_paths": [
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/xiaohongshu/xiaohongshu.js"
         ],
         "allowed_icon_urls": [
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Xiaohongshu.png"
         ],
-        "allowed_pattern_domains": ["xiaohongshu", "rnote"]
+        "allowed_pattern_domains": [
+          "xiaohongshu",
+          "rnote"
+        ]
       }
     },
     {
@@ -998,7 +1096,13 @@
       "upstream": "local",
       "local_path": "modules/app/Douyin.sgmodule",
       "policy": {
-        "allowed_sections": ["Rule", "Header Rewrite", "Map Local", "Script", "MITM"],
+        "allowed_sections": [
+          "Rule",
+          "Header Rewrite",
+          "Map Local",
+          "Script",
+          "MITM"
+        ],
         "require_mitm_append": true,
         "allowed_mitm_hostnames": [
           "aggr*-normal-*.amemv.com",
@@ -1008,7 +1112,9 @@
           "m.douyin.com",
           "www.douyin.com"
         ],
-        "allowed_script_types": ["http-response"],
+        "allowed_script_types": [
+          "http-response"
+        ],
         "allowed_script_paths": [
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/douyin/douyin.js"
         ],
@@ -1071,7 +1177,12 @@
       "upstream": "local",
       "local_path": "modules/web/X.sgmodule",
       "policy": {
-        "allowed_sections": ["Rule", "Map Local", "Script", "MITM"],
+        "allowed_sections": [
+          "Rule",
+          "Map Local",
+          "Script",
+          "MITM"
+        ],
         "require_mitm_append": true,
         "allowed_mitm_hostnames": [
           "x.com",
@@ -1079,14 +1190,19 @@
           "twitter.com",
           "mobile.twitter.com"
         ],
-        "allowed_script_types": ["http-response"],
+        "allowed_script_types": [
+          "http-response"
+        ],
         "allowed_script_paths": [
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/x/x.js"
         ],
         "allowed_icon_urls": [
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/X.png"
         ],
-        "allowed_pattern_domains": ["x.com", "twitter.com"]
+        "allowed_pattern_domains": [
+          "x.com",
+          "twitter.com"
+        ]
       }
     },
     {
@@ -1124,6 +1240,1250 @@
       "policy": {
         "format": "png",
         "max_bytes": 500000
+      }
+    },
+    {
+      "id": "bilibili-adblock-module",
+      "type": "sgmodule",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "modules/app/BiliBili.ADBlock.sgmodule",
+      "policy": {
+        "allowed_sections": [
+          "Rule",
+          "Map Local",
+          "Body Rewrite",
+          "Script",
+          "MITM"
+        ],
+        "require_mitm_append": true,
+        "allowed_map_local_base64": [
+          "AAAAAAA="
+        ],
+        "allowed_mitm_hostnames": [
+          "manga.bilibili.com",
+          "api.live.bilibili.com",
+          "api.vc.bilibili.com",
+          "app.bilibili.com",
+          "app.biliapi.net",
+          "app.biliapi.com",
+          "api.bilibili.com",
+          "api.biliapi.net",
+          "grpc.biliapi.net",
+          "cm.bilibili.com",
+          "adtrack.qianwen.com",
+          "tkio-redirect.solar-engine.com"
+        ],
+        "allowed_script_types": [
+          "http-request",
+          "http-response"
+        ],
+        "allowed_script_paths": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/bilibili/adblock.request.js",
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/bilibili/adblock.response.js"
+        ],
+        "allowed_icon_urls": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/BiliBili.ADBlock.png"
+        ],
+        "allowed_pattern_domains": [
+          "bili",
+          "qianwen.com",
+          "solar-engine.com"
+        ]
+      }
+    },
+    {
+      "id": "bilibili-adblock-request-js",
+      "type": "script_js",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "scripts/bilibili/adblock.request.js",
+      "policy": {
+        "max_bytes": 280000,
+        "max_growth_bytes": 80000,
+        "allowed_urls": [
+          "https://github.com/nodeca/pako",
+          "https://github.com/timostamm/protobuf-ts/blob/v1.0.8/MANUAL.md#bigint-support"
+        ],
+        "allowed_domains": [
+          "adtrack.qianwen.com",
+          "api.biliapi.net",
+          "api.bilibili.com",
+          "api.live.bilibili.com",
+          "app.biliapi.com",
+          "app.biliapi.net",
+          "app.bilibili.com",
+          "bilibili.app",
+          "cm.bilibili.com",
+          "github.com",
+          "grpc.biliapi.net",
+          "search.bilibili.com",
+          "tkio-redirect.solar-engine.com",
+          "www.bilibili.com"
+        ],
+        "max_api_counts": {
+          "$httpClient": 0,
+          "$task.fetch": 0,
+          "$persistentStore": 3,
+          "$prefs": 4,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 7,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
+      }
+    },
+    {
+      "id": "bilibili-adblock-response-js",
+      "type": "script_js",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "scripts/bilibili/adblock.response.js",
+      "policy": {
+        "max_bytes": 1300000,
+        "max_growth_bytes": 300000,
+        "allowed_urls": [
+          "https://bsbsb.top/api/skipSegments?videoID=",
+          "https://github.com/kokoryh/Sparkle/blob/master/release/surge/module/bilibili.sgmodule",
+          "https://github.com/nodeca/pako",
+          "https://github.com/timostamm/protobuf-ts/blob/v1.0.8/MANUAL.md#bigint-support",
+          "https://www.bilibili.com"
+        ],
+        "allowed_domains": [
+          "api.biliapi.net",
+          "api.bilibili.com",
+          "api.live.bilibili.com",
+          "app.biliapi.com",
+          "app.biliapi.net",
+          "app.bilibili.com",
+          "bilibili.app",
+          "bilibili.app.viewunite.common.live",
+          "bilibili.app.viewunite.common.vip",
+          "bilibili.main.community.reply.v1.memberv2.vip",
+          "bilibili.polymer.app",
+          "bsbsb.top",
+          "cm.bilibili.com",
+          "github.com",
+          "grpc.biliapi.net",
+          "type.googleapis.com",
+          "www.bilibili.com"
+        ],
+        "max_api_counts": {
+          "$httpClient": 1,
+          "$task.fetch": 0,
+          "$persistentStore": 3,
+          "$prefs": 4,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 5,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
+      }
+    },
+    {
+      "id": "bilibili-adblock-icon",
+      "type": "binary_image",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/Biliverse/ADBlock/main/src/assets/icon_rounded.png",
+      "local_path": "assets/icons/BiliBili.ADBlock.png",
+      "policy": {
+        "format": "png",
+        "max_bytes": 500000
+      }
+    },
+    {
+      "id": "bilibili-enhanced-module",
+      "type": "sgmodule",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "modules/app/BiliBili.Enhanced.sgmodule",
+      "policy": {
+        "allowed_sections": [
+          "Rule",
+          "Script",
+          "MITM"
+        ],
+        "require_mitm_append": true,
+        "allowed_mitm_hostnames": [
+          "app.bilibili.com",
+          "app.biliapi.net",
+          "grpc.biliapi.net"
+        ],
+        "allowed_script_types": [
+          "http-request",
+          "http-response"
+        ],
+        "allowed_script_paths": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/bilibili/enhanced.request.js",
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/bilibili/enhanced.response.js"
+        ],
+        "allowed_icon_urls": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/BiliBili.Enhanced.png"
+        ],
+        "allowed_pattern_domains": [
+          "bili"
+        ]
+      }
+    },
+    {
+      "id": "bilibili-enhanced-request-js",
+      "type": "script_js",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "scripts/bilibili/enhanced.request.js",
+      "policy": {
+        "max_bytes": 220000,
+        "max_growth_bytes": 60000,
+        "allowed_urls": [
+          "http://i0.hdslb.com/bfs/app/365848675f453e32b42567ba9e249a347a5df061.png",
+          "http://i0.hdslb.com/bfs/app/7391267ec11cfe99823a8cfd80532a7bc6eca390.png",
+          "http://i0.hdslb.com/bfs/app/98098cfd9349b7500c233216169d768cd536d305.png",
+          "http://i0.hdslb.com/bfs/app/986ee5e963237d511802c4084c83c2f228e97369.png",
+          "http://i0.hdslb.com/bfs/archive/02c1ddbe698c4cba3c6db941047957d17b7910d7.png",
+          "http://i0.hdslb.com/bfs/archive/0511bbb27a1f175a91bf34cfd46a8a8303e607bd.png",
+          "http://i0.hdslb.com/bfs/archive/137edde9deb7dfcdf610ed2d1ec63bae6ef3ba0a.png",
+          "http://i0.hdslb.com/bfs/archive/1586ec926eac1ea876cb74d32df51394d8e72341.png",
+          "http://i0.hdslb.com/bfs/archive/1842562be5ded346d79312b24fafedbc1d78c8e2.png",
+          "http://i0.hdslb.com/bfs/archive/1b0ac7eafd51b03a0dc5b2390eec2fbffb25adf7.png",
+          "http://i0.hdslb.com/bfs/archive/25b658e1f6b6da57eecba328556101dbdcb4b53f.png",
+          "http://i0.hdslb.com/bfs/archive/30779a6904875754762e666b7076014528ef4834.png",
+          "http://i0.hdslb.com/bfs/archive/34f46c749054b1c3c157b0c1c09a5ef2b3539204.png",
+          "http://i0.hdslb.com/bfs/archive/3a99c51d00038ced3989686b6f3c49d01aa34207.png",
+          "http://i0.hdslb.com/bfs/archive/3dfba664353bb2349917eaf81b60db34b2d4c61a.png",
+          "http://i0.hdslb.com/bfs/archive/3e2e6d338aa8156dc6f63c5dc8c75ed298c5cc9a.png",
+          "http://i0.hdslb.com/bfs/archive/3f6d8cc081e5dd413eda83527b5ca91fa51f5891.png",
+          "http://i0.hdslb.com/bfs/archive/4769a6faa9ccfde4a029eca36b979bac486afd14.png",
+          "http://i0.hdslb.com/bfs/archive/4b0b2c49ffeb4f0c2e6a4cceebeef0aab1c53fe1.png",
+          "http://i0.hdslb.com/bfs/archive/50731fc4b9ec487ef2e3861a97e0eb4671b7bcef.png",
+          "http://i0.hdslb.com/bfs/archive/518ba4a46b8ca94c0f29397e09acb345020fb867.png",
+          "http://i0.hdslb.com/bfs/archive/572945562c8f04437564ba37083f1c2c5ca9432b.png",
+          "http://i0.hdslb.com/bfs/archive/5c15009ace7f8bbb22c5b46cee3995525bbd9ed0.png",
+          "http://i0.hdslb.com/bfs/archive/5d5767ed736a2808e7bf9e74a58f1eb5eea963cd.png",
+          "http://i0.hdslb.com/bfs/archive/5df77c1b13f20af22ec9f595f6a83f8b65d469a0.png",
+          "http://i0.hdslb.com/bfs/archive/5f232dbcb590e81dbd3dab6d2c906cff70547841.png",
+          "http://i0.hdslb.com/bfs/archive/6090d5fa7ece2a94de839e7cce4f1e774dae7779.png",
+          "http://i0.hdslb.com/bfs/archive/63d7ee88d471786c1af45af86e8cb7f607edf91b.png",
+          "http://i0.hdslb.com/bfs/archive/656df3124c81dd0e19bdc0a3e017091268b3db73.jpg",
+          "http://i0.hdslb.com/bfs/archive/6f629bd0dcd71d7b9911803f8e4f94fd0e5b4bfd.png",
+          "http://i0.hdslb.com/bfs/archive/734a3b610a953df398bbe6d787944514dcd94a46.png",
+          "http://i0.hdslb.com/bfs/archive/7400e63e28ab9933a3fa8adb3bd63e3a20911641.png",
+          "http://i0.hdslb.com/bfs/archive/86dfbe5fa32f11a8588b9ae0fccb77d3c27cedf6.png",
+          "http://i0.hdslb.com/bfs/archive/884a644c6bb4b8bb16f9746ef35fbaba396e0b8c.png",
+          "http://i0.hdslb.com/bfs/archive/8eb0bf53223544526bf99ec6f636758e2afed503.png",
+          "http://i0.hdslb.com/bfs/archive/93dae0f0fb2c9887effb2840800d5b639be69351.png",
+          "http://i0.hdslb.com/bfs/archive/94539249e59621214f7dc1226cf38a2b8fe4c64f.png",
+          "http://i0.hdslb.com/bfs/archive/95acf71eacc1cf1fa542d0dcbf3480bafaa6005c.png",
+          "http://i0.hdslb.com/bfs/archive/9b3bb8cfc8d87809ffa409bc65def8d8c3eaf72b.png",
+          "http://i0.hdslb.com/bfs/archive/9c88ce1adaecf31e27121bdbb5a29824d655d0a6.png",
+          "http://i0.hdslb.com/bfs/archive/9d1c0985b9d0e2da2c2f919cc2ee0e36ea41fd90.png",
+          "http://i0.hdslb.com/bfs/archive/a0c0e133644c47d6263cf24cf8364e2106c102c3.png",
+          "http://i0.hdslb.com/bfs/archive/a54a8009116cb896e64ef14dcf50e5cade401e00.png",
+          "http://i0.hdslb.com/bfs/archive/a93687a7f29da88ee375109389b0634412847bd1.png",
+          "http://i0.hdslb.com/bfs/archive/a9bcb4cb7e216c2ea28ba3dc10acd2d210f739bd.png",
+          "http://i0.hdslb.com/bfs/archive/b4f621f268c1f9eda501805135f132aa9498b0ba.png",
+          "http://i0.hdslb.com/bfs/archive/c4a42b0d7df5e4eed9fa0980445f45fff6903c5c.png",
+          "http://i0.hdslb.com/bfs/archive/c5da2d170056227118594ab2c70d40ad9d0eed5c.png",
+          "http://i0.hdslb.com/bfs/archive/c794e8220a8cbe3d83b83e76e753c57df67b036a.png",
+          "http://i0.hdslb.com/bfs/archive/d260e72fb98251dabe4f64858f65cc697a71587e.png",
+          "http://i0.hdslb.com/bfs/archive/d43047538e72c9ed8fd8e4e34415fbe3a4f632cb.png",
+          "http://i0.hdslb.com/bfs/archive/d5bb279936dbe661f958683231566214056987b2.png",
+          "http://i0.hdslb.com/bfs/archive/de50290b11c65108eb70766fa887032b948d2e4b.png",
+          "http://i0.hdslb.com/bfs/archive/e5106aa688dc729e7f0eafcbb80317feb54a43bd.png",
+          "http://i0.hdslb.com/bfs/archive/e6b66a76eb07f2acffd00b8f8c1cc0ff57e75e53.png",
+          "http://i0.hdslb.com/bfs/archive/ed4f676e8c1f1029b8e37e2f567875b682e632ce.png",
+          "http://i0.hdslb.com/bfs/archive/eeaf83fb7157000776dd93f61702a049f56801d3.png",
+          "http://i0.hdslb.com/bfs/archive/efb691127ea5b547b64431a59b27b278d6803172.png",
+          "http://i0.hdslb.com/bfs/archive/f87bb34913e8f7eeef216aba813961c47117e783.png",
+          "http://i0.hdslb.com/bfs/archive/f90bb1ef59630ad9765486c6088a4944b96e88a3.png",
+          "http://i0.hdslb.com/bfs/archive/f96bfd9ffea2e51443aed44dba6d76b7b34891c8.png",
+          "http://i0.hdslb.com/bfs/feed-admin/01f9b3f8ed61a4e59af693da9fcd38fc342ee7e5.png",
+          "http://i0.hdslb.com/bfs/feed-admin/0f5e21f08616f9c02d706433ba1c00bd5b889c7b.png",
+          "http://i0.hdslb.com/bfs/feed-admin/1515d944550494abf81b552a84484dce80287242.png",
+          "http://i0.hdslb.com/bfs/feed-admin/1903c6f1dc881ed4c459ab337767fd8436cda159.png",
+          "http://i0.hdslb.com/bfs/feed-admin/30636aa60e594550ec47422e3875b4345e7d6017.png",
+          "http://i0.hdslb.com/bfs/feed-admin/38beac42189ad4d838d20259a5b2cdfd302fef40.png",
+          "http://i0.hdslb.com/bfs/feed-admin/4a687a86b49feea68d423fd1bf2c461acfe59b70.png",
+          "http://i0.hdslb.com/bfs/feed-admin/4e5188d8390754655dee0fdfd90c1088da3cdf90.png",
+          "http://i0.hdslb.com/bfs/feed-admin/55c3c112f4885adc6cce0b4b94149409fd1c147b.png",
+          "http://i0.hdslb.com/bfs/feed-admin/569a9178aa707f2f2494e34bb6eb1d9d14bd9a7b.png",
+          "http://i0.hdslb.com/bfs/feed-admin/56a67fa38d8d7378ab4154307d26cffce2d1ae3f.png",
+          "http://i0.hdslb.com/bfs/feed-admin/68b1625cef3a8315d6fe3fbfd2a8b06c905f323a.png",
+          "http://i0.hdslb.com/bfs/feed-admin/99366a6ea47d7790f57699112bc1d0c6d5f0d302.png",
+          "http://i0.hdslb.com/bfs/feed-admin/9f3303b20e12ac874c379da09bca9ce4d0b2f88c.png",
+          "http://i0.hdslb.com/bfs/feed-admin/c25cabacb40e9df2ccf54c327350e1afc4ae2f8c.png",
+          "http://i0.hdslb.com/bfs/feed-admin/d89a76f987820ffa3c7d5c62789ebd784c68ac07.png",
+          "http://i0.hdslb.com/bfs/feed-admin/f95dfa31c793c857af6e7b65b5387a05f30d31ba.png",
+          "http://www.example.com",
+          "https://github.com/Biliverse/Enhanced/raw/main/src/assets/icon_rounded.png",
+          "https://github.com/nodeca/pako",
+          "https://github.com/timostamm/protobuf-ts/blob/v1.0.8/MANUAL.md#bigint-support",
+          "https://i0.hdslb.com/bfs/app/05c06713a99f0a1cd4e7a9e93efc764b4a7db334.png",
+          "https://i0.hdslb.com/bfs/app/0747e4e4bc7f94e45c0861e7d8b4de0ff4e896c2.png",
+          "https://i0.hdslb.com/bfs/app/093ec78b5a7b363fbdc26cef6381d8911ecd0b22.png",
+          "https://i0.hdslb.com/bfs/app/09573a665a17a60f11aa3e0efe300d3957db0d2a.png",
+          "https://i0.hdslb.com/bfs/app/0f174e1627b29bf897c60ba5068bc00265dc9951.png",
+          "https://i0.hdslb.com/bfs/app/0f657fc9754b0af3b300523597b376a0c59f9df7.png",
+          "https://i0.hdslb.com/bfs/app/17c8747c8fc2ae7d9a9d2e5bed33273b5e54319c.png",
+          "https://i0.hdslb.com/bfs/app/1912f74143f4a054f971db3dc594cade9cf7cd53.png",
+          "https://i0.hdslb.com/bfs/app/2346c58247703341cbf71490271e669ca369194d.png",
+          "https://i0.hdslb.com/bfs/app/238dbdf0342b89c52793039da035b12e6d31b44e.png",
+          "https://i0.hdslb.com/bfs/app/24273b257608d65d88048a399d3f6d63380aea81.png",
+          "https://i0.hdslb.com/bfs/app/26466b52dab018988634b43d6ce42953864c3317.png",
+          "https://i0.hdslb.com/bfs/app/29826b70f8bba851f611e02911a93c8be0fab887.png",
+          "https://i0.hdslb.com/bfs/app/2a6993417a39de6757db4f97bf80265fc5222112.png",
+          "https://i0.hdslb.com/bfs/app/2a718a470e72a63f1751dfd65a21586fd7f3fa1b.png",
+          "https://i0.hdslb.com/bfs/app/3c2f00abc8c6272effd4d7039d344b4c55336d65.png",
+          "https://i0.hdslb.com/bfs/app/41b31a3d4d775d864724975f4d1f265230b431c1.png",
+          "https://i0.hdslb.com/bfs/app/57d63bc4142ae1da69b1e8bf9a401f64a6d755b1.png",
+          "https://i0.hdslb.com/bfs/app/5adb29e49944552880f4bfcaa44d979b43ac979d.png",
+          "https://i0.hdslb.com/bfs/app/5f955448513c0179ac61ea40d82c4ad20ede22c5.png",
+          "https://i0.hdslb.com/bfs/app/616d1ac7ed04973eb0a2ee2621f2aaa9957b486f.png",
+          "https://i0.hdslb.com/bfs/app/63c39b588dec93c46c2452941c8d19600d5ae428.png",
+          "https://i0.hdslb.com/bfs/app/6b93058ade817fb2b14b7e7b9c17ac8a7c2f3ae4.png",
+          "https://i0.hdslb.com/bfs/app/73e9db5ba181fecf06bc717a666cc5a95d0f3102.png",
+          "https://i0.hdslb.com/bfs/app/7b312edc2929538cfc4b0f240c8edc19cbb1aad4.png",
+          "https://i0.hdslb.com/bfs/app/812a9fe834076e487a0892dcd00db3c77e92f500.png",
+          "https://i0.hdslb.com/bfs/app/83735a2cd10e365a85c6b6b6631be0500dba31ac.png",
+          "https://i0.hdslb.com/bfs/app/8417230e12b25e67b76f503acc58fd215ce812d0.png",
+          "https://i0.hdslb.com/bfs/app/87aaea3f8ffabc9ad3d434f2bf6dc09192207a21.png",
+          "https://i0.hdslb.com/bfs/app/8af80abfd90d70c2293ebce415f52c758f3168c2.png",
+          "https://i0.hdslb.com/bfs/app/92e7b36c3bd10c850e8a2ba85d19566937751540.png",
+          "https://i0.hdslb.com/bfs/app/9c41509bf505a204b58c9ba8004a0b41557ead06.png",
+          "https://i0.hdslb.com/bfs/app/b1f1f105479640fd9a8d9f80286dcb76c59230b5.png",
+          "https://i0.hdslb.com/bfs/app/bc2b52b81b2e279e9091ba73a008286fd96899f5.png",
+          "https://i0.hdslb.com/bfs/app/bc37217c3e1fb340c354622f7982b1fd5fd4c3a4.png",
+          "https://i0.hdslb.com/bfs/app/c26ddc8a04f8bdd87cb1c2abafbf7d8adaeca7f5.png",
+          "https://i0.hdslb.com/bfs/app/c6fb48c18cf8399644c4ee709fc8979952f698c9.png",
+          "https://i0.hdslb.com/bfs/app/c84dab04b277fdc6d6b40272cf3f9279d9463a7a.png",
+          "https://i0.hdslb.com/bfs/app/d201464bc5406a2cdf9e25c20fa86577da2b16f4.png",
+          "https://i0.hdslb.com/bfs/app/d648ca9614551a053f7d67418d9301da3cacd56d.png",
+          "https://i0.hdslb.com/bfs/app/d78adc96c54bf604dacbf48dddaab8b28c60c350.png",
+          "https://i0.hdslb.com/bfs/app/d7d02701405c8ea5aa9e951e4920fdacb169854a.png",
+          "https://i0.hdslb.com/bfs/app/d94cca46f64e6011417c9f12436221d54073355f.png",
+          "https://i0.hdslb.com/bfs/app/dc27539ab509fe82e0502ba99636293113d63f4b.png",
+          "https://i0.hdslb.com/bfs/app/e52ed0d89fb326a362d9b7d59a4140ddb2d15221.png",
+          "https://i0.hdslb.com/bfs/app/efa9bb08dda98aef6799dcde63a3fad14c27da5c.png",
+          "https://i0.hdslb.com/bfs/app/f918bfbeaffca05a0d92f158ccc9dd251e33d467.png",
+          "https://i0.hdslb.com/bfs/archive/1b0ac7eafd51b03a0dc5b2390eec2fbffb25adf7.png",
+          "https://i0.hdslb.com/bfs/archive/689ed56f5b8b9bd26a90b20c52d464ebc0156185.png",
+          "https://i0.hdslb.com/bfs/archive/e5106aa688dc729e7f0eafcbb80317feb54a43bd.png",
+          "https://i0.hdslb.com/bfs/legacy/d71e70e1bfcb7b27ffe88e6cb82868c68b084464.png",
+          "https://m.bilibili.com/cheese/home?navhide=1",
+          "https://m.bilibili.com/cheese/home?navhide=1&native.theme=1&night=0&spm_id_from=traffic.channel-square-category.0.0&csource=Channel_class",
+          "https://mall.bilibili.com/neul-next/index.html?page=mall-up_market&noTitleBar=1&msource=js_subarea",
+          "https://music.bilibili.com/h5/music-center?-Abrowser=live&is_live_webview=1&hybrid_set_header=2",
+          "https://www.bilibili.com/blackboard/era/LqwJ5qsaKiEE0yj8.html?auto_media_playback=1",
+          "https://www.bilibili.com/blackroom",
+          "https://www.bilibili.com/h5/game/home?navhide=1",
+          "https://www.bilibili.com/h5/match/data/home?navhide=1",
+          "https://www.bilibili.com/h5/mooc?navhide=1",
+          "https://www.bilibili.com/h5/musicplus?navhide=1",
+          "https://www.bilibili.com/h5/pangu/gat?navhide=1",
+          "https://www.bilibili.com/h5/vlog?from=2"
+        ],
+        "allowed_domains": [
+          "app.biliapi.net",
+          "app.bilibili.com",
+          "bilibili.app",
+          "github.com",
+          "grpc.biliapi.net",
+          "home.top",
+          "i0.hdslb.com",
+          "m.bilibili.com",
+          "mall.bilibili.com",
+          "music.bilibili.com",
+          "tab.top",
+          "www.bilibili.com",
+          "www.example.com"
+        ],
+        "max_api_counts": {
+          "$httpClient": 0,
+          "$task.fetch": 0,
+          "$persistentStore": 3,
+          "$prefs": 4,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 5,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        },
+        "allowed_schemes": [
+          "bilibili",
+          "activity"
+        ]
+      }
+    },
+    {
+      "id": "bilibili-enhanced-response-js",
+      "type": "script_js",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "scripts/bilibili/enhanced.response.js",
+      "policy": {
+        "max_bytes": 240000,
+        "max_growth_bytes": 60000,
+        "allowed_urls": [
+          "http://i0.hdslb.com/bfs/app/365848675f453e32b42567ba9e249a347a5df061.png",
+          "http://i0.hdslb.com/bfs/app/7391267ec11cfe99823a8cfd80532a7bc6eca390.png",
+          "http://i0.hdslb.com/bfs/app/98098cfd9349b7500c233216169d768cd536d305.png",
+          "http://i0.hdslb.com/bfs/app/986ee5e963237d511802c4084c83c2f228e97369.png",
+          "http://i0.hdslb.com/bfs/archive/02c1ddbe698c4cba3c6db941047957d17b7910d7.png",
+          "http://i0.hdslb.com/bfs/archive/0511bbb27a1f175a91bf34cfd46a8a8303e607bd.png",
+          "http://i0.hdslb.com/bfs/archive/0bcad10661b50f583969b5a188c12e5f0731628c.png",
+          "http://i0.hdslb.com/bfs/archive/137edde9deb7dfcdf610ed2d1ec63bae6ef3ba0a.png",
+          "http://i0.hdslb.com/bfs/archive/1586ec926eac1ea876cb74d32df51394d8e72341.png",
+          "http://i0.hdslb.com/bfs/archive/1842562be5ded346d79312b24fafedbc1d78c8e2.png",
+          "http://i0.hdslb.com/bfs/archive/19c794f01def1a267b894be84427d6a8f67081a9.png",
+          "http://i0.hdslb.com/bfs/archive/1b0ac7eafd51b03a0dc5b2390eec2fbffb25adf7.png",
+          "http://i0.hdslb.com/bfs/archive/1db5791746a0112890b77a0236baf263d71ecb27.png",
+          "http://i0.hdslb.com/bfs/archive/205f47675eaaca7912111e0e9b1ac94cb985901f.png",
+          "http://i0.hdslb.com/bfs/archive/25b658e1f6b6da57eecba328556101dbdcb4b53f.png",
+          "http://i0.hdslb.com/bfs/archive/30779a6904875754762e666b7076014528ef4834.png",
+          "http://i0.hdslb.com/bfs/archive/34f46c749054b1c3c157b0c1c09a5ef2b3539204.png",
+          "http://i0.hdslb.com/bfs/archive/393dd15a4f0a149e016cd81b55bd8bd6fe40882c.png",
+          "http://i0.hdslb.com/bfs/archive/3a99c51d00038ced3989686b6f3c49d01aa34207.png",
+          "http://i0.hdslb.com/bfs/archive/3dfba664353bb2349917eaf81b60db34b2d4c61a.png",
+          "http://i0.hdslb.com/bfs/archive/3e2e6d338aa8156dc6f63c5dc8c75ed298c5cc9a.png",
+          "http://i0.hdslb.com/bfs/archive/3f6d8cc081e5dd413eda83527b5ca91fa51f5891.png",
+          "http://i0.hdslb.com/bfs/archive/4769a6faa9ccfde4a029eca36b979bac486afd14.png",
+          "http://i0.hdslb.com/bfs/archive/4b0b2c49ffeb4f0c2e6a4cceebeef0aab1c53fe1.png",
+          "http://i0.hdslb.com/bfs/archive/50731fc4b9ec487ef2e3861a97e0eb4671b7bcef.png",
+          "http://i0.hdslb.com/bfs/archive/518ba4a46b8ca94c0f29397e09acb345020fb867.png",
+          "http://i0.hdslb.com/bfs/archive/551a39b7539e64d3b15775295c4b2e13e5513b43.png",
+          "http://i0.hdslb.com/bfs/archive/572945562c8f04437564ba37083f1c2c5ca9432b.png",
+          "http://i0.hdslb.com/bfs/archive/5c15009ace7f8bbb22c5b46cee3995525bbd9ed0.png",
+          "http://i0.hdslb.com/bfs/archive/5d5767ed736a2808e7bf9e74a58f1eb5eea963cd.png",
+          "http://i0.hdslb.com/bfs/archive/5df77c1b13f20af22ec9f595f6a83f8b65d469a0.png",
+          "http://i0.hdslb.com/bfs/archive/5f232dbcb590e81dbd3dab6d2c906cff70547841.png",
+          "http://i0.hdslb.com/bfs/archive/5fc84565ab73e716d20cd2f65e0e1de9495d56f8.png",
+          "http://i0.hdslb.com/bfs/archive/6090d5fa7ece2a94de839e7cce4f1e774dae7779.png",
+          "http://i0.hdslb.com/bfs/archive/63bb768caa02a68cb566a838f6f2415f0d1d02d6.png",
+          "http://i0.hdslb.com/bfs/archive/63d7ee88d471786c1af45af86e8cb7f607edf91b.png",
+          "http://i0.hdslb.com/bfs/archive/656df3124c81dd0e19bdc0a3e017091268b3db73.jpg",
+          "http://i0.hdslb.com/bfs/archive/68acfd37a735411ad56b59b3253acc33f94f7046.png",
+          "http://i0.hdslb.com/bfs/archive/6f629bd0dcd71d7b9911803f8e4f94fd0e5b4bfd.png",
+          "http://i0.hdslb.com/bfs/archive/734a3b610a953df398bbe6d787944514dcd94a46.png",
+          "http://i0.hdslb.com/bfs/archive/7400e63e28ab9933a3fa8adb3bd63e3a20911641.png",
+          "http://i0.hdslb.com/bfs/archive/7ca840cf1d887a45ee1ef441ab57845bf26ef5fa.png",
+          "http://i0.hdslb.com/bfs/archive/7f4fa86d99bf3814bf10f8ee5d6c8c9db6e931c8.png",
+          "http://i0.hdslb.com/bfs/archive/8385323c6acde52e9cd52514ae13c8b9481c1a16.png",
+          "http://i0.hdslb.com/bfs/archive/86dfbe5fa32f11a8588b9ae0fccb77d3c27cedf6.png",
+          "http://i0.hdslb.com/bfs/archive/873e3c16783fe660b111c02ebc4c50279cb5db57.png",
+          "http://i0.hdslb.com/bfs/archive/884a644c6bb4b8bb16f9746ef35fbaba396e0b8c.png",
+          "http://i0.hdslb.com/bfs/archive/8eb0bf53223544526bf99ec6f636758e2afed503.png",
+          "http://i0.hdslb.com/bfs/archive/93dae0f0fb2c9887effb2840800d5b639be69351.png",
+          "http://i0.hdslb.com/bfs/archive/94539249e59621214f7dc1226cf38a2b8fe4c64f.png",
+          "http://i0.hdslb.com/bfs/archive/95acf71eacc1cf1fa542d0dcbf3480bafaa6005c.png",
+          "http://i0.hdslb.com/bfs/archive/97acb2d8dec09b296a38f7f7093d651947d13b91.png",
+          "http://i0.hdslb.com/bfs/archive/9b3bb8cfc8d87809ffa409bc65def8d8c3eaf72b.png",
+          "http://i0.hdslb.com/bfs/archive/9c88ce1adaecf31e27121bdbb5a29824d655d0a6.png",
+          "http://i0.hdslb.com/bfs/archive/9d1c0985b9d0e2da2c2f919cc2ee0e36ea41fd90.png",
+          "http://i0.hdslb.com/bfs/archive/a0c0e133644c47d6263cf24cf8364e2106c102c3.png",
+          "http://i0.hdslb.com/bfs/archive/a54a8009116cb896e64ef14dcf50e5cade401e00.png",
+          "http://i0.hdslb.com/bfs/archive/a879489af0406067c39940316396ae63aeefe088.png",
+          "http://i0.hdslb.com/bfs/archive/a93687a7f29da88ee375109389b0634412847bd1.png",
+          "http://i0.hdslb.com/bfs/archive/a9bcb4cb7e216c2ea28ba3dc10acd2d210f739bd.png",
+          "http://i0.hdslb.com/bfs/archive/aa3a13c287e4d54a62b75917dd9970a3cde472e1.png",
+          "http://i0.hdslb.com/bfs/archive/ae18624fd2a7bdda6d95ca606d5e4cf2647bfa4d.png",
+          "http://i0.hdslb.com/bfs/archive/b4f621f268c1f9eda501805135f132aa9498b0ba.png",
+          "http://i0.hdslb.com/bfs/archive/c4a42b0d7df5e4eed9fa0980445f45fff6903c5c.png",
+          "http://i0.hdslb.com/bfs/archive/c5da2d170056227118594ab2c70d40ad9d0eed5c.png",
+          "http://i0.hdslb.com/bfs/archive/c794e8220a8cbe3d83b83e76e753c57df67b036a.png",
+          "http://i0.hdslb.com/bfs/archive/d260e72fb98251dabe4f64858f65cc697a71587e.png",
+          "http://i0.hdslb.com/bfs/archive/d3aad2d07538d2d43805f1fa14a412d7a45cc861.png",
+          "http://i0.hdslb.com/bfs/archive/d43047538e72c9ed8fd8e4e34415fbe3a4f632cb.png",
+          "http://i0.hdslb.com/bfs/archive/d5bb279936dbe661f958683231566214056987b2.png",
+          "http://i0.hdslb.com/bfs/archive/d79b19d983067a1b91614e830a7100c05204a821.png",
+          "http://i0.hdslb.com/bfs/archive/de39fc8899204a4e5abaab68fa4bd604068ce124.png",
+          "http://i0.hdslb.com/bfs/archive/de50290b11c65108eb70766fa887032b948d2e4b.png",
+          "http://i0.hdslb.com/bfs/archive/e5106aa688dc729e7f0eafcbb80317feb54a43bd.png",
+          "http://i0.hdslb.com/bfs/archive/e6b66a76eb07f2acffd00b8f8c1cc0ff57e75e53.png",
+          "http://i0.hdslb.com/bfs/archive/e932404f2ee62e075a772920019e9fbdb4b5656a.png",
+          "http://i0.hdslb.com/bfs/archive/ed4f676e8c1f1029b8e37e2f567875b682e632ce.png",
+          "http://i0.hdslb.com/bfs/archive/eeaf83fb7157000776dd93f61702a049f56801d3.png",
+          "http://i0.hdslb.com/bfs/archive/efb691127ea5b547b64431a59b27b278d6803172.png",
+          "http://i0.hdslb.com/bfs/archive/f416634e361824e74a855332b6ff14e2e7c2e082.png",
+          "http://i0.hdslb.com/bfs/archive/f87bb34913e8f7eeef216aba813961c47117e783.png",
+          "http://i0.hdslb.com/bfs/archive/f90bb1ef59630ad9765486c6088a4944b96e88a3.png",
+          "http://i0.hdslb.com/bfs/archive/f96bfd9ffea2e51443aed44dba6d76b7b34891c8.png",
+          "http://i0.hdslb.com/bfs/feed-admin/01f9b3f8ed61a4e59af693da9fcd38fc342ee7e5.png",
+          "http://i0.hdslb.com/bfs/feed-admin/0f5e21f08616f9c02d706433ba1c00bd5b889c7b.png",
+          "http://i0.hdslb.com/bfs/feed-admin/1515d944550494abf81b552a84484dce80287242.png",
+          "http://i0.hdslb.com/bfs/feed-admin/180f089fd2debb522919b22e08546cf5bc279026.png",
+          "http://i0.hdslb.com/bfs/feed-admin/1903c6f1dc881ed4c459ab337767fd8436cda159.png",
+          "http://i0.hdslb.com/bfs/feed-admin/30636aa60e594550ec47422e3875b4345e7d6017.png",
+          "http://i0.hdslb.com/bfs/feed-admin/325609d2b6059f278683d773636bf48681da9d6c.png",
+          "http://i0.hdslb.com/bfs/feed-admin/34e8faea00b3dd78977266b58d77398b0ac9410b.png",
+          "http://i0.hdslb.com/bfs/feed-admin/367204ba56004b1a78211ba27eefbf5b4cc53a35.png",
+          "http://i0.hdslb.com/bfs/feed-admin/38beac42189ad4d838d20259a5b2cdfd302fef40.png",
+          "http://i0.hdslb.com/bfs/feed-admin/3ad73f45adfdeb999bb11a306dc8c8e169b426d9.png",
+          "http://i0.hdslb.com/bfs/feed-admin/48e17ccd0ce0cfc9c7826422d5e47ce98f064c2a.png",
+          "http://i0.hdslb.com/bfs/feed-admin/4a687a86b49feea68d423fd1bf2c461acfe59b70.png",
+          "http://i0.hdslb.com/bfs/feed-admin/4e5188d8390754655dee0fdfd90c1088da3cdf90.png",
+          "http://i0.hdslb.com/bfs/feed-admin/55c3c112f4885adc6cce0b4b94149409fd1c147b.png",
+          "http://i0.hdslb.com/bfs/feed-admin/569a9178aa707f2f2494e34bb6eb1d9d14bd9a7b.png",
+          "http://i0.hdslb.com/bfs/feed-admin/56a67fa38d8d7378ab4154307d26cffce2d1ae3f.png",
+          "http://i0.hdslb.com/bfs/feed-admin/5bc5a1aa8dd4bc5d6f5222d29ebaca9ef9ce37de.png",
+          "http://i0.hdslb.com/bfs/feed-admin/68b1625cef3a8315d6fe3fbfd2a8b06c905f323a.png",
+          "http://i0.hdslb.com/bfs/feed-admin/6acb0cb1f719703c62eb443ba6cf3abfc51164ab.png",
+          "http://i0.hdslb.com/bfs/feed-admin/7801a6180fb67cf5f8ee05a66a4668e49fb38788.png",
+          "http://i0.hdslb.com/bfs/feed-admin/90f5920ac351da19c6451757ad71704fcea8192b.png",
+          "http://i0.hdslb.com/bfs/feed-admin/97276c5df099e516946682edf4ef10dc6b18c7dc.png",
+          "http://i0.hdslb.com/bfs/feed-admin/99366a6ea47d7790f57699112bc1d0c6d5f0d302.png",
+          "http://i0.hdslb.com/bfs/feed-admin/9f3303b20e12ac874c379da09bca9ce4d0b2f88c.png",
+          "http://i0.hdslb.com/bfs/feed-admin/a2139eb7b1ac17c12fa26aff70efe5852195c53d.png",
+          "http://i0.hdslb.com/bfs/feed-admin/a7d52c532beaedbec7c40883788b5d9c8adf96be.png",
+          "http://i0.hdslb.com/bfs/feed-admin/a943016e8bef03222998b4760818894ba2bd5c80.png",
+          "http://i0.hdslb.com/bfs/feed-admin/a9be4fa50ea4772142c1fc7992cde28294d63021.png",
+          "http://i0.hdslb.com/bfs/feed-admin/c25cabacb40e9df2ccf54c327350e1afc4ae2f8c.png",
+          "http://i0.hdslb.com/bfs/feed-admin/d0ad3c04df2253bfe0261cadd7adca1f1433eb50.png",
+          "http://i0.hdslb.com/bfs/feed-admin/d20dfed3b403c895506b1c92ecd5874abb700c01.png",
+          "http://i0.hdslb.com/bfs/feed-admin/d7255968066cef435370b18e87bdf3ac62d2bc14.png",
+          "http://i0.hdslb.com/bfs/feed-admin/d89a76f987820ffa3c7d5c62789ebd784c68ac07.png",
+          "http://i0.hdslb.com/bfs/feed-admin/e1471740130a08a48b02a4ab29ed9d5f2281e3bf.png",
+          "http://i0.hdslb.com/bfs/feed-admin/f95dfa31c793c857af6e7b65b5387a05f30d31ba.png",
+          "http://i0.hdslb.com/bfs/feed-admin/fdd7f676030c6996d36763a078442a210fc5a8c0.png",
+          "http://www.example.com",
+          "https://github.com/Biliverse/Enhanced/raw/main/src/assets/icon_rounded.png",
+          "https://github.com/nodeca/pako",
+          "https://github.com/timostamm/protobuf-ts/blob/v1.0.8/MANUAL.md#bigint-support",
+          "https://i0.hdslb.com/bfs/app/05c06713a99f0a1cd4e7a9e93efc764b4a7db334.png",
+          "https://i0.hdslb.com/bfs/app/0747e4e4bc7f94e45c0861e7d8b4de0ff4e896c2.png",
+          "https://i0.hdslb.com/bfs/app/093ec78b5a7b363fbdc26cef6381d8911ecd0b22.png",
+          "https://i0.hdslb.com/bfs/app/09573a665a17a60f11aa3e0efe300d3957db0d2a.png",
+          "https://i0.hdslb.com/bfs/app/0f174e1627b29bf897c60ba5068bc00265dc9951.png",
+          "https://i0.hdslb.com/bfs/app/0f657fc9754b0af3b300523597b376a0c59f9df7.png",
+          "https://i0.hdslb.com/bfs/app/17c8747c8fc2ae7d9a9d2e5bed33273b5e54319c.png",
+          "https://i0.hdslb.com/bfs/app/1912f74143f4a054f971db3dc594cade9cf7cd53.png",
+          "https://i0.hdslb.com/bfs/app/2346c58247703341cbf71490271e669ca369194d.png",
+          "https://i0.hdslb.com/bfs/app/238dbdf0342b89c52793039da035b12e6d31b44e.png",
+          "https://i0.hdslb.com/bfs/app/24273b257608d65d88048a399d3f6d63380aea81.png",
+          "https://i0.hdslb.com/bfs/app/26466b52dab018988634b43d6ce42953864c3317.png",
+          "https://i0.hdslb.com/bfs/app/29826b70f8bba851f611e02911a93c8be0fab887.png",
+          "https://i0.hdslb.com/bfs/app/2a6993417a39de6757db4f97bf80265fc5222112.png",
+          "https://i0.hdslb.com/bfs/app/2a718a470e72a63f1751dfd65a21586fd7f3fa1b.png",
+          "https://i0.hdslb.com/bfs/app/3c2f00abc8c6272effd4d7039d344b4c55336d65.png",
+          "https://i0.hdslb.com/bfs/app/41b31a3d4d775d864724975f4d1f265230b431c1.png",
+          "https://i0.hdslb.com/bfs/app/57d63bc4142ae1da69b1e8bf9a401f64a6d755b1.png",
+          "https://i0.hdslb.com/bfs/app/5adb29e49944552880f4bfcaa44d979b43ac979d.png",
+          "https://i0.hdslb.com/bfs/app/5f955448513c0179ac61ea40d82c4ad20ede22c5.png",
+          "https://i0.hdslb.com/bfs/app/616d1ac7ed04973eb0a2ee2621f2aaa9957b486f.png",
+          "https://i0.hdslb.com/bfs/app/63c39b588dec93c46c2452941c8d19600d5ae428.png",
+          "https://i0.hdslb.com/bfs/app/6b93058ade817fb2b14b7e7b9c17ac8a7c2f3ae4.png",
+          "https://i0.hdslb.com/bfs/app/73e9db5ba181fecf06bc717a666cc5a95d0f3102.png",
+          "https://i0.hdslb.com/bfs/app/7b312edc2929538cfc4b0f240c8edc19cbb1aad4.png",
+          "https://i0.hdslb.com/bfs/app/812a9fe834076e487a0892dcd00db3c77e92f500.png",
+          "https://i0.hdslb.com/bfs/app/83735a2cd10e365a85c6b6b6631be0500dba31ac.png",
+          "https://i0.hdslb.com/bfs/app/8417230e12b25e67b76f503acc58fd215ce812d0.png",
+          "https://i0.hdslb.com/bfs/app/87aaea3f8ffabc9ad3d434f2bf6dc09192207a21.png",
+          "https://i0.hdslb.com/bfs/app/8af80abfd90d70c2293ebce415f52c758f3168c2.png",
+          "https://i0.hdslb.com/bfs/app/92e7b36c3bd10c850e8a2ba85d19566937751540.png",
+          "https://i0.hdslb.com/bfs/app/9c41509bf505a204b58c9ba8004a0b41557ead06.png",
+          "https://i0.hdslb.com/bfs/app/b1f1f105479640fd9a8d9f80286dcb76c59230b5.png",
+          "https://i0.hdslb.com/bfs/app/bc2b52b81b2e279e9091ba73a008286fd96899f5.png",
+          "https://i0.hdslb.com/bfs/app/bc37217c3e1fb340c354622f7982b1fd5fd4c3a4.png",
+          "https://i0.hdslb.com/bfs/app/c26ddc8a04f8bdd87cb1c2abafbf7d8adaeca7f5.png",
+          "https://i0.hdslb.com/bfs/app/c6fb48c18cf8399644c4ee709fc8979952f698c9.png",
+          "https://i0.hdslb.com/bfs/app/c84dab04b277fdc6d6b40272cf3f9279d9463a7a.png",
+          "https://i0.hdslb.com/bfs/app/d201464bc5406a2cdf9e25c20fa86577da2b16f4.png",
+          "https://i0.hdslb.com/bfs/app/d648ca9614551a053f7d67418d9301da3cacd56d.png",
+          "https://i0.hdslb.com/bfs/app/d78adc96c54bf604dacbf48dddaab8b28c60c350.png",
+          "https://i0.hdslb.com/bfs/app/d7d02701405c8ea5aa9e951e4920fdacb169854a.png",
+          "https://i0.hdslb.com/bfs/app/d94cca46f64e6011417c9f12436221d54073355f.png",
+          "https://i0.hdslb.com/bfs/app/dc27539ab509fe82e0502ba99636293113d63f4b.png",
+          "https://i0.hdslb.com/bfs/app/e52ed0d89fb326a362d9b7d59a4140ddb2d15221.png",
+          "https://i0.hdslb.com/bfs/app/efa9bb08dda98aef6799dcde63a3fad14c27da5c.png",
+          "https://i0.hdslb.com/bfs/app/f918bfbeaffca05a0d92f158ccc9dd251e33d467.png",
+          "https://i0.hdslb.com/bfs/archive/1b0ac7eafd51b03a0dc5b2390eec2fbffb25adf7.png",
+          "https://i0.hdslb.com/bfs/archive/689ed56f5b8b9bd26a90b20c52d464ebc0156185.png",
+          "https://i0.hdslb.com/bfs/archive/e5106aa688dc729e7f0eafcbb80317feb54a43bd.png",
+          "https://i0.hdslb.com/bfs/feed-admin/90f5920ac351da19c6451757ad71704fcea8192b.png",
+          "https://i0.hdslb.com/bfs/legacy/59bf32e258af044a47badb39f3093286d92eb6d3.png",
+          "https://i0.hdslb.com/bfs/legacy/758e797b35c08b9b0e0a77cfa9e6040b5be366bf.png",
+          "https://i0.hdslb.com/bfs/legacy/97a52b64cbd8c099d6520c6be57006c954ec0f5c.png",
+          "https://i0.hdslb.com/bfs/legacy/d71e70e1bfcb7b27ffe88e6cb82868c68b084464.png",
+          "https://live.bilibili.com/activity/live-activity-full/activity_center/mobile.html?is_live_webview=1",
+          "https://live.bilibili.com/p/html/live-anchor-galaxy/task_center/?source_event=16&week_live_btn=1&is_live_full_webview=1#/",
+          "https://live.bilibili.com/p/html/live-app-anchor-center/index.html?is_live_webview=1#/",
+          "https://live.bilibili.com/p/html/live-app-center/index.html?is_live_webview=1&foreground=pink&background=white",
+          "https://love.bilibili.com/h5/?navhide=1&c=1",
+          "https://m.bilibili.com/cheese/home?navhide=1",
+          "https://m.bilibili.com/cheese/home?navhide=1&native.theme=1&night=0&spm_id_from=traffic.channel-square-category.0.0&csource=Channel_class",
+          "https://m.bilibili.com/cheese/mine?navhide=1&native.theme=1&night=0&spm_id_from=main.my-information.0.0.pv&csource=Me_myclass",
+          "https://mall.bilibili.com/neul-next/index.html?page=mall-up_market&noTitleBar=1&msource=js_subarea",
+          "https://member.bilibili.com/york/data-center?navhide=1&from=profile",
+          "https://member.bilibili.com/york/mission-center?navhide=1",
+          "https://music.bilibili.com/h5/music-center?-Abrowser=live&is_live_webview=1&hybrid_set_header=2",
+          "https://www.bilibili.com/blackboard/dynamic/169422",
+          "https://www.bilibili.com/blackboard/dynamic/306424",
+          "https://www.bilibili.com/blackboard/era/LqwJ5qsaKiEE0yj8.html?auto_media_playback=1",
+          "https://www.bilibili.com/blackboard/era/reward-activity-list-page.html#/",
+          "https://www.bilibili.com/blackboard/redpack/activity-8SX5lYqUj.html?from=wode",
+          "https://www.bilibili.com/blackboard/x/activity-tougao-h5/all",
+          "https://www.bilibili.com/blackroom",
+          "https://www.bilibili.com/h5/game/home?navhide=1",
+          "https://www.bilibili.com/h5/mall/home?navhide=1&f_source=shop",
+          "https://www.bilibili.com/h5/match/data/home?navhide=1",
+          "https://www.bilibili.com/h5/mooc?navhide=1",
+          "https://www.bilibili.com/h5/musicplus?navhide=1",
+          "https://www.bilibili.com/h5/pangu/gat?navhide=1",
+          "https://www.bilibili.com/h5/teenagers/home?navhide=1",
+          "https://www.bilibili.com/h5/vlog?from=2"
+        ],
+        "allowed_domains": [
+          "app.biliapi.net",
+          "app.bilibili.com",
+          "bilibili.app",
+          "github.com",
+          "grpc.biliapi.net",
+          "home.top",
+          "i0.hdslb.com",
+          "live.bilibili.com",
+          "love.bilibili.com",
+          "m.bilibili.com",
+          "mall.bilibili.com",
+          "member.bilibili.com",
+          "music.bilibili.com",
+          "tab.top",
+          "www.bilibili.com",
+          "www.example.com"
+        ],
+        "max_api_counts": {
+          "$httpClient": 0,
+          "$task.fetch": 0,
+          "$persistentStore": 3,
+          "$prefs": 4,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 5,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        },
+        "allowed_schemes": [
+          "bilibili",
+          "activity"
+        ]
+      }
+    },
+    {
+      "id": "bilibili-enhanced-icon",
+      "type": "binary_image",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/Biliverse/Enhanced/main/src/assets/icon_rounded.png",
+      "local_path": "assets/icons/BiliBili.Enhanced.png",
+      "policy": {
+        "format": "png",
+        "max_bytes": 500000
+      }
+    },
+    {
+      "id": "dualsubs-universal-module",
+      "type": "sgmodule",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "modules/app/DualSubs.Universal.sgmodule",
+      "policy": {
+        "allowed_sections": [
+          "Script",
+          "MITM"
+        ],
+        "require_mitm_append": true,
+        "allowed_mitm_hostnames": [
+          "*.media.dssott.com",
+          "*.media.starott.com",
+          "*.prod.dssedge.com",
+          "atv-ps-fe.primevideo.com",
+          "*.pv-cdn.net",
+          "*.aiv-cdn.net",
+          "*avodhlss3ww-a.akamaihd.net",
+          "cf-timedtext.aux.pv-cdn.net",
+          "d1v5ir2lpwr8os.cloudfront.net",
+          "d22qjgkvxw22r6.cloudfront.net",
+          "d25xi40x97liuc.cloudfront.net",
+          "d27xxe7juh1us6.cloudfront.net",
+          "dmqdd6hw24ucf.cloudfront.net",
+          "*.prod.media.max.com",
+          "*.prd.media.max.com",
+          "*.prod.media.h264.io",
+          "*.prd.media.h264.io",
+          "*.e.hbo",
+          "manifests.api.hbo.com",
+          "manifests.v2.api.hbo.com",
+          "*.hbomaxcdn.com",
+          "vodmanifest.hulustream.com",
+          "manifest-dp.hulustream.com",
+          "assets.huluim.com",
+          "assetshuluimcom-a.akamaihd.net",
+          "*.pplus.paramount.tech",
+          "*-pplus.cbs.com",
+          "vod-*.cbsaavideo.com",
+          "vod-*.cbsivideo.com",
+          "*.airspace-*.cbsivideo.com",
+          "cc.cbs.com",
+          "content-discovery.uplynk.com",
+          "dplus-ph-prod-vod.akamaized.net",
+          "dplus-ph-google-v2.prod-vod.h264.io",
+          "*.cdn.peacocktv.com",
+          "*-vod.fubo.tv",
+          "hls.ted.com",
+          "vod-*.live.cf.md.bbci.co.uk",
+          "vod-*-live.akamaized.net",
+          "api.britbox.com",
+          "*.content.britbox.co.uk",
+          "mecdn?.starz.com",
+          "ssaimanifest.prod.boltdns.net",
+          "amcplus-?.akamaized.net",
+          "redirector.playback.*.prod.deploys.brightcove.com",
+          "ap-hls-vod.dynamic.showtime.com",
+          "ap-hls-vod.cdn?.showtime.com",
+          "*.cssott.com",
+          "manifest-viki.viki.io",
+          "api.viki.io",
+          "epixhls.akamaized.net",
+          "*.live.epix.services",
+          "media-production.nebula.app",
+          "*.prd.pluto.tv",
+          "*.plutotv.net",
+          "*.mubicdn.net"
+        ],
+        "allowed_script_types": [
+          "http-response"
+        ],
+        "allowed_script_paths": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/dualsubs/manifest.response.js",
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/dualsubs/composite.response.js",
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/dualsubs/translate.response.js"
+        ],
+        "allowed_icon_urls": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/DualSubs.Universal.png"
+        ],
+        "allowed_pattern_domains": [
+          "dssott",
+          "starott",
+          "dssedge",
+          "primevideo.com",
+          "pv-cdn.net",
+          "aiv-cdn.net",
+          "akamaihd.net",
+          "cloudfront.net",
+          "h264.io",
+          "max.com",
+          ".e.hbo",
+          "api.hbo.com",
+          "hbomaxcdn.com",
+          "hulustream.com",
+          "huluim.com",
+          "paramount.tech",
+          "cbsaavideo",
+          "cbsivideo",
+          "cbs.com",
+          "uplynk.com",
+          "akamaized.net",
+          "peacocktv.com",
+          "fubo.tv",
+          "ted.com",
+          "bbci.co.uk",
+          "britbox.co.uk",
+          "britbox.com",
+          "starz.com",
+          "boltdns.net",
+          "brightcove.com",
+          "showtime.com",
+          "cssott.com",
+          "viki.io",
+          "epix.services",
+          "nebula.app",
+          "pluto.tv",
+          "plutotv.net",
+          "mubicdn.net"
+        ]
+      }
+    },
+    {
+      "id": "dualsubs-netflix-module",
+      "type": "sgmodule",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "modules/app/DualSubs.Netflix.sgmodule",
+      "policy": {
+        "allowed_sections": [
+          "Script",
+          "MITM"
+        ],
+        "require_mitm_append": true,
+        "allowed_mitm_hostnames": [
+          "*.oca.nflxvideo.net"
+        ],
+        "allowed_script_types": [
+          "http-response"
+        ],
+        "allowed_script_paths": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/dualsubs/translate.response.js"
+        ],
+        "allowed_icon_urls": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/DualSubs.Netflix.png"
+        ],
+        "allowed_pattern_domains": [
+          "oca.nflxvideo.net"
+        ]
+      }
+    },
+    {
+      "id": "dualsubs-spotify-module",
+      "type": "sgmodule",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "modules/app/DualSubs.Spotify.sgmodule",
+      "policy": {
+        "allowed_sections": [
+          "Script",
+          "MITM"
+        ],
+        "require_mitm_append": true,
+        "allowed_mitm_hostnames": [
+          "api.spotify.com",
+          "spclient.wg.spotify.com",
+          "*-spclient.spotify.com"
+        ],
+        "allowed_script_types": [
+          "http-request",
+          "http-response"
+        ],
+        "allowed_script_paths": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/dualsubs/spotify.request.js",
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/dualsubs/spotify.response.js",
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/dualsubs/translate.response.js",
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/dualsubs/external.lyrics.response.js"
+        ],
+        "allowed_icon_urls": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/DualSubs.Spotify.png"
+        ],
+        "allowed_pattern_domains": [
+          "spotify.com"
+        ]
+      }
+    },
+    {
+      "id": "dualsubs-manifest-js",
+      "type": "script_js",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "scripts/dualsubs/manifest.response.js",
+      "policy": {
+        "max_bytes": 90000,
+        "max_growth_bytes": 30000,
+        "allowed_urls": [
+          "http://www.example.com"
+        ],
+        "allowed_domains": [
+          "www.example.com"
+        ],
+        "max_api_counts": {
+          "$httpClient": 1,
+          "$task.fetch": 0,
+          "$persistentStore": 3,
+          "$prefs": 4,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 0,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
+      }
+    },
+    {
+      "id": "dualsubs-composite-js",
+      "type": "script_js",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "scripts/dualsubs/composite.response.js",
+      "policy": {
+        "max_bytes": 100000,
+        "max_growth_bytes": 30000,
+        "allowed_urls": [
+          "http://www.example.com"
+        ],
+        "allowed_domains": [
+          "www.example.com"
+        ],
+        "max_api_counts": {
+          "$httpClient": 1,
+          "$task.fetch": 0,
+          "$persistentStore": 3,
+          "$prefs": 4,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 2,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
+      }
+    },
+    {
+      "id": "dualsubs-translate-js",
+      "type": "script_js",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "scripts/dualsubs/translate.response.js",
+      "policy": {
+        "max_bytes": 180000,
+        "max_growth_bytes": 50000,
+        "allowed_urls": [
+          "http://www.example.com",
+          "https://api-free.deepl.com",
+          "https://api.cognitive.microsofttranslator.com",
+          "https://api.cognitive.microsofttranslator.us",
+          "https://api.deepl.com",
+          "https://api.translator.azure.cn",
+          "https://clients5.google.com/translate_a/t?client=dict-chrome-ex",
+          "https://fanyi-api.baidu.com/api/trans/vip/language",
+          "https://github.com/timostamm/protobuf-ts/blob/v1.0.8/MANUAL.md#bigint-support",
+          "https://openapi.youdao.com/api",
+          "https://translate.google.com",
+          "https://translate.google.com/translate_a/single?client=it&dt=qca&dt=t&dt=rmt&dt=bd&dt=rms&dt=sos&dt=md&dt=gt&dt=ld&dt=ss&dt=ex&otf=2&dj=1&hl=en&ie=UTF-8&oe=UTF-8",
+          "https://translate.googleapis.com/translate_a/single?client=gtx&dj=1&source=bubble&dt=t&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&dt=t&dt=at",
+          "https://translate.googleapis.com/translate_a/single?client=gtx&dt=t",
+          "https://translation.googleapis.com"
+        ],
+        "allowed_domains": [
+          "api-free.deepl.com",
+          "api.cognitive.microsofttranslator.com",
+          "api.cognitive.microsofttranslator.us",
+          "api.deepl.com",
+          "api.translator.azure.cn",
+          "clients5.google.com",
+          "fanyi-api.baidu.com",
+          "github.com",
+          "openapi.youdao.com",
+          "translate.google.com",
+          "translate.googleapis.com",
+          "translation.googleapis.com",
+          "www.example.com"
+        ],
+        "max_api_counts": {
+          "$httpClient": 1,
+          "$task.fetch": 0,
+          "$persistentStore": 3,
+          "$prefs": 4,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 4,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
+      }
+    },
+    {
+      "id": "dualsubs-external-lyrics-js",
+      "type": "script_js",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "scripts/dualsubs/external.lyrics.response.js",
+      "policy": {
+        "max_bytes": 150000,
+        "max_growth_bytes": 40000,
+        "allowed_urls": [
+          "https://c.y.qq.com",
+          "https://c.y.qq.com/cgi-bin/musicu.fcg",
+          "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg",
+          "https://github.com/timostamm/protobuf-ts/blob/v1.0.8/MANUAL.md#bigint-support",
+          "https://lyric.music.qq.com",
+          "https://music.163.com",
+          "https://music.163.com/api/cloudsearch/pc",
+          "https://music.163.com/api/song/lyric"
+        ],
+        "allowed_domains": [
+          "c.y.qq.com",
+          "github.com",
+          "lyric.music.qq.com",
+          "music.163.com"
+        ],
+        "max_api_counts": {
+          "$httpClient": 1,
+          "$task.fetch": 0,
+          "$persistentStore": 3,
+          "$prefs": 4,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 0,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
+      }
+    },
+    {
+      "id": "dualsubs-spotify-request-js",
+      "type": "script_js",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "scripts/dualsubs/spotify.request.js",
+      "policy": {
+        "max_bytes": 40000,
+        "max_growth_bytes": 15000,
+        "allowed_urls": [
+          "https://api.spotify.com/v1/tracks?ids="
+        ],
+        "allowed_domains": [
+          "api.spotify.com"
+        ],
+        "max_api_counts": {
+          "$httpClient": 1,
+          "$task.fetch": 0,
+          "$persistentStore": 3,
+          "$prefs": 4,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 0,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
+      }
+    },
+    {
+      "id": "dualsubs-spotify-response-js",
+      "type": "script_js",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "scripts/dualsubs/spotify.response.js",
+      "policy": {
+        "max_bytes": 120000,
+        "max_growth_bytes": 40000,
+        "allowed_urls": [
+          "https://github.com/timostamm/protobuf-ts/blob/v1.0.8/MANUAL.md#bigint-support"
+        ],
+        "allowed_domains": [
+          "github.com",
+          "type.googleapis.com"
+        ],
+        "max_api_counts": {
+          "$httpClient": 0,
+          "$task.fetch": 0,
+          "$persistentStore": 3,
+          "$prefs": 4,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 0,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
+      }
+    },
+    {
+      "id": "dualsubs-universal-icon",
+      "type": "binary_image",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/DualSubs/Universal/main/src/assets/icon_rounded.png",
+      "local_path": "assets/icons/DualSubs.Universal.png",
+      "policy": {
+        "format": "png",
+        "max_bytes": 500000
+      }
+    },
+    {
+      "id": "dualsubs-netflix-icon",
+      "type": "binary_image",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/DualSubs/Netflix/main/src/assets/icon_rounded.png",
+      "local_path": "assets/icons/DualSubs.Netflix.png",
+      "policy": {
+        "format": "png",
+        "max_bytes": 500000
+      }
+    },
+    {
+      "id": "dualsubs-spotify-icon",
+      "type": "binary_image",
+      "sync": true,
+      "upstream": "https://raw.githubusercontent.com/DualSubs/Spotify/main/src/assets/icon_rounded.png",
+      "local_path": "assets/icons/DualSubs.Spotify.png",
+      "policy": {
+        "format": "png",
+        "max_bytes": 500000
+      }
+    },
+    {
+      "id": "url-cleaner-module",
+      "type": "sgmodule",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "modules/web/URLCleaner.sgmodule",
+      "policy": {
+        "allowed_sections": [
+          "Script",
+          "MITM"
+        ],
+        "require_mitm_append": true,
+        "allowed_mitm_hostnames": [
+          "link.zhihu.com",
+          "link.juejin.cn",
+          "link.csdn.net",
+          "www.jianshu.com",
+          "www.douban.com",
+          "sspai.com",
+          "www.oschina.net",
+          "www.yuque.com",
+          "gitee.com",
+          "weibo.cn",
+          "c.pc.qq.com",
+          "docs.qq.com",
+          "weixin110.qq.com",
+          "www.youtube.com",
+          "m.youtube.com",
+          "youtu.be",
+          "out.reddit.com",
+          "steamcommunity.com",
+          "l.facebook.com",
+          "lm.facebook.com",
+          "l.instagram.com",
+          "www.bilibili.com",
+          "m.bilibili.com",
+          "www.zhihu.com",
+          "zhuanlan.zhihu.com",
+          "www.xiaohongshu.com",
+          "www.amazon.com",
+          "x.com",
+          "mobile.x.com",
+          "twitter.com",
+          "www.reddit.com",
+          "old.reddit.com",
+          "www.instagram.com",
+          "www.tiktok.com",
+          "open.spotify.com",
+          "medium.com",
+          "substack.com"
+        ],
+        "allowed_script_types": [
+          "http-request"
+        ],
+        "allowed_script_paths": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/url-cleaner/url_cleaner.js"
+        ],
+        "allowed_icon_urls": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/URLCleaner.png"
+        ],
+        "allowed_pattern_domains": [
+          "zhihu.com",
+          "juejin.cn",
+          "csdn.net",
+          "jianshu.com",
+          "douban.com",
+          "sspai.com",
+          "oschina.net",
+          "yuque.com",
+          "gitee.com",
+          "weibo.cn",
+          "qq.com",
+          "youtube.com",
+          "youtu.be",
+          "reddit.com",
+          "steamcommunity.com",
+          "facebook.com",
+          "instagram.com",
+          "bilibili.com",
+          "xiaohongshu.com",
+          "amazon.com",
+          "x|twitter",
+          "tiktok.com",
+          "spotify.com",
+          "medium.com",
+          "substack.com"
+        ]
+      }
+    },
+    {
+      "id": "url-cleaner-js",
+      "type": "script_js",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "scripts/url-cleaner/url_cleaner.js",
+      "policy": {
+        "max_bytes": 32000,
+        "max_growth_bytes": 12000,
+        "allowed_urls": [],
+        "allowed_domains": [
+          "c.pc.qq.com",
+          "docs.qq.com",
+          "gitee.com",
+          "l.facebook.com",
+          "l.instagram.com",
+          "link.csdn.net",
+          "link.juejin.cn",
+          "link.zhihu.com",
+          "lm.facebook.com",
+          "m.bilibili.com",
+          "m.youtube.com",
+          "medium.com",
+          "mobile.x.com",
+          "old.reddit.com",
+          "open.spotify.com",
+          "out.reddit.com",
+          "sspai.com",
+          "steamcommunity.com",
+          "substack.com",
+          "twitter.com",
+          "weibo.cn",
+          "weixin110.qq.com",
+          "www.amazon.com",
+          "www.bilibili.com",
+          "www.douban.com",
+          "www.instagram.com",
+          "www.jianshu.com",
+          "www.oschina.net",
+          "www.reddit.com",
+          "www.tiktok.com",
+          "www.xiaohongshu.com",
+          "www.youtube.com",
+          "www.yuque.com",
+          "www.zhihu.com",
+          "x.com",
+          "zhuanlan.zhihu.com"
+        ],
+        "max_api_counts": {
+          "$httpClient": 0,
+          "$task.fetch": 0,
+          "$persistentStore": 0,
+          "$prefs": 0,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 0,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
+      }
+    },
+    {
+      "id": "url-cleaner-icon",
+      "type": "binary_image",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "assets/icons/URLCleaner.png",
+      "policy": {
+        "format": "png",
+        "max_bytes": 50000
       }
     }
   ]

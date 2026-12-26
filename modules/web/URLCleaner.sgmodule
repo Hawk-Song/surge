@@ -1,0 +1,23 @@
+#!name=URL 追踪净化与外链直达
+#!desc=本地编写维护的纯本地隐私净化模块（0 外部网络请求、0 存储读写）：1）自动跳过知乎、掘金、CSDN、简书、豆瓣、少数派、开源中国、语雀、Gitee、微博、QQ、腾讯文档、微信提示页、YouTube、Reddit、Steam、Facebook 与 Instagram 的外链中转拦截页并直达目标网址（严格校验 HTTP/HTTPS、防死循环与防内网/钓鱼跳转）；2）在浏览器访问 B 站、YouTube、X/Twitter、知乎、小红书、Amazon、Reddit、Instagram、TikTok、Spotify、Medium、Substack 时自动剥离高置信度追踪参数（utm_*、spm_id_from、vd_source、si、fbclid、gclid 等），同时完整保留功能参数（如小红书 xsec_token/xsec_source、Amazon 规格与返利参数、YouTube 播放进度等）。仅作用于 GET 页面导航，绝不触碰登录/支付/API 请求。
+#!author=Hawk-Song
+#!category=Web 隐私与工具
+#!raw-url=https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/web/URLCleaner.sgmodule
+#!date=2026-12-25
+#!icon=https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/URLCleaner.png
+#!arguments=cleanTracking:true,bypassRedirect:true,debugLog:false
+#!arguments-desc=- cleanTracking：[true, false] 自动剥离常见内容/购物/社交网页 URL 中的追踪与分享归因参数（默认开启）\n- bypassRedirect：[true, false] 自动跳过中外社区/App 的外链确认中转页并一步直达目标地址（默认开启）\n- debugLog：[true, false] 在 Surge 脚本日志中输出净化与直达记录（默认关闭）
+
+[Script]
+# 外链中转拦截页直达（中文社区 + 国际平台）
+url-cleaner-bypass-cn = type=http-request, pattern=^https?:\/\/(?:link\.zhihu\.com\/|link\.juejin\.cn\/|link\.csdn\.net\/|www\.jianshu\.com\/go-wild|www\.douban\.com\/link2\/|sspai\.com\/link|www\.oschina\.net\/action\/GoToLink|www\.yuque\.com\/r\/goto|gitee\.com\/link|weibo\.cn\/sinaurl|c\.pc\.qq\.com\/|docs\.qq\.com\/scenario\/link\.html|weixin110\.qq\.com\/cgi-bin\/mmspamsupport-bin\/newredirectconfirmcgi).*\?, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/url-cleaner/url_cleaner.js, requires-body=false, timeout=5, argument="cleanTracking={{{cleanTracking}}}&bypassRedirect={{{bypassRedirect}}}&debugLog={{{debugLog}}}"
+
+url-cleaner-bypass-intl = type=http-request, pattern=^https?:\/\/(?:www\.youtube\.com\/redirect|out\.reddit\.com\/|steamcommunity\.com\/linkfilter\/|lm?\.facebook\.com\/l\.php|l\.instagram\.com\/).*\?, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/url-cleaner/url_cleaner.js, requires-body=false, timeout=5, argument="cleanTracking={{{cleanTracking}}}&bypassRedirect={{{bypassRedirect}}}&debugLog={{{debugLog}}}"
+
+# 网页 URL 追踪参数净化（仅匹配带 ? 查询串的非敏感内容页，与 Zhihu / YouTube / X / Xiaohongshu 模块零冲突）
+url-cleaner-tracking-cn = type=http-request, pattern=^https?:\/\/(?:(?:www|m)\.bilibili\.com\/(?:video|bangumi|opus|read|space|medialist|list|festival)\/|www\.zhihu\.com\/(?:question\/\d+|p\/\d+|pin\/\d+|zvideo\/\d+|people\/[^/?]+|topic\/\d+|search)\b|zhuanlan\.zhihu\.com\/p\/|www\.xiaohongshu\.com\/(?:explore|discovery\/item|user\/profile)\/)[^?]*\?, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/url-cleaner/url_cleaner.js, requires-body=false, timeout=5, argument="cleanTracking={{{cleanTracking}}}&bypassRedirect={{{bypassRedirect}}}&debugLog={{{debugLog}}}"
+
+url-cleaner-tracking-intl = type=http-request, pattern=^https?:\/\/(?:(?:www|m)\.youtube\.com\/(?:watch|shorts|live|playlist|results)\b|youtu\.be\/|www\.amazon\.com\/(?:[^?]*\/dp\/|dp\/|gp\/product\/|s\b)|(?:(?:www|mobile)\.)?(?:x|twitter)\.com\/(?!i\/api\/)[^/?]+\/status\/|(?:www|old)\.reddit\.com\/r\/|www\.instagram\.com\/(?:p|reel|reels|tv)\/|www\.tiktok\.com\/@|open\.spotify\.com\/(?:track|album|playlist|episode|show|artist)\/|medium\.com\/|substack\.com\/)[^?]*\?, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/url-cleaner/url_cleaner.js, requires-body=false, timeout=5, argument="cleanTracking={{{cleanTracking}}}&bypassRedirect={{{bypassRedirect}}}&debugLog={{{debugLog}}}"
+
+[MITM]
+hostname = %APPEND% link.zhihu.com, link.juejin.cn, link.csdn.net, www.jianshu.com, www.douban.com, sspai.com, www.oschina.net, www.yuque.com, gitee.com, weibo.cn, c.pc.qq.com, docs.qq.com, weixin110.qq.com, www.youtube.com, m.youtube.com, youtu.be, out.reddit.com, steamcommunity.com, l.facebook.com, lm.facebook.com, l.instagram.com, www.bilibili.com, m.bilibili.com, www.zhihu.com, zhuanlan.zhihu.com, www.xiaohongshu.com, www.amazon.com, x.com, mobile.x.com, twitter.com, www.reddit.com, old.reddit.com, www.instagram.com, www.tiktok.com, open.spotify.com, medium.com, substack.com
