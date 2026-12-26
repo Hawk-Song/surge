@@ -40,6 +40,7 @@ export function runSurgeScript(
     argument = "",
     store = new Map(),
     httpClientHandler = null,
+    httpApiHandler = undefined,
     timeoutMs = 1500,
   } = {}
 ) {
@@ -122,11 +123,29 @@ export function runSurgeScript(
       },
     };
 
+    const $httpAPI =
+      httpApiHandler === null
+        ? undefined
+        : (method, apiPath, body, cb) => {
+            queueMicrotask(() => {
+              try {
+                const res =
+                  typeof httpApiHandler === "function"
+                    ? httpApiHandler(method, apiPath, body)
+                    : { requests: [] };
+                cb && cb(res);
+              } catch (_) {
+                cb && cb(null);
+              }
+            });
+          };
+
     const sandbox = {
       $request: request,
       $argument: argument,
       $persistentStore,
       $httpClient,
+      ...($httpAPI !== undefined ? { $httpAPI } : {}),
       $notification: { post: () => {} },
       $environment: { "surge-version": "6.0.0", "surge-build": "3000", system: "iOS", language: "zh-Hans" },
       $script: { name: filename, startTime: new Date(), type: response !== undefined ? "http-response" : "http-request" },
@@ -304,6 +323,10 @@ const SCRIPT_META = {
     mode: "response-binary",
     url: "https://rr1---sn-test.googlevideo.com/initplayback?cpn=abc&rn=1",
   },
+  "scripts/privacy/privacy_dashboard.js": {
+    mode: "generic",
+    argument: "max_items=4&ignore_domains=",
+  },
   "scripts/zhihu/Zhihu.js": {
     mode: "response",
     url: "https://api.zhihu.com/topstory/recommend?limit=10",
@@ -315,8 +338,8 @@ async function main() {
   const failures = [];
   let passed = 0;
 
-  if (files.length < 28) {
-    console.error(`FAIL: expected >= 28 scripts, discovered ${files.length}`);
+  if (files.length < 29) {
+    console.error(`FAIL: expected >= 29 scripts, discovered ${files.length}`);
     process.exit(1);
   }
 
@@ -339,7 +362,14 @@ async function main() {
 
     // 2. Runtime edge-case matrix
     const cases = [];
-    if (meta.mode === "request") {
+    if (meta.mode === "generic") {
+      cases.push(
+        { name: "empty-recent", httpApiHandler: () => ({ requests: [] }) },
+        { name: "null-recent", httpApiHandler: () => null },
+        { name: "malformed-recent", httpApiHandler: () => ({ requests: [null, {}, { URL: 123 }] }) },
+        { name: "missing-http-api", httpApiHandler: null }
+      );
+    } else if (meta.mode === "request") {
       cases.push(
         { name: "empty-req", request: { url: meta.url, method: "GET", headers: {}, body: "" } },
         { name: "malformed-req", request: { url: meta.url, method: "POST", headers: { "content-type": "application/json" }, body: "<<<bad>>>" } }
@@ -371,6 +401,7 @@ async function main() {
           request: tc.request,
           response: tc.response,
           argument: meta.argument || "",
+          httpApiHandler: tc.httpApiHandler,
         });
         if (res.doneCalls < 1) {
           failures.push(`${rel} [${tc.name}]: $done() not called`);

@@ -44,10 +44,10 @@ jobs:
             tools/test_modules_smoke.py \
             tools/test_jq_regression.py
 
-      - name: Run JS runtime smoke tests (all 28 scripts)
+      - name: Run JS runtime smoke tests (all scripts)
         run: node tools/test_scripts_smoke.mjs
 
-      - name: Run JS behavioral regression tests (all 15 JS-backed modules)
+      - name: Run JS behavioral regression tests (all JS-backed modules)
         run: node tools/test_modules_regression.mjs
 
       - name: Run ReDoS & performance budget benchmark check

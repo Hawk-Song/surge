@@ -302,6 +302,55 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
         self.assertTrue(any(p.search("https://edith.rnote.com/api/sns/v6/homefeed?a=1") for p in xhs_pats))
         self.assertFalse(any(p.search("https://edith.xiaohongshu.com/api/sns/v1/note/detailfeed/preload?a=1") for p in xhs_pats))
 
+    # ------------------------------------------------------------------
+    # 8. modules/PrivacyMonitor.sgmodule & modules/PrivacyDashboard.sgmodule
+    # ------------------------------------------------------------------
+    def test_08_privacy_monitor_and_dashboard_modules(self) -> None:
+        pm = load_module("modules/PrivacyMonitor.sgmodule")
+        self.assertEqual(set(pm["sections"].keys()), {"Rule"})
+        rules = [line for _, line in pm["sections"]["Rule"]]
+        self.assertGreaterEqual(len(rules), 80)
+
+        # Must preserve core map web/tile services (zero false-positive blocks)
+        rule_domains = {line.split(",", 2)[1].strip().lower() for line in rules if "," in line}
+        for safe_map in ("restapi.amap.com", "m.amap.com", "map.baidu.com", "map.qq.com", "apple.com"):
+            self.assertNotIn(safe_map, rule_domains, f"PrivacyMonitor must not block normal map/core host {safe_map}")
+
+        # Must cover core LBS, Risk/Fingerprint, and Telemetry SDKs
+        for expected in (
+            "apilocate.amap.com",
+            "loc.map.baidu.com",
+            "lbs.map.qq.com",
+            "fengkongcloud.com",
+            "tongdun.net",
+            "getui.com",
+            "jpush.cn",
+            "umeng.com",
+            "sensorsdata.cn",
+            "log.snssdk.com",
+            "gm.mmstat.com",
+        ):
+            self.assertIn(expected, rule_domains)
+
+        # Every notify==true rule must have a matching silent notify!=true counterpart
+        notify_on = [l.split(",", 2)[1].strip() for l in rules if "'{{{notify}}}' == 'true'" in l]
+        notify_off = [l.split(",", 2)[1].strip() for l in rules if "'{{{notify}}}' != 'true'" in l]
+        self.assertEqual(sorted(notify_on), sorted(notify_off))
+        self.assertGreaterEqual(len(notify_on), 30)
+
+        # PrivacyDashboard: Panel + generic Script, zero MITM
+        pd = load_module("modules/PrivacyDashboard.sgmodule")
+        self.assertEqual(set(pd["sections"].keys()), {"Panel", "Script"})
+        self.assertEqual(len(pd["sections"]["Panel"]), 1)
+        self.assertEqual(len(pd["sections"]["Script"]), 1)
+        self.assertIn("script-name=privacy-dashboard", pd["sections"]["Panel"][0][1])
+        self.assertIn("type=generic", pd["sections"]["Script"][0][1])
+
+        # Main profile defines optional 👁️ 隐私监控 select group
+        conf_text = (REPO_ROOT / "Surge-AdBlock-US.conf").read_text(encoding="utf-8")
+        self.assertIn("👁️ 隐私监控 = select, DIRECT, REJECT-DROP", conf_text)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+

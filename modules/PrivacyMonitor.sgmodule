@@ -1,0 +1,149 @@
+#!name=国产 App 隐私监控与定位风控审计
+#!desc=纯原生 Surge 6 规则（0 JS、0 MITM、不触发 SSL Pinning）：分类监控并按需拦截国产 App 的第三方定位 SDK（高德/百度/腾讯 LBS）、设备指纹/风控画像 SDK（数美/同盾/顶象/极光/个推/MobTech/易盾/字节风控）与行为埋点 SDK。默认定位与埋点静默丢弃、风控仅监控并弹通知（避免误伤登录验证码），所有分类均可在模块参数中一键切换 DIRECT / REJECT-DROP / 👁️ 隐私监控。
+#!author=Hawk-Song
+#!homepage=https://github.com/Hawk-Song/surge
+#!category=隐私监控
+#!arguments=lbs_policy:REJECT-DROP,risk_policy:DIRECT,telemetry_policy:REJECT-DROP,notify:true,notify_interval:600
+#!arguments-desc=lbs_policy:第三方定位 SDK 策略（默认 REJECT-DROP 静默丢弃；改 DIRECT 可仅监控放行，或填 👁️ 隐私监控 由主配置策略组一键切换）\nrisk_policy:设备指纹/风控 SDK 策略（默认 DIRECT 仅监控并报警，避免误杀登录滑块与推送；确认无影响后可改 REJECT-DROP 或 👁️ 隐私监控）\ntelemetry_policy:行为埋点与画像统计 SDK 策略（默认 REJECT-DROP 静默丢弃；改 DIRECT 仅监控）\nnotify:命中定位/风控 SDK 时是否弹出系统通知（true=开启，false=静音）\nnotify_interval:同一规则通知最短间隔秒数（默认 600 秒防刷屏）
+
+[Rule]
+# ==============================================================================
+# 1. 第三方静默定位 SDK（LBS）— 仅针对后台定位接口，不拦截高德/百度/腾讯正常地图服务
+# ==============================================================================
+# > 开启通知模式（notify == true）
+DOMAIN,apilocate.amap.com,{{{lbs_policy}}},extended-matching,notification-text=[隐私·定位] 高德定位 SDK (apilocate.amap.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN,abroad.apilocate.amap.com,{{{lbs_policy}}},extended-matching,notification-text=[隐私·定位] 高德海外定位 SDK (abroad.apilocate.amap.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN,cgicol.amap.com,{{{lbs_policy}}},extended-matching,notification-text=[隐私·定位] 高德基站/Wi-Fi 定位 (cgicol.amap.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN,adiu.amap.com,{{{lbs_policy}}},extended-matching,notification-text=[隐私·定位] 高德设备标识 (adiu.amap.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN,dualstack-arestapi.amap.com,{{{lbs_policy}}},extended-matching,notification-text=[隐私·定位] 高德定位接口 (dualstack-arestapi.amap.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN,logs.amap.com,{{{lbs_policy}}},extended-matching,notification-text=[隐私·定位] 高德日志上报 (logs.amap.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN,loc.map.baidu.com,{{{lbs_policy}}},extended-matching,notification-text=[隐私·定位] 百度定位 SDK (loc.map.baidu.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN,ofloc.map.baidu.com,{{{lbs_policy}}},extended-matching,notification-text=[隐私·定位] 百度离线定位 (ofloc.map.baidu.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN,uls.map.baidu.com,{{{lbs_policy}}},extended-matching,notification-text=[隐私·定位] 百度定位上传 (uls.map.baidu.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN,lbs.map.qq.com,{{{lbs_policy}}},extended-matching,notification-text=[隐私·定位] 腾讯定位 SDK (lbs.map.qq.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN,stat.map.qq.com,{{{lbs_policy}}},extended-matching,notification-text=[隐私·定位] 腾讯定位统计 (stat.map.qq.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN,pr.map.qq.com,{{{lbs_policy}}},extended-matching,notification-text=[隐私·定位] 腾讯定位上报 (pr.map.qq.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+
+# > 静音模式（notify != true）
+DOMAIN,apilocate.amap.com,{{{lbs_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN,abroad.apilocate.amap.com,{{{lbs_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN,cgicol.amap.com,{{{lbs_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN,adiu.amap.com,{{{lbs_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN,dualstack-arestapi.amap.com,{{{lbs_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN,logs.amap.com,{{{lbs_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN,loc.map.baidu.com,{{{lbs_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN,ofloc.map.baidu.com,{{{lbs_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN,uls.map.baidu.com,{{{lbs_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN,lbs.map.qq.com,{{{lbs_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN,stat.map.qq.com,{{{lbs_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN,pr.map.qq.com,{{{lbs_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+
+# ==============================================================================
+# 2. 设备指纹与风控画像 SDK（默认 DIRECT 仅监控报警，避免影响登录验证码/推送）
+# ==============================================================================
+# > 开启通知模式（notify == true）
+DOMAIN-SUFFIX,fengkongcloud.com,{{{risk_policy}}},extended-matching,notification-text=[隐私·风控] 数美设备指纹 (fengkongcloud.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN-SUFFIX,fengkongcloud.cn,{{{risk_policy}}},extended-matching,notification-text=[隐私·风控] 数美设备指纹 (fengkongcloud.cn),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN-SUFFIX,tongdun.net,{{{risk_policy}}},extended-matching,notification-text=[隐私·风控] 同盾设备指纹 (tongdun.net),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN-SUFFIX,fraudmetrix.cn,{{{risk_policy}}},extended-matching,notification-text=[隐私·风控] 同盾设备指纹 (fraudmetrix.cn),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN-SUFFIX,dingxiang-inc.com,{{{risk_policy}}},extended-matching,notification-text=[隐私·风控] 顶象设备指纹 (dingxiang-inc.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN-SUFFIX,data.mob.com,{{{risk_policy}}},extended-matching,notification-text=[隐私·画像] MobTech 数据画像 (data.mob.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN-SUFFIX,dutils.com,{{{risk_policy}}},extended-matching,notification-text=[隐私·画像] MobTech 设备追踪 (dutils.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN-SUFFIX,getui.com,{{{risk_policy}}},extended-matching,notification-text=[隐私·画像] 个推/每日互动 (getui.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN-SUFFIX,getui.net,{{{risk_policy}}},extended-matching,notification-text=[隐私·画像] 个推/每日互动 (getui.net),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN-SUFFIX,igexin.com,{{{risk_policy}}},extended-matching,notification-text=[隐私·画像] 个推通道 (igexin.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN-SUFFIX,gepush.com,{{{risk_policy}}},extended-matching,notification-text=[隐私·画像] 个推推送 (gepush.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN-SUFFIX,jpush.cn,{{{risk_policy}}},extended-matching,notification-text=[隐私·画像] 极光追踪/推送 (jpush.cn),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN-SUFFIX,jiguang.cn,{{{risk_policy}}},extended-matching,notification-text=[隐私·画像] 极光设备画像 (jiguang.cn),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN-SUFFIX,jpush.io,{{{risk_policy}}},extended-matching,notification-text=[隐私·画像] 极光追踪 (jpush.io),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN,sofire.baidu.com,{{{risk_policy}}},extended-matching,notification-text=[隐私·风控] 百度安全指纹 (sofire.baidu.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN-SUFFIX,dun.163.com,{{{risk_policy}}},extended-matching,notification-text=[隐私·风控] 网易易盾指纹 (dun.163.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN-SUFFIX,mssdk.volces.com,{{{risk_policy}}},extended-matching,notification-text=[隐私·风控] 字节安全指纹 (mssdk.volces.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN,sec.snssdk.com,{{{risk_policy}}},extended-matching,notification-text=[隐私·风控] 字节安全上报 (sec.snssdk.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN,security.snssdk.com,{{{risk_policy}}},extended-matching,notification-text=[隐私·风控] 字节设备安全 (security.snssdk.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN,mcs.snssdk.com,{{{risk_policy}}},extended-matching,notification-text=[隐私·风控] 字节设备指纹 (mcs.snssdk.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+DOMAIN,bds.snssdk.com,{{{risk_policy}}},extended-matching,notification-text=[隐私·风控] 字节风控采样 (bds.snssdk.com),notification-interval={{{notify_interval}}} #!REQUIREMENT "'{{{notify}}}' == 'true'"
+
+# > 静音模式（notify != true）
+DOMAIN-SUFFIX,fengkongcloud.com,{{{risk_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN-SUFFIX,fengkongcloud.cn,{{{risk_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN-SUFFIX,tongdun.net,{{{risk_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN-SUFFIX,fraudmetrix.cn,{{{risk_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN-SUFFIX,dingxiang-inc.com,{{{risk_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN-SUFFIX,data.mob.com,{{{risk_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN-SUFFIX,dutils.com,{{{risk_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN-SUFFIX,getui.com,{{{risk_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN-SUFFIX,getui.net,{{{risk_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN-SUFFIX,igexin.com,{{{risk_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN-SUFFIX,gepush.com,{{{risk_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN-SUFFIX,jpush.cn,{{{risk_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN-SUFFIX,jiguang.cn,{{{risk_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN-SUFFIX,jpush.io,{{{risk_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN,sofire.baidu.com,{{{risk_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN-SUFFIX,dun.163.com,{{{risk_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN-SUFFIX,mssdk.volces.com,{{{risk_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN,sec.snssdk.com,{{{risk_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN,security.snssdk.com,{{{risk_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN,mcs.snssdk.com,{{{risk_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+DOMAIN,bds.snssdk.com,{{{risk_policy}}},extended-matching #!REQUIREMENT "'{{{notify}}}' != 'true'"
+
+# ==============================================================================
+# 3. 行为埋点、统计与画像 SDK（默认 REJECT-DROP 静默丢弃，不弹通知防刷屏）
+# ==============================================================================
+# > 友盟（Umeng）
+DOMAIN-SUFFIX,umeng.com,{{{telemetry_policy}}},extended-matching
+DOMAIN-SUFFIX,umengcloud.com,{{{telemetry_policy}}},extended-matching
+DOMAIN-SUFFIX,umsns.com,{{{telemetry_policy}}},extended-matching
+DOMAIN-SUFFIX,uyunad.com,{{{telemetry_policy}}},extended-matching
+# > 神策 / GrowingIO / TalkingData
+DOMAIN-SUFFIX,sensorsdata.cn,{{{telemetry_policy}}},extended-matching
+DOMAIN-SUFFIX,sensorsdata.com,{{{telemetry_policy}}},extended-matching
+DOMAIN-SUFFIX,growingio.com,{{{telemetry_policy}}},extended-matching
+DOMAIN-SUFFIX,giocdn.com,{{{telemetry_policy}}},extended-matching
+DOMAIN-SUFFIX,talkingdata.com,{{{telemetry_policy}}},extended-matching
+DOMAIN-SUFFIX,talkingdata.net,{{{telemetry_policy}}},extended-matching
+DOMAIN-SUFFIX,tenddata.com,{{{telemetry_policy}}},extended-matching
+DOMAIN-SUFFIX,cpatrk.net,{{{telemetry_policy}}},extended-matching
+# > 字节跳动行为日志与性能监控
+DOMAIN,log.snssdk.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,log-hl.snssdk.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,log-lf.snssdk.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,mon.snssdk.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,mon-hl.snssdk.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,mon-va.byteoversea.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,applog.zijieapi.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,mon.toutiaocloud.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,mon.toutiaocloud.net,{{{telemetry_policy}}},extended-matching
+# > 阿里系埋点 / UT / 黄金令箭
+DOMAIN,gm.mmstat.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,s-gm.mmstat.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,log.mmstat.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,adashx.m.taobao.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,h-adashx.ut.taobao.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,adashbc.ut.taobao.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,adashxgc.ut.taobao.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,v6-adashx.ut.taobao.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,px.ucweb.com,{{{telemetry_policy}}},extended-matching
+# > 腾讯灯塔 / 统计 / Bugly
+DOMAIN,oth.eve.mdt.qq.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,oth.str.mdt.qq.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,android.bugly.qq.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,ios.bugly.qq.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,rqd.uu.qq.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,tpstelemetry.tencent.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,btrace.qq.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,mtrace.qq.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,h.trace.qq.com,{{{telemetry_policy}}},extended-matching
+# > 百度 / 快手 / 美团 / 小红书埋点
+DOMAIN,hm.baidu.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,hmma.baidu.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,als.baidu.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,nsclick.baidu.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,log-sdk.gifshow.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,ulog-sdk.gifshow.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,reportlog.corp.kuaishou.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,dreport.meituan.net,{{{telemetry_policy}}},extended-matching
+DOMAIN,lx0.meituan.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,lx1.meituan.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,spider-tracker.xiaohongshu.com,{{{telemetry_policy}}},extended-matching
+DOMAIN,referee.xiaohongshu.com,{{{telemetry_policy}}},extended-matching

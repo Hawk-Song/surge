@@ -882,6 +882,77 @@ test("Zhihu: settings HTML panel, launch_v2 block, topstory/recommend ad removal
   assert.equal(feedOut.data[0].target.id, 101);
 });
 
+// ============================================================================
+// 14. PrivacyDashboard (modules/PrivacyDashboard.sgmodule + privacy_dashboard.js)
+// ============================================================================
+test("PrivacyDashboard: classifies LBS/risk/telemetry/heuristic leaks, honors ignore_domains & safe defaults", async () => {
+  const code = readScript("scripts/privacy/privacy_dashboard.js");
+
+  // 1. Clean state (all trackers blocked, only benign DIRECT) -> style === "good"
+  const rClean = await runSurgeScript(code, {
+    argument: "max_items=4&ignore_domains=",
+    httpApiHandler: (method, apiPath) => {
+      assert.equal(method, "GET");
+      assert.equal(apiPath, "/v1/requests/recent");
+      return {
+        requests: [
+          { URL: "https://api.github.com/repos", policyName: "DIRECT" },
+          { URL: "https://telemetry.apple.com/v1/ok", policyName: "DIRECT" },
+          { URL: "apilocate.amap.com:443", policyName: "REJECT-DROP", rejected: true },
+          { URL: "https://ulogs.umeng.com/unify_logs", policyName: "REJECT-DROP", rejected: true },
+        ],
+      };
+    },
+  });
+  assert.equal(rClean.result.style, "good");
+  assert.ok(rClean.result.content.includes("已拦 2 | 直连 2"));
+  assert.ok(rClean.result.content.includes("未发现定位"));
+
+  // 2. Leaked LBS + Risk + Heuristic on DIRECT -> style === "error", LBS listed first
+  const rLeak = await runSurgeScript(code, {
+    argument: "max_items=4&ignore_domains=",
+    httpApiHandler: () => ({
+      requests: [
+        { URL: "apilocate.amap.com:443", policyName: "DIRECT" },
+        { URL: "https://apilocate.amap.com/v3/geo", policyName: "DIRECT" },
+        { URL: "https://fp-it.fengkongcloud.com/v3/profile", policyName: "DIRECT" },
+        { URL: "https://applog.unknown-cn.example/upload", policyName: "DIRECT" },
+        { URL: "https://api.foo.example/v1/device_register?id=1", policyName: "DIRECT" },
+        { URL: "https://gm.mmstat.com/log", policyName: "REJECT-DROP", rejected: true },
+      ],
+    }),
+  });
+  assert.equal(rLeak.result.style, "error");
+  assert.ok(rLeak.result.title.includes("定位外连"));
+  assert.ok(rLeak.result.content.includes("[定位] apilocate.amap.com ×2"));
+  assert.ok(rLeak.result.content.includes("[风控] fp-it.fengkongcloud.com ×1"));
+  assert.ok(rLeak.result.content.includes("[疑似] applog.unknown-cn.example ×1"));
+
+  // 3. ignore_domains suppresses ignored LBS host -> drops to alert (risk only)
+  const rIgnored = await runSurgeScript(code, {
+    argument: "max_items=4&ignore_domains=amap.com",
+    httpApiHandler: () => ({
+      requests: [
+        { URL: "apilocate.amap.com:443", policyName: "DIRECT" },
+        { URL: "https://fp-it.fengkongcloud.com/v3/profile", policyName: "DIRECT" },
+      ],
+    }),
+  });
+  assert.equal(rIgnored.result.style, "alert");
+  assert.ok(!rIgnored.result.content.includes("apilocate.amap.com"));
+  assert.ok(rIgnored.result.content.includes("fp-it.fengkongcloud.com"));
+
+  // 4. Empty requests -> graceful style === "info"
+  const rEmpty = await runSurgeScript(code, {
+    httpApiHandler: () => ({ requests: [] }),
+  });
+  assert.equal(rEmpty.result.style, "info");
+
+  // 5. Missing $httpAPI -> graceful style === "info"
+  const rNoApi = await runSurgeScript(code, { httpApiHandler: null });
+  assert.equal(rNoApi.result.style, "info");
+});
+
 // Runner
 let passed = 0;
 let failed = 0;
@@ -897,3 +968,4 @@ for (const tc of tests) {
 }
 console.log(`\nJS Regression Tests: ${passed} passed, ${failed} failed (total ${tests.length}).`);
 if (failed > 0) process.exit(1);
+

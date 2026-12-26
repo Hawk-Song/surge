@@ -1,0 +1,13 @@
+#!name=国产 App 隐私审计面板
+#!desc=纯本地 Surge 6 信息面板（0 外部网络请求、0 存储读写、0 MITM）：仅调用只读本地 $httpAPI 读取最近请求，实时统计已拦截追踪次数并高亮仍走 DIRECT 漏网的定位/风控/埋点与疑似画像域名。
+#!author=Hawk-Song
+#!homepage=https://github.com/Hawk-Song/surge
+#!category=隐私监控
+#!arguments=update_interval:60,max_items:4,ignore_domains:
+#!arguments-desc=update_interval:面板自动刷新间隔秒数（默认 60；切回策略页自动检查，也可点击卡片手动刷新）\nmax_items:面板最多展示的漏网与拦截 Top 域名数（默认 4）\nignore_domains:忽略白名单域名后缀，英文逗号分隔（例：amap.com,example.com）
+
+[Panel]
+PrivacyAudit = title="隐私审计面板", content="点击卡片刷新最近请求扫描...", style=info, script-name=privacy-dashboard, update-interval={{{update_interval}}}
+
+[Script]
+privacy-dashboard = type=generic, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/privacy/privacy_dashboard.js, timeout=10, argument="max_items={{{max_items}}}&ignore_domains={{{ignore_domains}}}"

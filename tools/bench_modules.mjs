@@ -199,7 +199,7 @@ function benchRegexes() {
   return { totalModules: modules.length, totalRegexes, globalWorstMs: Number(globalWorstMs.toFixed(4)), globalWorstInfo, slowRegexes, perModule };
 }
 
-function createRunContext({ request, response, argument = "", store = new Map() }) {
+function createRunContext({ request, response, argument = "", store = new Map(), httpApiHandler = null }) {
   const state = { out: null };
   const sandbox = {
     $request: request,
@@ -212,6 +212,7 @@ function createRunContext({ request, response, argument = "", store = new Map() 
       },
     },
     $httpClient: { get: (_, cb) => cb && cb("offline"), post: (_, cb) => cb && cb("offline") },
+    ...(httpApiHandler ? { $httpAPI: (m, p, b, cb) => cb && cb(httpApiHandler(m, p, b)) } : {}),
     $notification: { post: () => {} },
     $environment: { "surge-version": "6.0.0", system: "iOS" },
     $script: { name: "bench", startTime: new Date(), type: response !== undefined ? "http-response" : "http-request" },
@@ -554,6 +555,22 @@ function benchScripts() {
     })),
   });
 
+  const recent200 = {
+    requests: Array.from({ length: 200 }, (_, i) => {
+      if (i % 10 === 0) return { URL: "apilocate.amap.com:443", policyName: "DIRECT" };
+      if (i % 7 === 0) return { URL: "https://fp.fengkongcloud.com/v3/profile", policyName: "DIRECT" };
+      if (i % 3 === 0) return { URL: "https://ulogs.umeng.com/unify_logs", policyName: "REJECT-DROP", rejected: true };
+      return { URL: `https://api.example${i % 8}.com/v1/feed?page=${i}`, policyName: "DIRECT" };
+    }),
+  };
+  results.push({
+    case: "privacy/privacy_dashboard.js (200 recent reqs)",
+    ...measureScript("scripts/privacy/privacy_dashboard.js", 60, () => ({
+      argument: "max_items=4&ignore_domains=",
+      httpApiHandler: () => recent200,
+    })),
+  });
+
   return results;
 }
 
@@ -619,7 +636,7 @@ function main() {
   const jq = benchJq();
   const report = { timestamp: new Date().toISOString(), regex, scripts, jq };
 
-  console.log("=== 1. Regex Evaluation & ReDoS Audit (All 19 Modules) ===");
+  console.log(`=== 1. Regex Evaluation & ReDoS Audit (All ${regex.totalModules} Modules) ===`);
   console.log(`Modules: ${regex.totalModules} | Total regexes: ${regex.totalRegexes} | Global worst adversarial match: ${regex.globalWorstMs} ms`);
   if (regex.globalWorstInfo) {
     console.log(`  Worst: ${regex.globalWorstInfo.module}:L${regex.globalWorstInfo.line} (${regex.globalWorstInfo.ms.toFixed(4)} ms) :: ${regex.globalWorstInfo.pattern}`);

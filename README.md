@@ -14,16 +14,19 @@
 | [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf) | 双端通用主配置 | iOS / macOS | 包含美区直连 DNS/DoH、IPv6 防漏拦、HTTPDNS 与 QUIC 防绕过、双端高性能主力去广告规则集（全部指向本仓库）、策略组一键开关及 MITM 敏感域名排除 |
 | [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule) | 超强力去广告扩展模块 | 仅 macOS（`#!system=mac`） | 叠加本仓库托管的 Sukka `reject_extra`、`reject_phishing` 及 `blackmatrix7` 完整广告域名集（数十万条规则），通过限定仅在 Mac 生效，避免触发 iOS 内存上限（OOM） |
 | [rules/](./rules) | 自托管去广告与防追踪规则集 | iOS / macOS | 包含 Sukka（8 份）、anti-AD（1 份）与 blackmatrix7（3 份）共 12 份上游规则集的本仓库镜像 |
-| [modules/](./modules) | 自托管扩展模块 | iOS / macOS | 按用途分为 [modules/app/](./modules/app)（15 个原生 App 模块：YouTube、B 站去广告与界面增强、DualSubs 通用/Netflix/Spotify 双语、Apple News 双语、1688、知乎、Reddit、番茄小说、百度网盘、微博、小红书、抖音）、[modules/web/](./modules/web)（2 个 Web 专用模块：X / Twitter 去广告与净化、URL 追踪净化与外链直达）及根目录通用配套模块 `sukka_mitm_hostnames.sgmodule`（内部脚本与图标路径全部指向本仓库） |
-| [scripts/](./scripts) | 自托管增强与去广告脚本 | iOS / macOS | 托管 YouTube、BiliUniverse（ADBlock / Enhanced）、DualSubs（Universal / Netflix / Spotify）、Apple News 双语、1688、知乎、Reddit、微博、小红书、抖音、X (Twitter) 与 URL 追踪净化等模块的 JS 脚本（高风险冗余垫片、`eval` 分发、非 Surge 运行时代码与第三方镜像均已安全清洗） |
+| [modules/](./modules) | 自托管扩展模块 | iOS / macOS | 按用途分为 [modules/app/](./modules/app)（15 个原生 App 模块：YouTube、B 站去广告与界面增强、DualSubs 通用/Netflix/Spotify 双语、Apple News 双语、1688、知乎、Reddit、番茄小说、百度网盘、微博、小红书、抖音）、[modules/web/](./modules/web)（2 个 Web 专用模块：X / Twitter 去广告与净化、URL 追踪净化与外链直达）及根目录全局通用模块（`PrivacyMonitor.sgmodule`、`PrivacyDashboard.sgmodule`、`sukka_mitm_hostnames.sgmodule`，内部脚本与图标路径全部指向本仓库） |
+| [scripts/](./scripts) | 自托管增强与去广告脚本 | iOS / macOS | 托管 YouTube、BiliUniverse（ADBlock / Enhanced）、DualSubs（Universal / Netflix / Spotify）、Apple News 双语、1688、知乎、Reddit、微博、小红书、抖音、X (Twitter)、URL 追踪净化及本地隐私审计面板（`privacy_dashboard.js`）等模块的 JS 脚本（高风险冗余垫片、`eval` 分发、非 Surge 运行时代码与第三方镜像均已安全清洗） |
 | [assets/icons/](./assets/icons) | 自托管模块图标 | iOS / macOS | 托管 16 个应用/网页模块的图标资源（PNG/JPEG 魔数与大小校验） |
-| [tools/](./tools) | 同步、后门审计与全量测试工具 | CI / 本地 | 包含资源清单 `manifest.json`、安全暂存同步与 Surge 6 消毒脚本 `sync_resources.py`、多层次后门审计工具 `security_audit.py` / `js_ast_audit.mjs`，以及覆盖全部 19 个模块与 28 支脚本的冒烟测试、回归测试与 ReDoS/性能基准测试 |
+| [tools/](./tools) | 同步、后门审计与全量测试工具 | CI / 本地 | 包含资源清单 `manifest.json`、安全暂存同步与 Surge 6 消毒脚本 `sync_resources.py`、多层次后门审计工具 `security_audit.py` / `js_ast_audit.mjs`，以及覆盖全部 21 个模块与 29 支脚本的冒烟测试、回归测试与 ReDoS/性能基准测试 |
 
 **直接导入链接（全部由本仓库自托管，GitHub Raw）**：
 
 - 主配置：`https://raw.githubusercontent.com/Hawk-Song/surge/main/Surge-AdBlock-US.conf`
 - Mac 扩展模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/Mac-Ultra-AdBlock.sgmodule`
-- Sukka URL 正则配套 MITM 模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/sukka_mitm_hostnames.sgmodule`
+- 全局隐私监控与配套模块（`modules/`）：
+  - 国产 App 隐私监控与定位/风控审计（纯原生 `[Rule]`，0 JS / 0 MITM）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/PrivacyMonitor.sgmodule`
+  - 国产 App 隐私审计面板（纯本地 Surge 6 `[Panel]`，0 外部网络请求 / 0 MITM）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/PrivacyDashboard.sgmodule`
+  - Sukka URL 正则配套 MITM 模块：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/sukka_mitm_hostnames.sgmodule`
 - App 模块（`modules/app/`）：
   - YouTube / YouTube Music 纯本地增强模块（本地 UMP 解密 + 中插拦截 + 4x 倍速 / Jump Ahead / Auto-HD，仅 iOS）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/YouTube.Enhance.sgmodule`
   - BiliBili 去广告模块（Biliverse ADBlock v0.7.5 自托管安全清洗版，含开屏/推荐/Story/番剧/直播/动态/评论/漫画去广告与追踪清理）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/BiliBili.ADBlock.sgmodule`
@@ -70,7 +73,7 @@
 
 ### 3. 可视化一键开关与防误杀保护
 
-内置 4 个无需任何代理节点的策略组，遇到返利链接、推广商品或网站异常时可在 Surge 界面一键切回 `DIRECT`：
+内置 5 个无需任何代理节点的策略组，遇到返利链接、推广商品或网站异常时可在 Surge 界面一键切回 `DIRECT`：
 
 | 策略组 | 默认策略 | 可选策略 | 用途 |
 | :--- | :--- | :--- | :--- |
@@ -78,6 +81,7 @@
 | `🔥 强力拦截` | `REJECT` | `REJECT-DROP`, `DIRECT` | anti-AD 及 Mac 扩展大规则集（少量误杀时可单独关闭） |
 | `🔒 隐私防追踪` | `REJECT-DROP` | `REJECT`, `DIRECT` | 隐私追踪、遥测、反劫持、HTTPDNS 与钓鱼防护（静默丢弃省电防重试风暴） |
 | `🚫 屏蔽QUIC` | `REJECT-NO-DROP` | `DIRECT` | 屏蔽指定广告重灾区 App 的 UDP/443 QUIC |
+| `👁️ 隐私监控` | `DIRECT` | `REJECT-DROP` | 可选配合 `PrivacyMonitor.sgmodule` 使用，一键在仅监控放行与静默拦截之间切换 |
 
 此外，`[MITM]` 顶部已内置 `-` 排除规则，保护 Apple / iCloud、证书校验服务及美区主流银行、支付与券商域名（PayPal、Stripe、Chase、Bank of America、Wells Fargo、Citi、Amex、Capital One、Schwab、Fidelity、Vanguard、Coinbase、IRS 等），防止第三方 MITM 模块触发 SSL Pinning 报错或带来隐私风险。
 
@@ -176,6 +180,14 @@
      ```text
      https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/web/URLCleaner.sgmodule
      ```
+   - **国产 App 隐私监控与定位风控审计（纯原生 `[Rule]`，0 JS / 0 MITM / 不触发 SSL Pinning：分类监控并按需拦截高德/百度/腾讯定位 SDK、数美/同盾/顶象/极光/个推/MobTech/易盾/字节风控设备指纹 SDK 与友盟/神策/TalkingData/埋点 SDK；默认定位与埋点静默丢弃、风控仅监控并弹通知，模块参数可一键切换 `DIRECT` / `REJECT-DROP` / `👁️ 隐私监控`）**：
+     ```text
+     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/PrivacyMonitor.sgmodule
+     ```
+   - **国产 App 隐私审计面板（纯本地 Surge 6 `[Panel]`，0 外部网络请求 / 0 存储读写 / 0 MITM：仅通过只读本地 `$httpAPI("GET", "/v1/requests/recent")` 扫描最近请求，实时展示拦截 Top 域名与漏网走 `DIRECT` 的定位/风控/埋点/疑似追踪域名）**：
+     ```text
+     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/PrivacyDashboard.sgmodule
+     ```
    - **Sukka URL 正则深度去广告配套 MITM 域名**（仅在取消 [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule#L21) 第 21 行 `reject-url-regex.conf` 注释时搭配安装）：
      ```text
      https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/sukka_mitm_hostnames.sgmodule
@@ -232,16 +244,16 @@ Surge 负责在网络层拦截广告请求（主配置已设 `show-error-page-fo
 本地可随时手动执行全量冒烟测试、回归测试、性能基准、安全审计、同步或多源巡检（GitHub Actions [.github/workflows/ci-tests.yml](./.github/workflows/ci-tests.yml) 也会在每次推送与 PR 时自动校验）：
 
 ```bash
-# 1. 运行全部 19 个模块的静态冒烟、JQ/正则回归、安全审计与巡检单元测试
+# 1. 运行全部 21 个模块的静态冒烟、JQ/正则回归、安全审计与巡检单元测试
 python3 -m unittest -v tools/test_modules_smoke.py tools/test_jq_regression.py tools/test_security_audit.py tools/test_discover_module_updates.py
 
-# 2. 运行全部 28 支 JS 脚本的沙箱冒烟测试（空响应/500/畸形 JSON 容错）
+# 2. 运行全部 29 支 JS 脚本的沙箱冒烟测试（空响应/500/畸形 JSON/Panel 容错）
 node tools/test_scripts_smoke.mjs
 
-# 3. 运行全部 15 个 JS 模块的核心功能回归测试
+# 3. 运行全部 16 个 JS 模块的核心功能回归测试
 node tools/test_modules_regression.mjs
 
-# 4. 运行全部 19 个模块（275 条正则）的 ReDoS 防护与核心脚本性能基准校验
+# 4. 运行全部 21 个模块（275 条正则）的 ReDoS 防护与核心脚本性能基准校验
 node tools/bench_modules.mjs --check
 
 # 5. 对当前仓库所有资源执行完整安全与后门审计

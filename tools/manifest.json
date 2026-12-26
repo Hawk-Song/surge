@@ -2505,6 +2505,155 @@
         "format": "png",
         "max_bytes": 50000
       }
+    },
+    {
+      "id": "privacy-monitor-module",
+      "type": "sgmodule",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "modules/PrivacyMonitor.sgmodule",
+      "policy": {
+        "allowed_sections": [
+          "Rule"
+        ],
+        "allowed_rule_policies": [
+          "{{{lbs_policy}}}",
+          "{{{risk_policy}}}",
+          "{{{telemetry_policy}}}"
+        ]
+      }
+    },
+    {
+      "id": "privacy-dashboard-module",
+      "type": "sgmodule",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "modules/PrivacyDashboard.sgmodule",
+      "policy": {
+        "allowed_sections": [
+          "Panel",
+          "Script"
+        ],
+        "allowed_script_types": [
+          "generic"
+        ],
+        "allowed_script_paths": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/privacy/privacy_dashboard.js"
+        ]
+      }
+    },
+    {
+      "id": "privacy-dashboard-js",
+      "type": "script_js",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "scripts/privacy/privacy_dashboard.js",
+      "policy": {
+        "max_bytes": 32000,
+        "max_growth_bytes": 16000,
+        "allowed_urls": [],
+        "allowed_domains": [
+          "abroad.apilocate.amap.com",
+          "adashx.m.taobao.com",
+          "adiu.amap.com",
+          "als.baidu.com",
+          "apilocate.amap.com",
+          "apple.com",
+          "applog.zijieapi.com",
+          "bds.snssdk.com",
+          "bugly.qq.com",
+          "cgicol.amap.com",
+          "cloudflare.com",
+          "cpatrk.net",
+          "data.mob.com",
+          "dingxiang-inc.com",
+          "dreport.meituan.net",
+          "dualstack-arestapi.amap.com",
+          "dun.163.com",
+          "dutils.com",
+          "fengkongcloud.cn",
+          "fengkongcloud.com",
+          "fraudmetrix.cn",
+          "gepush.com",
+          "getui.com",
+          "getui.net",
+          "giocdn.com",
+          "github.com",
+          "githubusercontent.com",
+          "googleapis.com",
+          "growingio.com",
+          "gstatic.com",
+          "hm.baidu.com",
+          "hmma.baidu.com",
+          "icloud.com",
+          "igexin.com",
+          "jiguang.cn",
+          "jpush.cn",
+          "jpush.io",
+          "lbs.map.qq.com",
+          "loc.map.baidu.com",
+          "log-hl.snssdk.com",
+          "log-lf.snssdk.com",
+          "log-sdk.gifshow.com",
+          "log.snssdk.com",
+          "logs.amap.com",
+          "lx0.meituan.com",
+          "lx1.meituan.com",
+          "mcs.snssdk.com",
+          "mdt.qq.com",
+          "microsoft.com",
+          "mmstat.com",
+          "mon-hl.snssdk.com",
+          "mon-va.byteoversea.com",
+          "mon.snssdk.com",
+          "mon.toutiaocloud.com",
+          "mon.toutiaocloud.net",
+          "mssdk.volces.com",
+          "mzstatic.com",
+          "nsclick.baidu.com",
+          "ofloc.map.baidu.com",
+          "openinstall.com",
+          "openinstall.online",
+          "pr.map.qq.com",
+          "px.ucweb.com",
+          "referee.xiaohongshu.com",
+          "reportlog.corp.kuaishou.com",
+          "rqd.uu.qq.com",
+          "sec.snssdk.com",
+          "security.snssdk.com",
+          "sensorsdata.cn",
+          "sensorsdata.com",
+          "sofire.baidu.com",
+          "spider-tracker.xiaohongshu.com",
+          "stat.map.qq.com",
+          "talkingdata.com",
+          "talkingdata.net",
+          "tenddata.com",
+          "tongdun.net",
+          "tpstelemetry.tencent.com",
+          "trace.qq.com",
+          "ulog-sdk.gifshow.com",
+          "uls.map.baidu.com",
+          "umeng.com",
+          "umengcloud.com",
+          "umsns.com",
+          "ut.taobao.com",
+          "uyunad.com"
+        ],
+        "max_api_counts": {
+          "$httpClient": 0,
+          "$task.fetch": 0,
+          "$persistentStore": 0,
+          "$prefs": 0,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 2,
+          "fromCharCode": 0,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
+      }
     }
   ]
 }

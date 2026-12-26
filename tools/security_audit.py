@@ -458,6 +458,7 @@ def check_sgmodule(
     sections_seen: list[str] = []
     mitm_hosts: list[str] = []
     script_entries: list[dict[str, str]] = []
+    panel_script_refs: list[tuple[int, str, str]] = []
 
     for line_no, raw_line in enumerate(text.splitlines(), 1):
         s = raw_line.strip()
@@ -613,7 +614,7 @@ def check_sgmodule(
                 )
 
             pattern = params.get("pattern", "")
-            if allowed_pattern_domains:
+            if allowed_pattern_domains and stype != "generic":
                 # Unescape regex dots to verify the URL pattern is explicitly scoped to allowlisted domains
                 unescaped = pattern.replace("\\.", ".").lower()
                 if not any(dom.lower() in unescaped for dom in allowed_pattern_domains):
@@ -628,13 +629,45 @@ def check_sgmodule(
                         }
                     )
 
+        elif current_section == "Panel":
+            if "=" not in s:
+                findings.append(
+                    {"severity": "HIGH", "rule": "sgmodule-panel-syntax", "message": f"Invalid [Panel] line at L{line_no}"}
+                )
+                continue
+            pname, prhs = [x.strip() for x in s.split("=", 1)]
+            pparams = parse_script_kv(prhs)
+            for field in ("title", "content", "icon", "style"):
+                fval = pparams.get(field, "")
+                if fval and re.search(r"(?:https?://|<script\b)", fval, re.IGNORECASE):
+                    findings.append(
+                        {
+                            "severity": "CRITICAL",
+                            "rule": "sgmodule-panel-suspicious-payload",
+                            "message": f"[Panel] '{pname}' field '{field}' contains URL or <script> at L{line_no}",
+                        }
+                    )
+            u_int = pparams.get("update-interval", "")
+            if u_int and not re.match(r"^(?:\d+|\{\{\{[A-Za-z0-9_]+\}\}\})$", u_int):
+                findings.append(
+                    {
+                        "severity": "HIGH",
+                        "rule": "sgmodule-panel-invalid-interval",
+                        "message": f"[Panel] '{pname}' has invalid update-interval '{u_int}' at L{line_no}",
+                    }
+                )
+            pscript = pparams.get("script-name", "")
+            if pscript:
+                panel_script_refs.append((line_no, pname, pscript))
+
         elif current_section == "Rule":
-            if "," not in s:
+            s_rule = strip_inline_requirement(s)
+            if "," not in s_rule:
                 findings.append(
                     {"severity": "HIGH", "rule": "sgmodule-rule-syntax", "message": f"Invalid [Rule] line at L{line_no}: {s[:100]}"}
                 )
                 continue
-            rule_type, rest = s.split(",", 1)
+            rule_type, rest = s_rule.split(",", 1)
             rt_up = rule_type.strip().upper()
             if rt_up in FORBIDDEN_RULESET_TYPES or rt_up not in ALLOWED_RULESET_TYPES:
                 findings.append(
@@ -650,7 +683,7 @@ def check_sgmodule(
                 p.upper() for p in policy.get("allowed_rule_policies", ["REJECT", "REJECT-DROP", "REJECT-NO-DROP", "REJECT-TINYGIF"])
             }
             if rt_up in {"AND", "OR", "NOT"}:
-                m_pol = re.search(r"\)\s*,\s*([A-Za-z0-9_-]+)(?:\s*,.*)?$", rest.strip())
+                m_pol = re.search(r"\)\s*,\s*([A-Za-z0-9_{}-]+)(?:\s*,.*)?$", rest.strip())
                 pol = m_pol.group(1).upper() if m_pol else ""
                 sub_types = re.findall(r"\(\s*([A-Z0-9-]+)\s*,", rest, re.IGNORECASE)
                 bad_subs = [st for st in sub_types if st.upper() not in ALLOWED_COMPOUND_SUBTYPES]
@@ -664,12 +697,36 @@ def check_sgmodule(
                     )
             else:
                 parts = [p.strip() for p in rest.split(",")]
-                # Skip trailing rule modifiers (extended-matching, pre-matching, no-resolve) from right
+                # Skip trailing rule modifiers (extended-matching, pre-matching, no-resolve, notification-*) from right
                 pol = ""
                 for tok_p in reversed(parts[1:]):
-                    if tok_p.lower() not in ALLOWED_RULE_OPTIONS:
-                        pol = tok_p.upper()
-                        break
+                    tok_low = tok_p.lower()
+                    if tok_low in ALLOWED_RULE_OPTIONS:
+                        continue
+                    if tok_low.startswith("notification-text="):
+                        ntxt = tok_p.split("=", 1)[1]
+                        if re.search(r"(?:https?://|<script\b)", ntxt, re.IGNORECASE):
+                            findings.append(
+                                {
+                                    "severity": "CRITICAL",
+                                    "rule": "sgmodule-rule-suspicious-notification",
+                                    "message": f"[Rule] notification-text contains URL or <script> at L{line_no}",
+                                }
+                            )
+                        continue
+                    if tok_low.startswith("notification-interval="):
+                        nint = tok_p.split("=", 1)[1].strip()
+                        if not re.match(r"^(?:\d+|\{\{\{[A-Za-z0-9_]+\}\}\})$", nint):
+                            findings.append(
+                                {
+                                    "severity": "HIGH",
+                                    "rule": "sgmodule-rule-invalid-option",
+                                    "message": f"[Rule] invalid notification-interval '{nint}' at L{line_no}",
+                                }
+                            )
+                        continue
+                    pol = tok_p.upper()
+                    break
                 if rt_up in {"DOMAIN", "DOMAIN-SUFFIX"}:
                     dom_val = parts[0].lower().lstrip(".")
                     if dom_val in protected_domains:
@@ -842,6 +899,17 @@ def check_sgmodule(
                         "message": f"[Map Local] payload contains remote URL or <script> at L{line_no}",
                     }
                 )
+
+    declared_script_names = {entry["name"] for entry in script_entries}
+    for p_line, pname, pscript in panel_script_refs:
+        if pscript not in declared_script_names:
+            findings.append(
+                {
+                    "severity": "HIGH",
+                    "rule": "sgmodule-panel-unknown-script",
+                    "message": f"[Panel] '{pname}' references undeclared script-name '{pscript}' at L{p_line}",
+                }
+            )
 
     max_mitm = policy.get("max_mitm_hostnames")
     if max_mitm is not None and len(mitm_hosts) > max_mitm:

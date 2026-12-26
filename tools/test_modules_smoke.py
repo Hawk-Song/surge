@@ -39,6 +39,7 @@ VALID_SECTIONS = {
     "Header Rewrite",
     "Body Rewrite",
     "Map Local",
+    "Panel",
     "Script",
     "MITM",
 }
@@ -236,7 +237,7 @@ class TestAllModulesSmoke(unittest.TestCase):
         cls.modules = [parse_sgmodule(p) for p in cls.module_paths]
 
     def test_01_inventory_completeness(self) -> None:
-        self.assertGreaterEqual(len(self.modules), 19, f"Expected >= 19 sgmodules, found {len(self.modules)}")
+        self.assertGreaterEqual(len(self.modules), 21, f"Expected >= 21 sgmodules, found {len(self.modules)}")
         for mod in self.modules:
             with self.subTest(module=mod["rel"]):
                 self.assertIn("name", mod["meta"], f"Missing #!name in {mod['rel']}")
@@ -342,13 +343,35 @@ class TestAllModulesSmoke(unittest.TestCase):
                 has_append, hosts = extract_mitm_hosts(mod)
                 self.assertTrue(has_append, f"{mod['rel']} [MITM] must start with %APPEND%")
 
-                mitm_sections = ("URL Rewrite", "Header Rewrite", "Body Rewrite", "Map Local", "Script")
-                has_mitm_rules = any(mod["sections"].get(s) for s in mitm_sections)
+                mitm_sections = ("URL Rewrite", "Header Rewrite", "Body Rewrite", "Map Local")
+                has_http_script = False
+                declared_scripts: set[str] = set()
+                for _, line in mod["sections"].get("Script", []):
+                    if "=" not in line:
+                        continue
+                    sname, rhs = [x.strip() for x in line.split("=", 1)]
+                    declared_scripts.add(sname)
+                    stype = parse_script_kv(rhs).get("type", "generic").lower()
+                    if stype in ("http-request", "http-response"):
+                        has_http_script = True
+
+                has_mitm_rules = has_http_script or any(mod["sections"].get(s) for s in mitm_sections)
                 if has_mitm_rules:
                     self.assertGreater(len(hosts), 0, f"{mod['rel']} has MITM-dependent rules but empty [MITM]")
 
+                for line_no, line in mod["sections"].get("Panel", []):
+                    self.assertIn("=", line, f"{mod['rel']}:L{line_no} malformed [Panel] line")
+                    _, prhs = line.split("=", 1)
+                    pscript = parse_script_kv(prhs).get("script-name", "")
+                    if pscript:
+                        self.assertIn(
+                            pscript,
+                            declared_scripts,
+                            f"{mod['rel']}:L{line_no} [Panel] references unknown script-name {pscript!r}",
+                        )
+
                 for sec, line_no, pat in extract_all_regexes(mod):
-                    if sec not in mitm_sections:
+                    if sec not in (*mitm_sections, "Script"):
                         continue
                     for lit_host in extract_literal_hosts_from_regex(pat):
                         self.assertTrue(
