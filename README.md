@@ -283,18 +283,47 @@ python3 tools/discover_module_updates.py
 
 ---
 
+## 手机端快速调试（iOS 快捷指令 + Surge 6）
+
+遇到**网页视频播不了、页面异常、广告/模块误杀**或**App 内有没去掉的卡片**时，推荐按下面由简到繁的三种方式排查：
+
+### 1. 一键导出最近请求：iOS 快捷指令（免密钥、零截图，日常首选）
+
+Surge iOS 6 在苹果 **快捷指令（Shortcuts）** 中内置了免密钥动作 **`Call HTTP API`**（无需开启 `http-api`，也无需配置密码）：
+
+1. 打开 iPhone **快捷指令** → 新建快捷指令，命名为 `Surge 诊断`（可放到**控制中心 / 操作按钮 / 轻点背面**），仅添加 **2 个动作**：
+   - **动作 1**：选择 Surge 的 **`Call HTTP API`** → 方法选 `GET`，路径填 `/v1/requests/recent`；
+   - **动作 2**：选择 **`Copy to Clipboard`（拷贝到剪贴板）** → 输入选择上一步的 `Call HTTP API` 输出。
+2. **使用方式**：在 Safari 或 App 里复现问题（如点一次播放失败）后，直接触发 `Surge 诊断` 快捷指令，把剪贴板 JSON 粘贴排查即可——一次就能看到最近全部请求的域名、命中策略/规则、远端 IP、失败报错（如 `WRONG_VERSION_NUMBER` / 超时 / 403）和耗时，无需切进 Surge 逐条截图。
+
+> **隐私提示**：`/v1/requests/recent` 不包含响应正文；但若刚访问过开启 MITM 的登录/个人接口，URL 查询参数或请求头中可能带个人凭据。对外分享前请先避开敏感站点，或剔除含 `Cookie`、`Authorization`、`token`、`uid` 的条目。
+
+### 2. 排查 App 内漏网广告卡片 / 冗余 UI 模块（需要查看响应正文）
+
+- 按 [docs/IOS-APP-DEBUG-GUIDE.md](./docs/IOS-APP-DEBUG-GUIDE.md) 的手机端 4 步 SOP，使用 Surge iOS 6 **HTTP 抓包会话**（开启过滤、关闭全局 MITM 覆盖列表）定位具体接口与字段；
+- 大体积 JSON 排查或手机端 30 秒热验证可搭配本地沙盒模板 [modules/debug/AppDebugSandbox.sgmodule](./modules/debug/AppDebugSandbox.sgmodule) 与只读 JSON 定位脚本 [scripts/debug/ad_locator.js](./scripts/debug/ad_locator.js)（平时保持关闭）。
+
+### 3. 进阶：同局域网 Mac + Surge 6 原生 MCP / `surge-cli --remote`
+
+在家庭可信 Wi-Fi 下，如需由本地 AI 或 Mac 端直接接管抓包、读取响应正文与重载配置：
+- **Surge 6 原生 MCP Server**（需 Surge iOS 功能更新订阅）：在手机端通过**私有本地模块**临时开启 `http-api = <强随机密码>@0.0.0.0:6171` 与 `http-api-mcp = true`，本地客户端连接 `http://<iPhone局域网IP>:6171/v1/mcp`（Header 带 `Authorization: Bearer <密码>`）；
+- **Surge Mac 远程控制**：在手机 Surge「更多 → 远程控制器」开启访问（或连 USB 线使用 `127.0.0.1`），在 Mac 端用 `surge-cli --remote` 或 Remote Dashboard 直接联机调试。
+- ⚠️ **安全提醒**：包含 `http-api` / `external-controller-access` 密码的本地模块**切勿提交到公开仓库**，仅在受信任局域网临时开启，用完即关。
+
+---
+
 ## 日常微调与常见问题
 
 - **发现 App 内有没去掉的广告卡片 / 冗余模块怎么在手机上排查？**
-  - 请直接按 [docs/IOS-APP-DEBUG-GUIDE.md](./docs/IOS-APP-DEBUG-GUIDE.md) 的手机端 4 步排查 SOP 操作，可搭配本地调试沙盒模板 [modules/debug/AppDebugSandbox.sgmodule](./modules/debug/AppDebugSandbox.sgmodule) 与只读 JSON 定位脚本 [scripts/debug/ad_locator.js](./scripts/debug/ad_locator.js) 在手机上直接揪出目标接口与 JSON 字段并现场热测。
+  - 先用上方 **iOS 快捷指令 `Surge 诊断`** 快速确认域名与策略，需要排查响应正文时直接按 [docs/IOS-APP-DEBUG-GUIDE.md](./docs/IOS-APP-DEBUG-GUIDE.md) 的手机端 4 步 SOP 操作，搭配 [modules/debug/AppDebugSandbox.sgmodule](./modules/debug/AppDebugSandbox.sgmodule) 与 [scripts/debug/ad_locator.js](./scripts/debug/ad_locator.js) 定位字段并现场热测。
 - **遇到网站或 App 误杀怎么办？**
   - **临时放行**：在 Surge 界面将 `🔥 强力拦截` 或 `🛡️ 广告拦截` 策略组一键切换为 `DIRECT` 即可快速定位。
   - **添加永久白名单**：
     - 托管配置（推荐）：在 Surge 本地新建一个个人白名单 `.sgmodule`（如写入 `DOMAIN-SUFFIX,example.com,DIRECT`），其 `[Rule]` 会自动置顶且不受每日托管更新覆盖；
-    - 本地主配置：写入 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L84-L100) 的 `[Rule]` 顶部自定义白名单区域；
+    - 本地主配置：写入 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L87-L105) 的 `[Rule]` 顶部自定义白名单区域；
     - Mac 扩展模块误杀：由于 Surge 模块的 `[Rule]` 会插入到主配置 `[Rule]` 最顶部，需将放行规则写在 [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule#L7-L9) 的 `[Rule]` 顶部（或个人白名单模块中）。
 - **美区返利 / 购物推广链接被拦截**
-  - [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L90-L100) 第 90–100 行已预置 Google Sponsored（`googleadservices.com`）、Rakuten（`rakuten.com` / `ebates.com`）、Slickdeals、CJ Affiliate、Partnerize（`prf.hn`）等常用白名单模板，在本地副本中按需取消注释，或复制到个人白名单模块中即可放行。
+  - [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L95-L105) 第 95–105 行已预置 Google Sponsored（`googleadservices.com`）、Rakuten（`rakuten.com` / `ebates.com`）、Slickdeals、CJ Affiliate、Partnerize（`prf.hn`）等常用白名单模板，在本地副本中按需取消注释，或复制到个人白名单模块中即可放行。
   - 若在 **Mac** 上同时启用了 `Mac 超强力去广告扩展`，由于模块 `[Rule]` 优先级高于主配置，需将对应放行规则同步写入本地 [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule#L7-L9) 顶部，或在点击返利跳转时临时将 `🔥 强力拦截` 切为 `DIRECT`。
 - **开启上游 AdGuard DNS 双重拦截（可选）**
   - 注释 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L47-L50) 第 47 行并取消第 50 行注释即可切换为 AdGuard DoQ/DoH。
@@ -302,7 +331,7 @@ python3 tools/discover_module_updates.py
 - **给局域网其他设备（Apple TV / 游戏机等）共享去广告**
   - 将 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L27) 中的 `allow-wifi-access` 修改为 `true`。
 - **HomeKit 摄像头兼容性**
-  - 若遇到 HomeKit 摄像头连接异常，可按需取消 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L65) 中 `compatibility-mode = 5` 的注释（可能影响部分去广告模块，请按需取舍）。
+  - 若遇到 HomeKit 摄像头连接异常，可按需取消 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L68) 中 `compatibility-mode = 5` 的注释（可能影响部分去广告模块，请按需取舍）。
 
 ---
 

@@ -157,14 +157,28 @@ flowchart TD
 
 ---
 
-## 七、进阶可选：手机 + Mac 联机大屏调试（Surge 6 杀手锏）
+## 七、进阶省事方案：iOS 快捷指令一键导出 & Mac/MCP 联机接管（Surge 6 杀手锏）
 
-如果你在家里同时有 **Surge Mac**，排查大 JSON 或复杂 Protobuf 时比在手机小屏上快 10 倍：
+### 1. 纯手机端最省事：苹果「快捷指令（Shortcuts）」一键导出最近请求
 
-1. **图形化远程控制台（最直观）**：
+遇到网页视频无法播放、误杀或连接报错时，不需要反复切换 Surge 截多张图——Surge iOS 6 在系统 **快捷指令** 中内置了免密钥动作 **`Call HTTP API`**（无需开启 `http-api`）：
+
+1. 在 iPhone **快捷指令** 新建一个指令（可命名为 `Surge 诊断` 并放到控制中心 / 操作按钮 / 轻点背面），只添加 2 个动作：
+   - **动作 1**：Surge → **`Call HTTP API`**，方法选 `GET`，路径填 `/v1/requests/recent`；
+   - **动作 2**：**`Copy to Clipboard`（拷贝到剪贴板）**，输入选上一步的 `Call HTTP API` 输出。
+2. 复现问题后点一下该快捷指令，即可把最近全部请求的 URL、策略、规则、远端 IP、失败原因与耗时以 JSON 复制出来直接分析（分享前注意避开刚登录过的敏感站点，剔除含 `Cookie` / `Authorization` / `token` / `uid` 的条目）。
+
+### 2. 手机 + Mac 联机大屏与 AI 自动化调试
+
+如果你在家里同时有 **Surge Mac** 或本地 AI 客户端，排查大 JSON 或复杂 Protobuf 时比在手机小屏上快 10 倍：
+
+1. **Surge 6 原生 MCP Server（本地 AI 全程接管，需功能更新订阅）**：
+   - 在手机端建一个**私有本地模块**（切勿提交公开仓库，用完即关），配置 `http-api = <强随机密码>@0.0.0.0:6171` 与 `http-api-mcp = true`；
+   - 本地 MCP 客户端连接 `http://<iPhone局域网IP>:6171/v1/mcp`（Header 带 `Authorization: Bearer <密码>`），即可直接由 AI 自动开关抓包、拉取请求与响应体、验证修改并触发重载。
+2. **图形化远程控制台（最直观）**：
    - 在 Surge iOS 开启 **远程控制器 (Remote Controller)**（仅限家庭可信 Wi-Fi，或直接用 USB 线连 Mac）；
    - 打开 Surge Mac → 切换到 **Remote Dashboard（远程连接 iPhone）**，即可直接在 Mac 大屏上实时看 iPhone 的全部请求、点开 JSON 格式化高亮树、搜索正文与查看脚本日志。
-2. **命令行极速检索抓包会话（Surge Mac `surge-cli --remote`）**：
+3. **命令行极速检索抓包会话（Surge Mac `surge-cli --remote`）**：
    ```bash
    # 查看手机上刚刚保存的抓包会话列表
    surge-cli --remote <iPhone局域网IP>:<端口> capture-session list
