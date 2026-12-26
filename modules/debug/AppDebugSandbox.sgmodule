@@ -1,0 +1,32 @@
+#!name=本地 App 去广告调试沙盒（模板）
+#!desc=仅供在 Surge iOS「模块 → 新建本地模块」中复制为可编辑本地模块进行临时调试（平时请保持关闭！）。默认仅匹配占位域名 debug.example.invalid，对日常流量零影响。调试时把 debug.example.invalid 替换为目标 App 的单个 API 域名，即可一键完成：1）强制回退 QUIC 避免绕过 MITM；2）只读 JSON 关键词定位脚本（自动输出 URL + JSONPath + 特征字段，已脱敏且 debug=1 同步写入请求备注）；3）现场热测试 Map Local 空响应或 Surge 6 原生 http-response-jq（可与现有去广告 JS 脚本叠加）。详见 docs/IOS-APP-DEBUG-GUIDE.md。
+#!author=Hawk-Song
+#!category=调试工具
+#!raw-url=https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/debug/AppDebugSandbox.sgmodule
+#!date=2026-12-25
+#!arguments=keywords:"广告,推广,赞助,商业,商城,短剧,直播,ad_info,is_ad,sponsored,promoted",maxHits:12,logUnmatched:false
+#!arguments-desc=- keywords：填你在 App 界面漏网卡片上看到的显眼文案或疑似字段名（英文逗号分隔），脚本将递归扫描 JSON 并打印精确路径与同级特征键\n- maxHits：单个响应最多输出的命中条数（1-50，默认 12）\n- logUnmatched：[true, false] 未命中或非 JSON 响应是否也打印日志（排查新接口或 Protobuf 时可临时开 true）
+
+[Rule]
+# 1. 调试目标域名时先阻断 UDP/443 QUIC，强制毫秒级回退 HTTPS/TCP 确保 MITM 稳定解密（替换 debug.example.invalid）
+AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN,debug.example.invalid,extended-matching)),REJECT-NO-DROP
+# 2. 【可选 · 定向落盘抓包】不全局开关 HTTP 抓包、不打扰其他 App，只录制这一个目标域名的完整请求与响应体：
+# DOMAIN,debug.example.invalid,DIRECT,extended-matching,always-capture=debug-app
+
+[Map Local]
+# 3. 【试药 A · 整接口屏蔽测试】若确认某接口纯属广告/开屏/营销配置，取消下行注释测试返回 200 空 JSON 是否干净且不白屏：
+# ^https?:\/\/debug\.example\.invalid\/api\/v1\/ad_config(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
+
+[Body Rewrite]
+# 4. 【试药 B · JSON 局部字段/卡片热测试（可与现有 JS 模块叠加！）】
+# Surge 管线中 Body Rewrite 永远先于 Script 执行，适合在现有去广告模块已接管同一 URL 时临时测试删卡片：
+# http-response-jq ^https?:\/\/debug\.example\.invalid\/api\/v1\/feed(?:\?|$) 'if (type == "object" and (.data | type) == "object" and (.data.items | type) == "array") then .data.items |= map(select(type != "object" or .card_type != "ad_card")) else . end'
+
+[Script]
+# 5. 【只读 JSON 关键词定位器】永远返回 $done({}) 不篡改响应，debug=1 会把命中路径同时写入请求 Notes（备注）
+# 注意：Surge 同一条响应最多只运行 1 个 http-response 脚本；若目标 URL 已被正式模块接管，请改用 HTTP 抓包会话或上方的 http-response-jq 热测
+app-ad-locator = type=http-response, pattern=^https?:\/\/debug\.example\.invalid\/, requires-body=true, max-size=2097152, timeout=10, debug=1, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/debug/ad_locator.js, argument="keywords={{{keywords}}}&maxHits={{{maxHits}}}&logUnmatched={{{logUnmatched}}}"
+
+[MITM]
+# 6. 仅填写当前正在调试的 1 个目标 API 域名；严禁填写银行、支付、登录或 Apple/iCloud 域名，调试完务必关闭本模块
+hostname = %APPEND% debug.example.invalid

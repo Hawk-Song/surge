@@ -953,6 +953,71 @@ test("PrivacyDashboard: classifies LBS/risk/telemetry/heuristic leaks, honors ig
   assert.equal(rNoApi.result.style, "info");
 });
 
+// ============================================================================
+// 15. AppDebugSandbox (modules/debug/AppDebugSandbox.sgmodule + ad_locator.js)
+// ============================================================================
+test("AppDebugSandbox: ad_locator is read-only, logs JSONPath/discriminators, strips URL values & redacts PII", async () => {
+  const code = readScript("scripts/debug/ad_locator.js");
+
+  const payload = {
+    code: 0,
+    data: {
+      items: [
+        { id: "ok_1", card_type: 1, title: "正常内容" },
+        {
+          id: "ad_99",
+          card_type: 901,
+          biz_type: "commercial_card",
+          is_ad: true,
+          title: "限时推广会员",
+          phone: "13800138000",
+          uid: "user_secret_777",
+        },
+      ],
+    },
+  };
+
+  const res = await runSurgeScript(code, {
+    request: {
+      url: "https://debug.example.invalid/api/v2/feed?page=1&token=SUPER_SECRET_TOKEN&uid=999888",
+      method: "GET",
+      headers: { Cookie: "session=DO_NOT_LOG" },
+    },
+    response: {
+      status: 200,
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+      body: JSON.stringify(payload),
+    },
+    argument: "keywords=推广,商业&maxHits=5&logUnmatched=false",
+  });
+
+  // Strictly read-only: returns empty object with zero body/header modification
+  assert.equal(res.doneCalls, 1);
+  assert.equal(JSON.stringify(res.result), "{}");
+
+  const logText = res.logs.join("\n");
+  // Reports sanitized URL (keys only, never values) and JSONPath + discriminators
+  assert.ok(logText.includes("https://debug.example.invalid/api/v2/feed?[keys:page,token,uid]"));
+  assert.ok(logText.includes("$.data.items[1]"));
+  assert.ok(logText.includes("card_type=901"));
+  assert.ok(logText.includes("is_ad=true"));
+  // Never leaks query values, cookies, or PII fields
+  assert.ok(!logText.includes("SUPER_SECRET_TOKEN"));
+  assert.ok(!logText.includes("999888"));
+  assert.ok(!logText.includes("DO_NOT_LOG"));
+  assert.ok(!logText.includes("13800138000"));
+  assert.ok(!logText.includes("user_secret_777"));
+
+  // Non-JSON / unmatched log suppression works cleanly
+  const rMiss = await runSurgeScript(code, {
+    request: { url: "https://debug.example.invalid/api/v2/clean", method: "GET", headers: {} },
+    response: { status: 200, headers: { "Content-Type": "application/json" }, body: '{"ok":true}' },
+    argument: "keywords=广告&logUnmatched=false",
+  });
+  assert.equal(JSON.stringify(rMiss.result), "{}");
+  assert.equal(rMiss.logs.length, 0);
+});
+
 // Runner
 let passed = 0;
 let failed = 0;

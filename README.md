@@ -14,10 +14,11 @@
 | [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf) | 双端通用主配置 | iOS / macOS | 包含美区直连 DNS/DoH、IPv6 防漏拦、HTTPDNS 与 QUIC 防绕过、双端高性能主力去广告规则集（全部指向本仓库）、策略组一键开关及 MITM 敏感域名排除 |
 | [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule) | 超强力去广告扩展模块 | 仅 macOS（`#!system=mac`） | 叠加本仓库托管的 Sukka `reject_extra`、`reject_phishing` 及 `blackmatrix7` 完整广告域名集（数十万条规则），通过限定仅在 Mac 生效，避免触发 iOS 内存上限（OOM） |
 | [rules/](./rules) | 自托管去广告与防追踪规则集 | iOS / macOS | 包含 Sukka（8 份）、anti-AD（1 份）与 blackmatrix7（3 份）共 12 份上游规则集的本仓库镜像 |
-| [modules/](./modules) | 自托管扩展模块 | iOS / macOS | 按用途分为 [modules/app/](./modules/app)（15 个原生 App 模块：YouTube、B 站去广告与界面增强、DualSubs 通用/Netflix/Spotify 双语、Apple News 双语、1688、知乎、Reddit、番茄小说、百度网盘、微博、小红书、抖音）、[modules/web/](./modules/web)（2 个 Web 专用模块：X / Twitter 去广告与净化、URL 追踪净化与外链直达）及根目录全局通用模块（`PrivacyMonitor.sgmodule`、`PrivacyDashboard.sgmodule`、`sukka_mitm_hostnames.sgmodule`，内部脚本与图标路径全部指向本仓库） |
-| [scripts/](./scripts) | 自托管增强与去广告脚本 | iOS / macOS | 托管 YouTube、BiliUniverse（ADBlock / Enhanced）、DualSubs（Universal / Netflix / Spotify）、Apple News 双语、1688、知乎、Reddit、微博、小红书、抖音、X (Twitter)、URL 追踪净化及本地隐私审计面板（`privacy_dashboard.js`）等模块的 JS 脚本（高风险冗余垫片、`eval` 分发、非 Surge 运行时代码与第三方镜像均已安全清洗） |
+| [modules/](./modules) | 自托管扩展模块 | iOS / macOS | 按用途分为 [modules/app/](./modules/app)（15 个原生 App 模块：YouTube、B 站去广告与界面增强、DualSubs 通用/Netflix/Spotify 双语、Apple News 双语、1688、知乎、Reddit、番茄小说、百度网盘、微博、小红书、抖音）、[modules/web/](./modules/web)（2 个 Web 专用模块：X / Twitter 去广告与净化、URL 追踪净化与外链直达）、[modules/debug/](./modules/debug)（手机端调试沙盒模板）及根目录全局通用模块（`PrivacyMonitor.sgmodule`、`PrivacyDashboard.sgmodule`、`sukka_mitm_hostnames.sgmodule`，内部脚本与图标路径全部指向本仓库） |
+| [scripts/](./scripts) | 自托管增强与去广告脚本 | iOS / macOS | 托管 YouTube、BiliUniverse（ADBlock / Enhanced）、DualSubs（Universal / Netflix / Spotify）、Apple News 双语、1688、知乎、Reddit、微博、小红书、抖音、X (Twitter)、URL 追踪净化、本地隐私审计面板（`privacy_dashboard.js`）与只读 JSON 调试定位器（`ad_locator.js`）等模块的 JS 脚本 |
 | [assets/icons/](./assets/icons) | 自托管模块图标 | iOS / macOS | 托管 16 个应用/网页模块的图标资源（PNG/JPEG 魔数与大小校验） |
-| [tools/](./tools) | 同步、后门审计与全量测试工具 | CI / 本地 | 包含资源清单 `manifest.json`、安全暂存同步与 Surge 6 消毒脚本 `sync_resources.py`、多层次后门审计工具 `security_audit.py` / `js_ast_audit.mjs`，以及覆盖全部 21 个模块与 29 支脚本的冒烟测试、回归测试与 ReDoS/性能基准测试 |
+| [docs/](./docs) | 调试与使用文档 | iOS / macOS | 包含 [iOS 手机端 App 去广告漏网排查指南](./docs/IOS-APP-DEBUG-GUIDE.md)（抓包过滤、JSONPath 定位器、本地沙盒热测与脱敏反馈模板） |
+| [tools/](./tools) | 同步、后门审计与全量测试工具 | CI / 本地 | 包含资源清单 `manifest.json`、安全暂存同步与 Surge 6 消毒脚本 `sync_resources.py`、多层次后门审计工具 `security_audit.py` / `js_ast_audit.mjs`，以及覆盖全部模块与脚本的冒烟测试、回归测试与 ReDoS/性能基准测试 |
 
 **直接导入链接（全部由本仓库自托管，GitHub Raw）**：
 
@@ -284,6 +285,8 @@ python3 tools/discover_module_updates.py
 
 ## 日常微调与常见问题
 
+- **发现 App 内有没去掉的广告卡片 / 冗余模块怎么在手机上排查？**
+  - 请直接按 [docs/IOS-APP-DEBUG-GUIDE.md](./docs/IOS-APP-DEBUG-GUIDE.md) 的手机端 4 步排查 SOP 操作，可搭配本地调试沙盒模板 [modules/debug/AppDebugSandbox.sgmodule](./modules/debug/AppDebugSandbox.sgmodule) 与只读 JSON 定位脚本 [scripts/debug/ad_locator.js](./scripts/debug/ad_locator.js) 在手机上直接揪出目标接口与 JSON 字段并现场热测。
 - **遇到网站或 App 误杀怎么办？**
   - **临时放行**：在 Surge 界面将 `🔥 强力拦截` 或 `🛡️ 广告拦截` 策略组一键切换为 `DIRECT` 即可快速定位。
   - **添加永久白名单**：
