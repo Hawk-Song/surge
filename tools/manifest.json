@@ -754,6 +754,7 @@
         "require_mitm_append": true,
         "allowed_mitm_hostnames": [
           "pan.baidu.com",
+          "diskapi.baidu.com",
           "afd.baidu.com",
           "ndstatic.cdn.bcebos.com",
           "staticsns.cdn.bcebos.com",
@@ -765,6 +766,7 @@
         ],
         "allowed_pattern_domains": [
           "pan.baidu.com",
+          "diskapi.baidu.com",
           "afd.baidu.com",
           "ndstatic.cdn.bcebos.com",
           "staticsns.cdn.bcebos.com",

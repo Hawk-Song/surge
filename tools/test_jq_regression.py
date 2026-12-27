@@ -100,7 +100,7 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
     def test_04_baidu_netdisk_jq_and_regexes(self) -> None:
         mod = load_module("modules/app/BaiduNetdisk.sgmodule")
         jq_entries = smoke.extract_jq_entries(mod)
-        self.assertEqual(len(jq_entries), 3)
+        self.assertEqual(len(jq_entries), 9)
 
         # 4a. kingkongdistrict JQ
         kk_pat, kk_expr = jq_entries[0][1], jq_entries[0][2]
@@ -151,17 +151,80 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
         tl_out = run_jq(tl_expr, {"errno": 0, "result": {"score": 10, "list": [{"id": 1}, {"id": 2}]}})
         self.assertEqual(tl_out, {"errno": 0, "result": {"score": 10, "list": []}})
 
-        # 4d. URL Rewrite & Map Local anti-false-positive checks
+        # 4d. gamecenter JQ (pan + diskapi): preserves outer errno envelope & data type ({} vs [])
+        gc_pat, gc_expr = jq_entries[3][1], jq_entries[3][2]
+        gc_disk_pat, gc_disk_expr = jq_entries[4][1], jq_entries[4][2]
+        for u in (
+            "https://pan.baidu.com/act/v2/gamecenter/gamematerial?clienttype=1",
+            "https://pan.baidu.com/act/v2/gamecenter/recommend?clienttype=1",
+            "https://pan.baidu.com/act/v2/gamecenter/gametaskinfo?clienttype=1",
+            "https://pan.baidu.com/act/v2/gamecenter/historyplay?clienttype=1",
+        ):
+            self.assertRegex(u, gc_pat)
+        self.assertRegex("https://diskapi.baidu.com/act/v2/gamecenter/gamematerial?clienttype=1", gc_disk_pat)
+        for expr in (gc_expr, gc_disk_expr):
+            self.assertEqual(
+                run_jq(expr, {"errno": 0, "request_id": 123, "data": {"gamefly_175566": {"title": "玩寻道领下载券"}}}),
+                {"errno": 0, "request_id": 123, "data": {}},
+            )
+            self.assertEqual(
+                run_jq(expr, {"errno": 0, "request_id": 124, "data": [{"game_id": 1}, {"game_id": 2}]}),
+                {"errno": 0, "request_id": 124, "data": []},
+            )
+            self.assertEqual(run_jq(expr, {"errno": 0, "data": None}), {"errno": 0, "data": None})
+
+        # 4e. membership/user usercard & gamecenter JQ (pan + diskapi): NEVER touches method=query
+        uc_pat, uc_expr = jq_entries[5][1], jq_entries[5][2]
+        uc_disk_pat, uc_disk_expr = jq_entries[6][1], jq_entries[6][2]
+        self.assertRegex("https://pan.baidu.com/rest/2.0/membership/user?method=usercard&clienttype=1", uc_pat)
+        self.assertRegex("https://pan.baidu.com/rest/2.0/membership/user?app_id=250528&method=usercard&version=13.40.5", uc_pat)
+        self.assertRegex("https://pan.baidu.com/rest/2.0/membership/user?method=gamecenter", uc_pat)
+        self.assertNotRegex("https://pan.baidu.com/rest/2.0/membership/user?method=query&clienttype=1", uc_pat)
+        self.assertNotRegex("https://pan.baidu.com/rest/2.0/membership/user?method=usercard_extra", uc_pat)
+        self.assertRegex("https://diskapi.baidu.com/rest/2.0/membership/user?method=usercard&clienttype=1", uc_disk_pat)
+        self.assertNotRegex("https://diskapi.baidu.com/rest/2.0/membership/user?method=query&clienttype=1", uc_disk_pat)
+        for expr in (uc_expr, uc_disk_expr):
+            self.assertEqual(
+                run_jq(expr, {"errno": 0, "data": {"banner": "直升SVIP10，领专属福利"}}),
+                {"errno": 0, "data": {}},
+            )
+
+        # 4f. coins/center/notice & api/notice/list JQ
+        cn_pat, cn_expr = jq_entries[7][1], jq_entries[7][2]
+        nl_pat, nl_expr = jq_entries[8][1], jq_entries[8][2]
+        self.assertRegex("https://pan.baidu.com/coins/center/notice?clienttype=1", cn_pat)
+        self.assertEqual(run_jq(cn_expr, {"errno": 0, "data": {"tip": "领下载券"}}), {"errno": 0, "data": {}})
+        self.assertRegex("https://pan.baidu.com/api/notice/list?clienttype=1", nl_pat)
+        self.assertEqual(
+            run_jq(nl_expr, {"errno": 0, "data": {"list": [{"title": "AI推广"}], "total": 1}}),
+            {"errno": 0, "data": {"list": [], "total": 1}},
+        )
+
+        # 4g. URL Rewrite, Body Rewrite, & Map Local non-overlap & anti-false-positive checks
         url_rewrites = [re.compile(line.split()[0]) for _, line in mod["sections"].get("URL Rewrite", [])]
         map_locals = [re.compile(line.split()[0]) for _, line in mod["sections"].get("Map Local", [])]
+        jq_patterns = [re.compile(e[1]) for e in jq_entries]
 
         # afd/entry must NOT hit URL Rewrite (handled by Map Local for instant 200 {})
         afd_entry = "https://afd.baidu.com/afd/entry?client=ios"
         self.assertFalse(any(r.search(afd_entry) for r in url_rewrites))
         self.assertTrue(any(r.search(afd_entry) for r in map_locals))
 
-        # afd/other MUST hit URL Rewrite reject
+        # afd/other and diskapi netdisk/log MUST hit URL Rewrite reject
         self.assertTrue(any(r.search("https://afd.baidu.com/ad/splash") for r in url_rewrites))
+        self.assertTrue(any(r.search("https://diskapi.baidu.com/rest/2.0/netdisk/log?clienttype=1") for r in url_rewrites))
+
+        # JQ-handled Mine-page APIs must NOT be shadowed by Map Local bare "{}"
+        for u in (
+            "https://pan.baidu.com/act/v2/gamecenter/gamematerial?clienttype=1",
+            "https://pan.baidu.com/act/v2/gamecenter/recommend?clienttype=1",
+            "https://pan.baidu.com/rest/2.0/membership/user?method=usercard&clienttype=1",
+            "https://pan.baidu.com/rest/2.0/membership/user?method=gamecenter&clienttype=1",
+            "https://pan.baidu.com/coins/center/notice?clienttype=1",
+            "https://pan.baidu.com/api/notice/list?clienttype=1",
+        ):
+            self.assertFalse(any(r.search(u) for r in map_locals), f"Map Local shadows JQ rule on {u}")
+            self.assertTrue(any(r.search(u) for r in jq_patterns), f"JQ rule missing on {u}")
 
         # Core Netdisk file/share/download/membership APIs must NEVER be touched
         safe_urls = [
@@ -169,11 +232,14 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
             "https://pan.baidu.com/rest/2.0/xpan/multimedia?method=filemetas",
             "https://pan.baidu.com/api/share/set?channel=chunlei",
             "https://pan.baidu.com/rest/2.0/membership/user?method=query",
+            "https://diskapi.baidu.com/rest/2.0/xpan/file?method=list&dir=%2F",
+            "https://diskapi.baidu.com/rest/2.0/membership/user?method=query",
             "https://issuecdn.baidupcs.com/issue/netdisk/iOS/normal_asset.png",
         ]
         for u in safe_urls:
             self.assertFalse(any(r.search(u) for r in url_rewrites), f"URL Rewrite false-positive on {u}")
             self.assertFalse(any(r.search(u) for r in map_locals), f"Map Local false-positive on {u}")
+            self.assertFalse(any(r.search(u) for r in jq_patterns), f"Body Rewrite false-positive on {u}")
 
     # ------------------------------------------------------------------
     # 5. modules/app/BiliBili.ADBlock.sgmodule (JQ + gRPC base64 + regex)

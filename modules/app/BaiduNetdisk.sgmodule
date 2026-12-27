@@ -1,10 +1,10 @@
 #!name=百度网盘去广告（增强版）
-#!desc=本地维护合并版：移除开屏广告与启动/回后台等待、首页信息流与卡片推广、金刚区小说/短剧/打印/求职入口、搜索热词热榜、活动弹窗与福利/游戏中心推广；纯 Surge 6 原生规则（Rule + URL Rewrite + Body Rewrite JQ + Map Local），零 JS 脚本、零外部网络请求，不影响网盘文件列表、上传下载、分享与真实会员权益。如未生效请清除 App 缓存或重启 App。
+#!desc=本地维护合并版：移除开屏广告与启动/回后台等待、首页信息流与卡片推广、金刚区小说/短剧/打印/求职入口、搜索热词热榜、活动弹窗与「我的」页 SVIP 福利卡/任务卡/游戏中心（玩寻道、猜你爱玩等）；纯 Surge 6 原生规则（Rule + URL Rewrite + Body Rewrite JQ + Map Local），零 JS 脚本、零外部网络请求，不影响网盘文件列表、上传下载、分享与真实会员权益。如未生效请更新模块后划掉 App 后台并清除缓存重启。
 #!author=Hawk-Song (merged from Kelee, ddgksf2013, fmz200, zirawell, yisaings, ForestofTime, your98k)
 #!category=App 去广告
 #!openUrl=https://apps.apple.com/app/id547166701
 #!raw-url=https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/BaiduNetdisk.sgmodule
-#!date=2026-12-25
+#!date=2026-12-27
 #!icon=https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/BaiduNetDisk.png
 
 [Rule]
@@ -17,8 +17,10 @@ DOMAIN,rp.hpplay.cn,REJECT-DROP,extended-matching,pre-matching
 DOMAIN,cpc-service-square.58iclick.com,REJECT-DROP,extended-matching,pre-matching
 DOMAIN-SUFFIX,yunxish.com,REJECT-DROP,extended-matching,pre-matching
 DOMAIN,cpc-service-square.iggrowth.cn,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,api-nxs-v4.mentamob.com,REJECT-DROP,extended-matching,pre-matching
 # 屏蔽 MITM 目标域名的 UDP/443 QUIC，毫秒级回退 TCP 确保 MITM 去广告与 Map Local 稳定生效
 AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN,pan.baidu.com,extended-matching)),REJECT-NO-DROP
+AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN,diskapi.baidu.com,extended-matching)),REJECT-NO-DROP
 AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN,afd.baidu.com,extended-matching)),REJECT-NO-DROP
 AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN,ndstatic.cdn.bcebos.com,extended-matching)),REJECT-NO-DROP
 AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN,staticsns.cdn.bcebos.com,extended-matching)),REJECT-NO-DROP
@@ -29,6 +31,7 @@ AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN,update.pan.baidu.com,extended-matchi
 # 拦截广告埋点、统计上报与非 JSON 广告静态资源（afd/entry 由下方 Map Local 返回 200 空 JSON 实现秒启动）
 ^https?:\/\/afd\.baidu\.com\/(?!afd\/entry(?:\?|$)) - reject
 ^https?:\/\/pan\.baidu\.com\/api\/(?:analytics|operate\/trace\/set)(?:\/|\?|$) - reject
+^https?:\/\/diskapi\.baidu\.com\/rest\/\d+(?:\.\d+)?\/netdisk\/log(?:\/|\?|$) - reject
 ^https?:\/\/update\.pan\.baidu\.com\/statistics(?:\/|\?|$) - reject
 ^https?:\/\/ndstatic\.cdn\.bcebos\.com\/activity\/welfare(?:\/|\?|$) - reject
 ^https?:\/\/issuecdn\.baidupcs\.com\/issue\/netdisk\/(?:ts_ad\/|[^?#]*(?:guanggao|splash|advert|\/ad\/)) - reject
@@ -43,6 +46,20 @@ http-response-jq ^https?:\/\/pan\.baidu\.com\/feed\/cardinfos(?:\?|$) 'if (type 
 # 「我的」页面任务与签到推广列表净化：清空任务列表同时保留外层结构防报错
 http-response-jq ^https?:\/\/pan\.baidu\.com\/api\/taskscore\/tasklist(?:\?|$) 'if (type == "object" and (.result | type) == "object") then .result.list = [] else . end'
 
+# 「我的」页面游戏中心净化（含玩寻道 gamematerial / 猜你爱玩 recommend / 游戏任务 gametaskinfo / 最近在玩 historyplay）：
+# 保留外层 errno 等响应信封，并按原类型置空 data（对象置 {}、数组置 []），防止客户端将空 {} 或 null 视为异常而回落本地缓存卡片
+http-response-jq ^https?:\/\/pan\.baidu\.com\/act\/v\d+\/gamecenter\/ 'if type == "object" then (if (.data | type) == "object" then .data = {} elif (.data | type) == "array" then .data = [] else . end) else . end'
+http-response-jq ^https?:\/\/diskapi\.baidu\.com\/act\/v\d+\/gamecenter\/ 'if type == "object" then (if (.data | type) == "object" then .data = {} elif (.data | type) == "array" then .data = [] else . end) else . end'
+
+# 「我的」页面 SVIP 福利推广横幅（method=usercard，如“更多热门福利待领取/直升SVIP10”）与游戏中心会员位（method=gamecenter）：
+# 仅限定 usercard / gamecenter，绝不触碰 method=query 等真实会员状态与配额接口
+http-response-jq ^https?:\/\/pan\.baidu\.com\/rest\/\d+(?:\.\d+)?\/membership\/user\?(?:[^#]*&)?method=(?:usercard|gamecenter)(?:&|$) 'if type == "object" then (if (.data | type) == "object" then .data = {} elif (.data | type) == "array" then .data = [] else . end) else . end'
+http-response-jq ^https?:\/\/diskapi\.baidu\.com\/rest\/\d+(?:\.\d+)?\/membership\/user\?(?:[^#]*&)?method=(?:usercard|gamecenter)(?:&|$) 'if type == "object" then (if (.data | type) == "object" then .data = {} elif (.data | type) == "array" then .data = [] else . end) else . end'
+
+# 「我的」页面任务系统/金币乐园卡与公告/AI 引导卡净化（保留外层信封避免回落缓存）
+http-response-jq ^https?:\/\/pan\.baidu\.com\/coins\/center\/notice(?:\?|$) 'if type == "object" then (if (.data | type) == "object" then .data = {} elif (.data | type) == "array" then .data = [] else . end) else . end'
+http-response-jq ^https?:\/\/pan\.baidu\.com\/api\/notice\/list(?:\?|$) 'if (type == "object" and (.data | type) == "object") then .data.list = [] else . end'
+
 [Map Local]
 # 开屏广告、热启动广告与系统推广配置（返回 200 空 JSON + no-store，实现秒启动并避免回退本地缓存广告）
 ^https?:\/\/afd\.baidu\.com\/afd\/entry(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
@@ -52,13 +69,10 @@ http-response-jq ^https?:\/\/pan\.baidu\.com\/api\/taskscore\/tasklist(?:\?|$) '
 ^https?:\/\/pan\.baidu\.com\/buy\/ad\/ data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
 ^https?:\/\/pan\.baidu\.com\/rest\/[^/]+\/membership\/(?:proxy\/)?guide(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
 
-# 活动弹窗、福利专区、游戏中心、侧拉抽屉与「我的」页面营销项净化
+# 活动弹窗、福利专区、侧拉抽屉与「我的」页面营销项净化
 ^https?:\/\/pan\.baidu\.com\/act\/api\/activityentry(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
 ^https?:\/\/pan\.baidu\.com\/act\/v\d+\/(?:bchannel|welfare)\/list(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
-^https?:\/\/pan\.baidu\.com\/act\/v\d+\/gamecenter\/ data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
-^https?:\/\/pan\.baidu\.com\/rest\/\d+(?:\.\d+)?\/membership\/user\?(?:[^#]*&)?method=gamecenter(?:&|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
 ^https?:\/\/pan\.baidu\.com\/api\/plugin\/get(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
-^https?:\/\/pan\.baidu\.com\/coins\/center\/notice(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
 ^https?:\/\/pan\.baidu\.com\/api\/useractivity\/activity(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
 ^https?:\/\/pan\.baidu\.com\/pmall\/order\/privilege\/info(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
 ^https?:\/\/pan\.baidu\.com\/api\/certuser\/get(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json; charset=utf-8|Cache-Control:no-store"
@@ -74,4 +88,4 @@ http-response-jq ^https?:\/\/pan\.baidu\.com\/api\/taskscore\/tasklist(?:\?|$) '
 ^https?:\/\/staticsns\.cdn\.bcebos\.com\/amis\/[^?#]+\/banner\.png(?:\?|$) data-type=tiny-gif status-code=200
 
 [MITM]
-hostname = %APPEND% pan.baidu.com, afd.baidu.com, ndstatic.cdn.bcebos.com, staticsns.cdn.bcebos.com, issuecdn.baidupcs.com, update.pan.baidu.com
+hostname = %APPEND% pan.baidu.com, diskapi.baidu.com, afd.baidu.com, ndstatic.cdn.bcebos.com, staticsns.cdn.bcebos.com, issuecdn.baidupcs.com, update.pan.baidu.com
