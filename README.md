@@ -322,6 +322,11 @@ Surge iOS 6 在苹果 **快捷指令（Shortcuts）** 中内置了免密钥动�
     - 托管配置（推荐）：在 Surge 本地新建一个个人白名单 `.sgmodule`（如写入 `DOMAIN-SUFFIX,example.com,DIRECT`），其 `[Rule]` 会自动置顶且不受每日托管更新覆盖；
     - 本地主配置：写入 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L87-L105) 的 `[Rule]` 顶部自定义白名单区域；
     - Mac 扩展模块误杀：由于 Surge 模块的 `[Rule]` 会插入到主配置 `[Rule]` 最顶部，需将放行规则写在 [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule#L7-L9) 的 `[Rule]` 顶部（或个人白名单模块中）。
+- **部分网页通过 Ad-Shield 重新插广告，或触发“请关闭广告拦截器”白屏提示怎么办？**
+  - 部分网站接入了 **Ad-Shield** 反广告拦截恢复引擎，当常规广告被拦截时，会通过 `content-loader.com`、`html-load.com`、`css-load.com` 的轮换子域名重新注入广告。
+  - [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L340-L343) 已将这三个域名纳入可一键切换的 **`🔥 强力拦截`** 策略组默认拦截。
+  - **防白屏应急放行**：极少数重度集成 Ad-Shield 的欧美博客、菜谱或媒体站（如 Raptive / AdThrive 站点）在网络层拦截这三个域名后可能主动破坏页面 CSS 或弹出“请关闭广告拦截器”提示——此时在 Surge 首页直接将 **`🔥 强力拦截`** 一键切为 **`DIRECT`** 即可恢复访问（不影响主力 `🛡️ 广告拦截`）。
+  - **无副作用进阶方案**：如需在这类站点兼顾去广告与不触发白屏，可在 Safari 浏览器扩展层搭配开源拆弹脚本 [tinyShield](https://github.com/FilteringDev/tinyShield) 从 JS 层中和 Ad-Shield。
 - **美区返利 / 购物推广链接被拦截**
   - [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L95-L105) 第 95–105 行已预置 Google Sponsored（`googleadservices.com`）、Rakuten（`rakuten.com` / `ebates.com`）、Slickdeals、CJ Affiliate、Partnerize（`prf.hn`）等常用白名单模板，在本地副本中按需取消注释，或复制到个人白名单模块中即可放行。
   - 若在 **Mac** 上同时启用了 `Mac 超强力去广告扩展`，由于模块 `[Rule]` 优先级高于主配置，需将对应放行规则同步写入本地 [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule#L7-L9) 顶部，或在点击返利跳转时临时将 `🔥 强力拦截` 切为 `DIRECT`。
