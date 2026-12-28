@@ -592,6 +592,46 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
             self.assertFalse(p_zl.search(u), f"pwa-export-zhihu-zhuanlan overlapped {u}")
             self.assertFalse(p_x.search(u), f"pwa-export-x-web overlapped {u}")
 
+    # ------------------------------------------------------------------
+    # 11. modules/web/BiliBiliWebMobile.sgmodule (HTML-only & disjoint from BiliBili App APIs)
+    # ------------------------------------------------------------------
+    def test_11_bilibili_web_mobile_regex_boundaries(self) -> None:
+        mod = load_module("modules/web/BiliBiliWebMobile.sgmodule")
+        self.assertEqual(set(mod["sections"].keys()), {"Rule", "Script", "MITM"})
+        p_www = get_script_pattern(mod, "bili-web-mobile-www")
+        p_search = get_script_pattern(mod, "bili-web-mobile-search")
+        p_space = get_script_pattern(mod, "bili-web-mobile-space")
+        p_dyn = get_script_pattern(mod, "bili-web-mobile-dynamic")
+
+        for u in (
+            "https://www.bilibili.com/",
+            "https://www.bilibili.com/en",
+            "https://www.bilibili.com/video/BV1Z3UAzGEmz/",
+            "https://www.bilibili.com/en/video/BV1Z3UAzGEmz/?spm_id_from=333.1007",
+            "https://www.bilibili.com/v/popular/all",
+        ):
+            self.assertTrue(p_www.search(u), f"bili-web-mobile-www missed {u}")
+
+        self.assertTrue(p_search.search("https://search.bilibili.com/all?keyword=test"))
+        self.assertTrue(p_space.search("https://space.bilibili.com/3546823618726359/video"))
+        self.assertTrue(p_dyn.search("https://t.bilibili.com/"))
+
+        # Must NOT match API paths, static assets, or app/api subdomains handled by BiliBili.ADBlock/Enhanced
+        for u in (
+            "https://www.bilibili.com/x/web-interface/nav",
+            "https://www.bilibili.com/api/v1/test",
+            "https://www.bilibili.com/correspond/1/abc",
+            "https://www.bilibili.com/static/app.js",
+            "https://www.bilibili.com/favicon.ico",
+            "https://search.bilibili.com/x/web-interface/search/all/v2?keyword=a",
+            "https://api.bilibili.com/x/web-interface/wbi/index/top/feed/rcmd?ps=10",
+            "https://app.bilibili.com/x/v2/feed/index?idx=1",
+        ):
+            self.assertFalse(p_www.search(u), f"bili-web-mobile-www overlapped {u}")
+            self.assertFalse(p_search.search(u), f"bili-web-mobile-search overlapped {u}")
+            self.assertFalse(p_space.search(u), f"bili-web-mobile-space overlapped {u}")
+            self.assertFalse(p_dyn.search(u), f"bili-web-mobile-dynamic overlapped {u}")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

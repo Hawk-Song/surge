@@ -1095,6 +1095,53 @@ test("PWAHtmlExporter: injects CSP-nonce-aware script on HTML, skips non-HTML, s
   assert.equal(JSON.stringify(rJson.result), "{}");
 });
 
+// ============================================================================
+// 17. BiliBili Web Mobile Adapter (modules/web/BiliBiliWebMobile.sgmodule)
+// ============================================================================
+test("BiliBiliWebMobile: injects viewport-fit=cover + responsive CSS on HTML, skips JSON, stays idempotent", async () => {
+  const code = readScript("scripts/bilibili/web_mobile.js");
+  const desktopHtml =
+    '<!DOCTYPE html><html><head><meta charset="utf-8"/><meta name="applicable-device" content="pc"/></head><body><div id="app">Bili</div></body></html>';
+
+  // 1. Desktop HTML without viewport meta: injects viewport-fit=cover, CSS style, and sameTab helper
+  const rDesktop = await runSurgeScript(code, {
+    request: { url: "https://www.bilibili.com/en/video/BV1Z3UAzGEmz/", method: "GET", headers: {} },
+    response: { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" }, body: desktopHtml },
+    argument: "hideBanner=true&feedColumns=2&sameTabInPwa=true&hideAdsAndClutter=true",
+  });
+  assert.equal(rDesktop.doneCalls, 1);
+  assert.ok(rDesktop.result.body.includes('content="width=device-width,initial-scale=1,maximum-scale=5,viewport-fit=cover"'));
+  assert.ok(rDesktop.result.body.includes('id="__surge_bili_mobile_css__"'));
+  assert.ok(rDesktop.result.body.includes("repeat(2, minmax(0, 1fr))"));
+  assert.ok(rDesktop.result.body.includes('data-surge-bili-mobile="1"'));
+
+  // 2. Idempotency: second run returns {}
+  const rTwice = await runSurgeScript(code, {
+    request: { url: "https://www.bilibili.com/en", method: "GET", headers: {} },
+    response: { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" }, body: rDesktop.result.body },
+  });
+  assert.equal(JSON.stringify(rTwice.result), "{}");
+
+  // 3. Respects feedColumns=1 and sameTabInPwa=false arguments, upgrades existing viewport meta without duplicating
+  const existingVpHtml =
+    '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"/></head><body><div id="app"></div></body></html>';
+  const rOpts = await runSurgeScript(code, {
+    request: { url: "https://www.bilibili.com/", method: "GET", headers: {} },
+    response: { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" }, body: existingVpHtml },
+    argument: "hideBanner=false&feedColumns=1&sameTabInPwa=false&hideAdsAndClutter=false",
+  });
+  assert.ok(rOpts.result.body.includes('content="width=device-width,initial-scale=1,viewport-fit=cover"'));
+  assert.ok(rOpts.result.body.includes("grid-template-columns: 1fr !important"));
+  assert.ok(!rOpts.result.body.includes('data-surge-bili-mobile="1"'));
+
+  // 4. Non-HTML responses pass through untouched
+  const rJson = await runSurgeScript(code, {
+    request: { url: "https://www.bilibili.com/x/web-interface/nav", method: "GET", headers: {} },
+    response: { status: 200, headers: { "Content-Type": "application/json" }, body: '{"code":0}' },
+  });
+  assert.equal(JSON.stringify(rJson.result), "{}");
+});
+
 // Runner
 let passed = 0;
 let failed = 0;

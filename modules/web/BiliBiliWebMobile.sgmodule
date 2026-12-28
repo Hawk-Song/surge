@@ -1,0 +1,26 @@
+#!name=BiliBili 桌面网页版手机适配（PWA / Mobile）
+#!desc=本地维护：将 B 站桌面网页版（www.bilibili.com、search.bilibili.com、space.bilibili.com、t.bilibili.com）自动改造为适合 iPhone / PWA 竖屏浏览的响应式移动端布局。自动注入 viewport-fit=cover 消除默认 980px 缩屏与右侧安全区留白；首页推荐流与搜索页改为双列卡片网格并精简顶栏；视频播放页以纯 CSS 零 DOM 改写重排为「全宽 16:9 播放器 → 标题 → UP 主 → 三连操作栏 → 简介标签 → 选集 → 评论区 → 相关推荐」（保留原生全屏）；独立 PWA 模式下自动将同站新标签页链接转为当前页内跳转。所有窄屏样式限定在 max-width: 960px，宽屏桌面不受影响；0 外部网络请求 / 0 存储读写，与 BiliBili 去广告及界面增强模块零冲突。
+#!author=Hawk-Song
+#!category=Web 增强
+#!raw-url=https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/web/BiliBiliWebMobile.sgmodule
+#!date=2026-12-28
+#!icon=https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/BiliBili.Enhanced.png
+#!arguments=hideBanner:true,feedColumns:2,sameTabInPwa:true,hideAdsAndClutter:true
+#!arguments-desc=- hideBanner：[true, false] 手机端隐藏首页顶部 155px 大型装饰 Banner，首屏直接展示搜索栏与视频流（默认 true）\n- feedColumns：[2, 1] 首页与搜索页视频卡片列数（默认 2 列，大卡片偏好可改 1）\n- sameTabInPwa：[true, false] 窄屏或主屏幕 PWA 模式下将同站 target="_blank" 视频链接改为当前页内打开，避免反复弹出外部浏览页（默认 true）\n- hideAdsAndClutter：[true, false] 隐藏桌面端下载客户端/投稿/会员入口、侧边悬浮客服及广告卡片占位（默认 true）
+
+[Rule]
+# 屏蔽 B 站网页端域名 UDP/443 QUIC，毫秒级回退 HTTPS/TCP 确保 MITM 稳定生效
+AND,((PROTOCOL,UDP),(DEST-PORT,443),(OR,((DOMAIN,www.bilibili.com,extended-matching),(DOMAIN,search.bilibili.com,extended-matching),(DOMAIN,space.bilibili.com,extended-matching),(DOMAIN,t.bilibili.com,extended-matching)))),REJECT-NO-DROP
+
+[Script]
+# 仅匹配 B 站桌面网页 HTML 页面路径，严格排除 /x/ API 与静态资源，与 BiliBili.ADBlock / BiliBili.Enhanced 零冲突
+bili-web-mobile-www = type=http-response, pattern=^https:\/\/www\.bilibili\.com\/(?!(?:x|api|correspond|account)(?:\/|\?|$))(?![^?#]*\.(?:js|mjs|css|map|json|webmanifest|xml|txt|ico|png|jpg|jpeg|gif|webp|avif|svg|woff|woff2|ttf|eot|otf|mp4|m4s|ts|m3u8|mp3|aac|wasm|pdf|zip)(?:\?|$)), requires-body=true, max-size=5242880, timeout=10, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/bilibili/web_mobile.js, argument="hideBanner={{{hideBanner}}}&feedColumns={{{feedColumns}}}&sameTabInPwa={{{sameTabInPwa}}}&hideAdsAndClutter={{{hideAdsAndClutter}}}"
+
+bili-web-mobile-search = type=http-response, pattern=^https:\/\/search\.bilibili\.com\/(?!(?:x|api)(?:\/|\?|$))(?![^?#]*\.(?:js|mjs|css|map|json|webmanifest|xml|txt|ico|png|jpg|jpeg|gif|webp|avif|svg|woff|woff2|ttf|eot|otf|mp4|m4s|ts|m3u8|mp3|aac|wasm|pdf|zip)(?:\?|$)), requires-body=true, max-size=5242880, timeout=10, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/bilibili/web_mobile.js, argument="hideBanner={{{hideBanner}}}&feedColumns={{{feedColumns}}}&sameTabInPwa={{{sameTabInPwa}}}&hideAdsAndClutter={{{hideAdsAndClutter}}}"
+
+bili-web-mobile-space = type=http-response, pattern=^https:\/\/space\.bilibili\.com\/(?!(?:x|api)(?:\/|\?|$))(?![^?#]*\.(?:js|mjs|css|map|json|webmanifest|xml|txt|ico|png|jpg|jpeg|gif|webp|avif|svg|woff|woff2|ttf|eot|otf|mp4|m4s|ts|m3u8|mp3|aac|wasm|pdf|zip)(?:\?|$)), requires-body=true, max-size=5242880, timeout=10, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/bilibili/web_mobile.js, argument="hideBanner={{{hideBanner}}}&feedColumns={{{feedColumns}}}&sameTabInPwa={{{sameTabInPwa}}}&hideAdsAndClutter={{{hideAdsAndClutter}}}"
+
+bili-web-mobile-dynamic = type=http-response, pattern=^https:\/\/t\.bilibili\.com\/(?!(?:x|api)(?:\/|\?|$))(?![^?#]*\.(?:js|mjs|css|map|json|webmanifest|xml|txt|ico|png|jpg|jpeg|gif|webp|avif|svg|woff|woff2|ttf|eot|otf|mp4|m4s|ts|m3u8|mp3|aac|wasm|pdf|zip)(?:\?|$)), requires-body=true, max-size=5242880, timeout=10, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/bilibili/web_mobile.js, argument="hideBanner={{{hideBanner}}}&feedColumns={{{feedColumns}}}&sameTabInPwa={{{sameTabInPwa}}}&hideAdsAndClutter={{{hideAdsAndClutter}}}"
+
+[MITM]
+hostname = %APPEND% www.bilibili.com, search.bilibili.com, space.bilibili.com, t.bilibili.com

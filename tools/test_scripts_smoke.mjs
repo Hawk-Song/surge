@@ -230,6 +230,11 @@ const SCRIPT_META = {
     url: "https://app.bilibili.com/x/resource/show/tab/v2?build=1",
     argument: 'Storage="Argument"&LogLevel="OFF"',
   },
+  "scripts/bilibili/web_mobile.js": {
+    mode: "response",
+    url: "https://www.bilibili.com/en",
+    argument: "hideBanner=true&feedColumns=2&sameTabInPwa=true&hideAdsAndClutter=true",
+  },
   "scripts/debug/ad_locator.js": {
     mode: "response",
     url: "https://debug.example.invalid/v1/feed?page=1&token=secret",

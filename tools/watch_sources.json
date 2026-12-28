@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "Curated multi-source watch list and GitHub discovery queries for all 18 App/Web Surge modules in Hawk-Song/surge",
+  "description": "Curated multi-source watch list and GitHub discovery queries for all 19 App/Web Surge modules in Hawk-Song/surge",
   "modules": [
     {
       "id": "xiaohongshu",
@@ -883,6 +883,29 @@
       ],
       "github_search_queries": [
         "extension:sgmodule \"www.zhihu.com\" \"viewport-fit\""
+      ]
+    },
+    {
+      "id": "bilibili-web-mobile",
+      "name": "BiliBili 桌面网页版手机适配",
+      "priority": "normal",
+      "owned_locally": true,
+      "local_module": "modules/web/BiliBiliWebMobile.sgmodule",
+      "local_scripts": [
+        "scripts/bilibili/web_mobile.js"
+      ],
+      "watch_sources": [
+        {
+          "label": "ElioXBlaze/Ibili (B 站主站桌面端移动端适配参考)",
+          "repo": "ElioXBlaze/Ibili",
+          "branch": "main",
+          "module_path": "README.md",
+          "script_paths": [],
+          "notes": "纯参考用户脚本项目（本地 Surge 模块独立实现纯 CSS 响应适配，0 外部网络请求）"
+        }
+      ],
+      "github_search_queries": [
+        "extension:sgmodule \"www.bilibili.com\" \"viewport\""
       ]
     }
   ]
