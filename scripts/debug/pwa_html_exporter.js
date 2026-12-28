@@ -1,17 +1,19 @@
 /**
  * Surge 6 On-Demand In-PWA HTML Snapshot Exporter
  *
- * Purpose:
- * - Injects a lightweight, Shadow DOM isolated floating pill directly inside
- *   iOS Home-Screen PWAs so pages (DOM + runtime CSS-in-JS + stylesheets +
- *   viewport/safe-area diagnostics) can be exported as self-contained HTML
- *   via the native iOS Share Sheet without ever switching back to Safari.
+ * Architecture (Zero-Conflict with Other http-response Scripts):
+ * - PWAHtmlExporter.sgmodule uses Surge [Body Rewrite] to append a deferred
+ *   same-origin loader tag pointing to /__surge_pwa_exporter__.js right before
+ *   the closing body/html tags, stacking cleanly with other [Body Rewrite] rules
+ *   and NEVER occupying Surge's single http-response [Script] slot per URL.
+ * - This script runs as a type=http-request handler ONLY for /__surge_pwa_exporter__.js
+ *   and returns the browser-local Shadow DOM exporter bundle directly from Surge
+ *   (HTTP 200 application/javascript, zero upstream network traffic).
  *
  * Security & privacy invariants:
  * - Zero external network calls (no $httpClient, no fetch, no XHR).
  * - Zero persistent storage reads/writes.
- * - Strictly HTML responses only; non-HTML responses pass through untouched.
- * - Reuses existing CSP script/style nonces when present, avoiding unsafe-inline.
+ * - Same-origin script URL satisfies strict CSP script-src 'self' without unsafe-inline.
  * - Runs as a pure browser-local DOM serializer; no remote upload or telemetry.
  */
 
@@ -36,92 +38,6 @@ function parseArgs(rawArg) {
     }
   }
   return cfg;
-}
-
-function findHeaderKey(headers, lowerName) {
-  if (!headers || typeof headers !== "object") return null;
-  for (const k of Object.keys(headers)) {
-    if (k.toLowerCase() === lowerName) return k;
-  }
-  return null;
-}
-
-function extractDirectiveNonce(cspValue, directiveName) {
-  const directives = cspValue.split(";");
-  for (const raw of directives) {
-    const dir = raw.trim();
-    if (!dir) continue;
-    const lower = dir.toLowerCase();
-    if (lower === directiveName || lower.startsWith(directiveName + " ")) {
-      const m = dir.match(/'nonce-([A-Za-z0-9+/=_-]+)'/);
-      return { found: true, directive: dir, nonce: m ? m[1] : null, hasUnsafeInline: lower.includes("'unsafe-inline'") };
-    }
-  }
-  return { found: false, directive: "", nonce: null, hasUnsafeInline: false };
-}
-
-function appendNonceToDirective(cspValue, targetDirective, nonceToken) {
-  const parts = cspValue.split(";");
-  let updated = false;
-  const nextParts = parts.map((raw) => {
-    const trimmed = raw.trim();
-    if (!trimmed) return raw;
-    const lower = trimmed.toLowerCase();
-    if (!updated && (lower === targetDirective || lower.startsWith(targetDirective + " "))) {
-      updated = true;
-      return `${trimmed} 'nonce-${nonceToken}'`;
-    }
-    return trimmed;
-  });
-  return updated ? nextParts.filter(Boolean).join("; ") : cspValue;
-}
-
-function resolveCspForInjection(headers) {
-  const cspKey = findHeaderKey(headers, "content-security-policy");
-  if (!cspKey || typeof headers[cspKey] !== "string" || !headers[cspKey].trim()) {
-    return { scriptNonce: "", styleNonce: "", updatedHeaders: null };
-  }
-
-  let csp = headers[cspKey];
-  let modified = false;
-
-  const scriptDir = extractDirectiveNonce(csp, "script-src");
-  const defaultDir = extractDirectiveNonce(csp, "default-src");
-  const effectiveScript = scriptDir.found ? scriptDir : defaultDir;
-  let scriptNonce = "";
-
-  if (effectiveScript.found) {
-    if (effectiveScript.nonce) {
-      scriptNonce = effectiveScript.nonce;
-    } else if (!effectiveScript.hasUnsafeInline) {
-      scriptNonce = `surgepwa${Date.now().toString(36)}`;
-      const targetName = scriptDir.found ? "script-src" : "default-src";
-      csp = appendNonceToDirective(csp, targetName, scriptNonce);
-      modified = true;
-    }
-  }
-
-  const styleDir = extractDirectiveNonce(csp, "style-src");
-  const effectiveStyle = styleDir.found ? styleDir : defaultDir;
-  let styleNonce = "";
-  if (effectiveStyle.found && effectiveStyle.nonce) {
-    styleNonce = effectiveStyle.nonce;
-  } else if (effectiveStyle.found && !effectiveStyle.hasUnsafeInline && scriptNonce) {
-    const targetName = styleDir.found ? "style-src" : "default-src";
-    csp = appendNonceToDirective(csp, targetName, scriptNonce);
-    styleNonce = scriptNonce;
-    modified = true;
-  }
-
-  if (!modified) {
-    return { scriptNonce, styleNonce, updatedHeaders: null };
-  }
-
-  const nextHeaders = Object.assign({}, headers);
-  nextHeaders[cspKey] = csp;
-  const clKey = findHeaderKey(nextHeaders, "content-length");
-  if (clKey) delete nextHeaders[clKey];
-  return { scriptNonce, styleNonce, updatedHeaders: nextHeaders };
 }
 
 /**
@@ -779,7 +695,10 @@ function pwaExporterClient(config) {
     }
     if (!appliedSheet) {
       const styleEl = document.createElement("style");
-      if (config.styleNonce) styleEl.setAttribute("nonce", config.styleNonce);
+      const nonceNode = document.querySelector("style[nonce], script[nonce]");
+      const pageNonce =
+        (nonceNode && (nonceNode.nonce || nonceNode.getAttribute("nonce"))) || config.styleNonce || "";
+      if (pageNonce) styleEl.setAttribute("nonce", pageNonce);
       styleEl.textContent = css;
       shadow.appendChild(styleEl);
     }
@@ -914,55 +833,35 @@ function pwaExporterClient(config) {
   }
 }
 
-function injectIntoHtmlResponse(body, headers, rawArg) {
-  if (typeof body !== "string" || !body) return null;
-  if (body.includes("data-surge-pwa-exporter")) return null;
-
-  const ctKey = findHeaderKey(headers, "content-type");
-  const ctVal = ctKey && typeof headers[ctKey] === "string" ? headers[ctKey].toLowerCase() : "";
-  if (ctVal && !ctVal.includes("text/html") && !ctVal.includes("application/xhtml+xml")) {
-    return null;
-  }
-
-  const closeBodyIdx = body.search(/<\/body\s*>/i);
-  const closeHtmlIdx = closeBodyIdx === -1 ? body.search(/<\/html\s*>/i) : -1;
-  const insertIdx = closeBodyIdx !== -1 ? closeBodyIdx : closeHtmlIdx;
-  if (insertIdx === -1) return null;
-
+function buildClientBundle(rawArg) {
   const cfg = parseArgs(rawArg);
-  const cspInfo = resolveCspForInjection(headers || {});
-  const clientCfg = {
+  const cfgJson = JSON.stringify({
     pwaOnly: cfg.pwaOnly,
     includeImages: cfg.includeImages,
     position: cfg.position,
-    styleNonce: cspInfo.styleNonce,
-  };
-
-  const nonceAttr = cspInfo.scriptNonce ? ` nonce="${cspInfo.scriptNonce}"` : "";
-  const cfgJson = JSON.stringify(clientCfg).replace(/</g, "\\u003c");
-  const snippet = `<script${nonceAttr} data-surge-pwa-exporter="1">(${pwaExporterClient.toString()})(${cfgJson});</script>`;
-  const nextBody = body.slice(0, insertIdx) + snippet + body.slice(insertIdx);
-
-  return cspInfo.updatedHeaders ? { body: nextBody, headers: cspInfo.updatedHeaders } : { body: nextBody };
+  });
+  return `(${pwaExporterClient.toString()})(${cfgJson});\n`;
 }
 
 (() => {
   try {
-    if (typeof $response === "undefined" || !$response) {
+    // Only answer local http-request for /__surge_pwa_exporter__.js; pass through if ever invoked on $response
+    if (typeof $response !== "undefined" && $response) {
       $done({});
       return;
     }
-    const status = Number($response.status ?? $response.statusCode ?? 200);
-    if (status < 200 || status >= 300) {
-      $done({});
-      return;
-    }
-    const out = injectIntoHtmlResponse(
-      $response.body,
-      $response.headers || {},
-      typeof $argument === "string" ? $argument : ""
-    );
-    $done(out || {});
+    const body = buildClientBundle(typeof $argument === "string" ? $argument : "");
+    $done({
+      response: {
+        status: 200,
+        headers: {
+          "Content-Type": "application/javascript; charset=utf-8",
+          "Cache-Control": "no-store, max-age=0",
+          "X-Content-Type-Options": "nosniff",
+        },
+        body,
+      },
+    });
   } catch (err) {
     console.log(`[PWAHtmlExporter] skip on error: ${err && err.message ? err.message : err}`);
     $done({});

@@ -193,7 +193,7 @@
      ```text
      https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/web/BiliBiliWebMobile.sgmodule
      ```
-   - **PWA 网页一键导出 HTML（调试工具，按需开启；纯本地 0 外部网络请求 / 0 存储读写：在 iOS 主屏幕 PWA 内部右下角注入 Shadow DOM 悬浮按钮，不切 Safari 直接调用系统分享面板导出含完整 CSS-in-JS 与样式表的单文件 HTML、含图 HTML 或视口/安全区诊断 JSON；默认 `pwaOnly=true` 普通 Safari 零打扰，自动复用页面 CSP Nonce，开箱支持知乎与 X PWA 并与现有去广告/视口模块零冲突）**：
+   - **PWA 网页一键导出 HTML（调试工具，按需开启；纯本地 0 外部网络请求 / 0 存储读写：采用 `[Body Rewrite]` 注入同源加载标签 + `http-request` 本地直返 JS 的零冲突架构，绝不抢占目标网站的 `http-response` 脚本位，可与任意第三方网页适配/去广告模块安全共存；在 iOS 主屏幕 PWA 内部右下角提供 Shadow DOM 悬浮按钮，直呼系统分享面板导出含完整 CSS-in-JS 与样式表的单文件 HTML、含图 HTML 或视口/安全区诊断 JSON；默认 `pwaOnly=true` 普通 Safari 零打扰，开箱支持知乎、X 与 B 站 PWA）**：
      ```text
      https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/debug/PWAHtmlExporter.sgmodule
      ```
@@ -235,7 +235,7 @@ Surge 负责在网络层拦截广告请求（主配置已设 `show-error-page-fo
    - 拦截规则数异常暴跌（默认阈值 35%–50%）或低于下限。
 3. **模块（`.sgmodule`）权限收紧校验**：
    - 严格限定允许的配置段、`[MITM] hostname` 白名单与 `%APPEND%` 要求，禁止宽泛通配符（`*`、`*.com` 等）与银行/登录/Apple/GitHub 等敏感域名；
-   - 校验 `[Rule]` 仅使用 `REJECT*` 策略、`[URL Rewrite]` 严禁 `302`/`307` 外链劫持重定向、`[Header Rewrite]` 严禁篡改 `Cookie`/`Authorization`/`Host` 等敏感请求头、`[Body Rewrite]` 默认仅限 `http-response-jq`（仅对经清单显式白名单登记的纯本地视口修复模块允许 `http-response`）且严禁 URL/`<script>`、`[Map Local]` 仅限本地 `text`/`tiny-gif`（或经清单显式逐字节白名单登记的 5 字节空 gRPC 帧 `AAAAAAA=`）且严禁外部文件/URL；
+   - 校验 `[Rule]` 仅使用 `REJECT*` 策略、`[URL Rewrite]` 严禁 `302`/`307` 外链劫持重定向、`[Header Rewrite]` 严禁篡改 `Cookie`/`Authorization`/`Host` 等敏感请求头、`[Body Rewrite]` 默认仅限 `http-response-jq`（仅对经清单显式白名单登记的纯本地模块允许 `http-response` 及精确逐字白名单同源本地标签）且严禁任何外部 URL 或未登记 `<script>`、`[Map Local]` 仅限本地 `text`/`tiny-gif`（或经清单显式逐字节白名单登记的 5 字节空 gRPC 帧 `AAAAAAA=`）且严禁外部文件/URL；
    - 锁定 `#!icon` 与 `script-path` 必须指向本仓库自托管路径，`pattern` 必须限定在对应业务域名内。
 4. **JavaScript 深度词法与静态后门扫描（不执行代码）**：
    - 同步暂存阶段对微博脚本自动剥离未使用的旧版 Chavy `Env()` 冗余模板（替换为 12 行纯本地存储垫片）并将 `eval(method)` 替换为静态白名单函数映射表，保持最高安全标准不降级；
@@ -253,7 +253,7 @@ Surge 负责在网络层拦截广告请求（主配置已设 `show-error-page-fo
 > - [modules/web/URLCleaner.sgmodule](./modules/web/URLCleaner.sgmodule) 与 [scripts/url-cleaner/url_cleaner.js](./scripts/url-cleaner/url_cleaner.js) 为本仓库纯本地编写维护（0 外部网络请求、0 存储读写、0 `$done({url})`），仅对 GET 页面导航返回本地 `302` 干净跳转并严格校验目标 URL 合法性（拦截 `javascript:`/`data:`、内嵌凭据、本机/内网地址及自跳转循环）；
 > - [modules/web/ZhihuPWA.sgmodule](./modules/web/ZhihuPWA.sgmodule) 由本仓库纯本地编写维护（0 JS / 0 外部网络请求 / 0 存储读写），仅通过 Surge 6 原生 `[Body Rewrite]` 为桌面版知乎 SSR HTML `<meta name="viewport">` 补充 `viewport-fit=cover`；
 > - [modules/web/BiliBiliWebMobile.sgmodule](./modules/web/BiliBiliWebMobile.sgmodule) 与 [scripts/bilibili/web_mobile.js](./scripts/bilibili/web_mobile.js) 由本仓库纯本地编写维护（0 外部网络请求 / 0 存储读写 / 0 `fetch`/`eval`），仅对 B 站桌面 HTML 注入 `viewport-fit=cover`、限定 `max-width: 960px` 的响应式 CSS 与同站 PWA 页内跳转助手；
-> - [modules/debug/PWAHtmlExporter.sgmodule](./modules/debug/PWAHtmlExporter.sgmodule) 与 [scripts/debug/pwa_html_exporter.js](./scripts/debug/pwa_html_exporter.js) 为本仓库纯本地编写维护的按需调试工具（0 外部网络请求、0 存储读写、0 `fetch`/`eval`），仅对 HTML 页面响应注入复用原站 CSP Nonce 的浏览器本地 Shadow DOM 导出器；
+> - [modules/debug/PWAHtmlExporter.sgmodule](./modules/debug/PWAHtmlExporter.sgmodule) 与 [scripts/debug/pwa_html_exporter.js](./scripts/debug/pwa_html_exporter.js) 为本仓库纯本地编写维护的按需调试工具（0 外部网络请求、0 存储读写、0 `fetch`/`eval`），通过 `[Body Rewrite]` 注入同源加载标签并由 `http-request` 本地直返浏览器 Shadow DOM 导出器（不占用 `http-response` 脚本位）；
 > - [modules/app/Xiaohongshu.sgmodule](./modules/app/Xiaohongshu.sgmodule) 与 [scripts/xiaohongshu/xiaohongshu.js](./scripts/xiaohongshu/xiaohongshu.js) 由本仓库本地维护（同步任务不会覆盖），合并多源 2026 社区规则并修复 9.55+ 评论区去水印与已知崩溃缺陷，全程纯本地 JSON 处理（0 外部网络请求、无冗余 `Env()` 垫片）；
 > - [modules/app/Douyin.sgmodule](./modules/app/Douyin.sgmodule) 与 [scripts/douyin/douyin.js](./scripts/douyin/douyin.js) 由本仓库本地维护（同步任务不会覆盖），融合 2026 社区实测方案并严守 SSL Pinning 边界（绝不解密已锁定的 `api*` 主机），支持 Protobuf 二进制与 BigInt 安全 JSON 双格式过滤、侧边栏/底栏净化及纯 HTML 分享页无水印直存（0 外部网络请求、0 持久化读写、无内联脚本注入）；
 > - [modules/app/Reddit.sgmodule](./modules/app/Reddit.sgmodule) 与 [scripts/reddit/reddit.request.js](./scripts/reddit/reddit.request.js) / [scripts/reddit/reddit.response.js](./scripts/reddit/reddit.response.js) 由本仓库本地维护（同步任务不会覆盖），合并 2026 多源社区规则（覆盖 `cf.gql-fed.reddit.com`、11 类 SDUI 广告卡片、`PdpCommentsAds`、分页游标修复与修复版原生翻译开关），全程纯本地处理（0 外部网络请求、0 持久化读写）；

@@ -241,8 +241,8 @@ const SCRIPT_META = {
     argument: "keywords=广告,推广&maxHits=10&logUnmatched=false",
   },
   "scripts/debug/pwa_html_exporter.js": {
-    mode: "response",
-    url: "https://www.zhihu.com/",
+    mode: "request",
+    url: "https://www.zhihu.com/__surge_pwa_exporter__.js",
     argument: "pwaOnly=true&includeImages=false&position=right",
   },
   "scripts/douyin/douyin.js": {

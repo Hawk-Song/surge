@@ -550,29 +550,65 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
                 self.assertEqual(res["twice"], res["once"], f"Case {case['name']} is not idempotent")
 
     # ------------------------------------------------------------------
-    # 10. modules/debug/PWAHtmlExporter.sgmodule (HTML-only & disjoint from Zhihu/X APIs)
+    # 10. modules/debug/PWAHtmlExporter.sgmodule (Body Rewrite + local http-request JS, zero http-response script conflict)
     # ------------------------------------------------------------------
     def test_10_pwa_html_exporter_regex_boundaries(self) -> None:
         mod = load_module("modules/debug/PWAHtmlExporter.sgmodule")
-        self.assertEqual(set(mod["sections"].keys()), {"Rule", "Script", "MITM"})
-        p_www = get_script_pattern(mod, "pwa-export-zhihu-www")
-        p_zl = get_script_pattern(mod, "pwa-export-zhihu-zhuanlan")
-        p_x = get_script_pattern(mod, "pwa-export-x-web")
+        self.assertEqual(set(mod["sections"].keys()), {"Rule", "Body Rewrite", "Script", "MITM"})
 
-        # Matches HTML navigation pages
+        # Must NOT register any http-response [Script] (avoids colliding with Zhihu/Bilibili/third-party web scripts)
+        for _, line in mod["sections"]["Script"]:
+            self.assertIn("type=http-request", line)
+            self.assertNotIn("type=http-response", line)
+
+        p_local_js = get_script_pattern(mod, "pwa-export-local-js")
+        for u in (
+            "https://www.zhihu.com/__surge_pwa_exporter__.js",
+            "https://zhuanlan.zhihu.com/__surge_pwa_exporter__.js",
+            "https://x.com/__surge_pwa_exporter__.js",
+            "https://mobile.x.com/__surge_pwa_exporter__.js",
+            "https://www.bilibili.com/__surge_pwa_exporter__.js",
+            "https://search.bilibili.com/__surge_pwa_exporter__.js",
+            "https://space.bilibili.com/__surge_pwa_exporter__.js",
+            "https://t.bilibili.com/__surge_pwa_exporter__.js",
+        ):
+            self.assertTrue(p_local_js.search(u), f"pwa-export-local-js missed {u}")
+        for u in (
+            "https://www.zhihu.com/",
+            "https://www.zhihu.com/api/v4/me",
+            "https://evil.example/__surge_pwa_exporter__.js",
+        ):
+            self.assertFalse(p_local_js.search(u), f"pwa-export-local-js should not match {u}")
+
+        br_lines = mod["sections"]["Body Rewrite"]
+        self.assertEqual(len(br_lines), 4)
+        url_pats = []
+        body_pairs = []
+        for _, line in br_lines:
+            toks = line.split()
+            self.assertEqual(toks[0], "http-response")
+            self.assertEqual(len(toks), 4, f"Expected 4 whitespace-free tokens in [Body Rewrite], got {len(toks)}")
+            url_pats.append(re.compile(toks[1]))
+            body_pairs.append((re.compile(toks[2]), toks[3]))
+
+        # Matches HTML navigation pages across Zhihu, X, and Bilibili
         for u in (
             "https://www.zhihu.com/",
             "https://www.zhihu.com/hot",
             "https://www.zhihu.com/question/19550225",
             "https://www.zhihu.com/people/john.doe",
+            "https://zhuanlan.zhihu.com/p/123456",
+            "https://x.com/home",
+            "https://mobile.x.com/jack/status/123",
+            "https://www.bilibili.com/",
+            "https://www.bilibili.com/en/video/BV1Z3UAzGEmz/",
+            "https://search.bilibili.com/all?keyword=test",
+            "https://space.bilibili.com/12345/video",
+            "https://t.bilibili.com/",
         ):
-            self.assertTrue(p_www.search(u), f"pwa-export-zhihu-www missed {u}")
+            self.assertTrue(any(p.search(u) for p in url_pats), f"Body Rewrite missed HTML page {u}")
 
-        self.assertTrue(p_zl.search("https://zhuanlan.zhihu.com/p/123456"))
-        self.assertTrue(p_x.search("https://x.com/home"))
-        self.assertTrue(p_x.search("https://mobile.x.com/jack/status/123"))
-
-        # Must NOT overlap Zhihu.sgmodule or X.sgmodule API endpoints or static assets
+        # Must NOT match APIs, static assets, or /__surge_pwa_exporter__.js itself
         for u in (
             "https://www.zhihu.com/api/v3/feed/topstory/recommend?limit=6",
             "https://www.zhihu.com/zhihu-clean-settings",
@@ -582,15 +618,27 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
             "https://www.zhihu.com/questions/123/feeds",
             "https://www.zhihu.com/comment_v5/answers/123/root_comment",
             "https://www.zhihu.com/static/app.js",
+            "https://www.zhihu.com/__surge_pwa_exporter__.js",
             "https://zhuanlan.zhihu.com/api/articles/123",
             "https://x.com/i/api/graphql/abc/HomeTimeline",
             "https://x.com/i/api/1.1/jot/client_event.json",
             "https://x.com/sw.js",
             "https://api.x.com/1.1/statuses/home_timeline.json",
+            "https://www.bilibili.com/x/web-interface/nav",
+            "https://www.bilibili.com/static/app.js",
         ):
-            self.assertFalse(p_www.search(u), f"pwa-export-zhihu-www overlapped {u}")
-            self.assertFalse(p_zl.search(u), f"pwa-export-zhihu-zhuanlan overlapped {u}")
-            self.assertFalse(p_x.search(u), f"pwa-export-x-web overlapped {u}")
+            self.assertFalse(any(p.search(u) for p in url_pats), f"Body Rewrite overlapped {u}")
+
+        # Verify replacement injects once before </body></html>, skips inline JS string "</body>", and is idempotent
+        body_re, repl = body_pairs[0]
+        py_repl = repl.replace("$1", r"\1")
+        sample = '<!DOCTYPE html><html><body><script>const x = "</body>";</script><div>ok</div></body>\n</html>'
+        once = body_re.sub(py_repl, sample)
+        self.assertEqual(once.count("<script/defer/data-surge-pwa-exporter/src=/__surge_pwa_exporter__.js></script>"), 1)
+        self.assertIn('const x = "</body>";', once)
+        self.assertTrue(once.endswith("<script/defer/data-surge-pwa-exporter/src=/__surge_pwa_exporter__.js></script></body>\n</html>"))
+        twice = body_re.sub(py_repl, once)
+        self.assertEqual(twice, once, "Body Rewrite injection must be idempotent")
 
     # ------------------------------------------------------------------
     # 11. modules/web/BiliBiliWebMobile.sgmodule (HTML-only & disjoint from BiliBili App APIs)

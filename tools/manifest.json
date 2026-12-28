@@ -2812,18 +2812,29 @@
       "policy": {
         "allowed_sections": [
           "Rule",
+          "Body Rewrite",
           "Script",
           "MITM"
+        ],
+        "allowed_body_rewrite_modes": [
+          "http-response"
+        ],
+        "allowed_body_rewrite_script_tags": [
+          "<script/defer/data-surge-pwa-exporter/src=/__surge_pwa_exporter__.js></script>"
         ],
         "require_mitm_append": true,
         "allowed_mitm_hostnames": [
           "www.zhihu.com",
           "zhuanlan.zhihu.com",
           "x.com",
-          "mobile.x.com"
+          "mobile.x.com",
+          "www.bilibili.com",
+          "search.bilibili.com",
+          "space.bilibili.com",
+          "t.bilibili.com"
         ],
         "allowed_script_types": [
-          "http-response"
+          "http-request"
         ],
         "allowed_script_paths": [
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/debug/pwa_html_exporter.js"
@@ -2832,7 +2843,12 @@
           "www.zhihu.com",
           "zhuanlan.zhihu.com",
           "x.com",
-          "mobile.x.com"
+          "mobile.x.com",
+          "www.bilibili.com",
+          "search.bilibili.com",
+          "space.bilibili.com",
+          "t.bilibili.com",
+          "bilibili.com"
         ]
       }
     },

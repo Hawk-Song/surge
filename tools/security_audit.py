@@ -132,7 +132,11 @@ def count_non_comment_lines(text: str) -> int:
     return total
 
 
-def check_universal(path: Path, resource_type: str) -> tuple[str | None, list[dict[str, str]]]:
+def check_universal(
+    path: Path,
+    resource_type: str,
+    allowed_inline_tags: list[str] | None = None,
+) -> tuple[str | None, list[dict[str, str]]]:
     findings: list[dict[str, str]] = []
     if not path.exists():
         findings.append(
@@ -161,6 +165,9 @@ def check_universal(path: Path, resource_type: str) -> tuple[str | None, list[di
 
     # Check HTML/error page masquerading as ruleset/module/script
     head_sample = text[:4096]
+    if resource_type == "sgmodule" and allowed_inline_tags:
+        for tag in allowed_inline_tags:
+            head_sample = head_sample.replace(tag, "")
     if HTML_ERROR_RE.search(head_sample):
         findings.append(
             {
@@ -842,7 +849,12 @@ def check_sgmodule(
                             "message": f"[Body Rewrite] pattern '{pat}' outside allowlisted domains at L{line_no}",
                         }
                     )
-            if re.search(r"(?:https?://|<script\b)", expr, re.IGNORECASE):
+            allowed_br_tags = policy.get("allowed_body_rewrite_script_tags", [])
+            expr_checked = expr
+            if not res.get("sync", True) and allowed_br_tags:
+                for tag in allowed_br_tags:
+                    expr_checked = expr_checked.replace(tag, "")
+            if re.search(r"(?:https?://|<script\b)", expr_checked, re.IGNORECASE):
                 findings.append(
                     {
                         "severity": "CRITICAL",
@@ -1032,7 +1044,12 @@ def audit_resource(
             "stats": stats,
         }
 
-    text, findings = check_universal(target_path, res_type)
+    allowed_universal_tags = (
+        res.get("policy", {}).get("allowed_body_rewrite_script_tags", [])
+        if res_type == "sgmodule" and not res.get("sync", True)
+        else None
+    )
+    text, findings = check_universal(target_path, res_type, allowed_universal_tags)
     stats: dict[str, Any] = {}
 
     if text is not None:
