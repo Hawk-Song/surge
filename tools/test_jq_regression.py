@@ -416,6 +416,139 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
         conf_text = (REPO_ROOT / "Surge-AdBlock-US.conf").read_text(encoding="utf-8")
         self.assertIn("👁️ 隐私监控 = select, DIRECT, REJECT-DROP", conf_text)
 
+    # ------------------------------------------------------------------
+    # 9. modules/web/ZhihuPWA.sgmodule (HTML viewport-fit=cover Body Rewrite)
+    # ------------------------------------------------------------------
+    def test_09_zhihu_pwa_body_rewrite(self) -> None:
+        mod = load_module("modules/web/ZhihuPWA.sgmodule")
+        self.assertEqual(set(mod["sections"].keys()), {"Rule", "Body Rewrite", "MITM"})
+        br_lines = [line for _, line in mod["sections"]["Body Rewrite"]]
+        self.assertEqual(len(br_lines), 2)
+
+        parsed_rules: list[tuple[re.Pattern[str], list[tuple[str, str]]]] = []
+        for line in br_lines:
+            toks = line.split()
+            self.assertEqual(toks[0], "http-response")
+            self.assertEqual(len(toks), 6, f"Expected 6 space-delimited tokens, got {len(toks)}")
+            # Ensure no raw quotes inside tokens that could break quote-aware Surge tokenization
+            for tok in toks[1:]:
+                self.assertNotIn('"', tok)
+                self.assertNotIn("'", tok)
+            url_re = re.compile(toks[1])
+            pairs = [(toks[2], toks[3]), (toks[4], toks[5])]
+            for pat, _ in pairs:
+                re.compile(pat)
+            parsed_rules.append((url_re, pairs))
+
+        www_re, www_pairs = parsed_rules[0]
+        zl_re, zl_pairs = parsed_rules[1]
+
+        # Positive HTML URL matches
+        for u in (
+            "https://www.zhihu.com/",
+            "https://www.zhihu.com/hot",
+            "https://www.zhihu.com/follow",
+            "https://www.zhihu.com/question/19550225/answer/123456",
+            "https://www.zhihu.com/people/john.doe",
+            "https://www.zhihu.com/search?type=content&q=test.js",
+        ):
+            self.assertTrue(www_re.search(u), f"Expected www rule to match HTML page {u}")
+
+        for u in (
+            "https://zhuanlan.zhihu.com/",
+            "https://zhuanlan.zhihu.com/p/123456789",
+            "https://zhuanlan.zhihu.com/p/123456789?utm_id=0",
+        ):
+            self.assertTrue(zl_re.search(u), f"Expected zhuanlan rule to match HTML page {u}")
+
+        # Negative API / static asset / unrelated host matches
+        for u in (
+            "https://www.zhihu.com/api/v3/feed/topstory/recommend?limit=6",
+            "https://www.zhihu.com/api/v4/me",
+            "https://www.zhihu.com/commercial_api/real_time_launch_v2",
+            "https://www.zhihu.com/zhihu-clean-settings",
+            "https://www.zhihu.com/appview/v2/answer/12345",
+            "https://www.zhihu.com/comment_v5/answers/123/root_comment",
+            "https://www.zhihu.com/static/app.bundle.js?v=1",
+            "https://www.zhihu.com/sw.js",
+            "https://www.zhihu.com/manifest.webmanifest",
+            "https://www.zhihu.com/favicon.ico",
+            "https://www.zhihu.com/assets/hero.webp",
+            "https://zhuanlan.zhihu.com/api/articles/123456",
+            "https://zhuanlan.zhihu.com/static/main.css",
+            "https://api.zhihu.com/topstory/recommend",
+        ):
+            self.assertFalse(www_re.search(u), f"www rule falsely matched non-HTML {u}")
+            self.assertFalse(zl_re.search(u), f"zhuanlan rule falsely matched non-HTML {u}")
+
+        # Simulate Surge consecutive JS/PCRE $1/$2 regex replacement via Node.js RegExp
+        node_sim = """
+        const fs = require('fs');
+        const { pairs, cases } = JSON.parse(fs.readFileSync(0, 'utf8'));
+        const applyOnce = (body) => {
+          let out = body;
+          for (const [pat, repl] of pairs) {
+            out = out.replace(new RegExp(pat, 'g'), repl);
+          }
+          return out;
+        };
+        const results = cases.map((c) => {
+          const once = applyOnce(c.input);
+          const twice = applyOnce(once);
+          return { name: c.name, once, twice };
+        });
+        process.stdout.write(JSON.stringify(results));
+        """
+        cases = [
+            {
+                "name": "desktop-ssr-exact",
+                "input": '<head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"/></head>',
+                "expected": '<head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"/></head>',
+            },
+            {
+                "name": "reversed-attr-order",
+                "input": '<meta content="width=device-width,initial-scale=1" name="viewport"/>',
+                "expected": '<meta content="width=device-width,initial-scale=1,viewport-fit=cover" name="viewport"/>',
+            },
+            {
+                "name": "unquoted-name-and-extra-attr",
+                "input": '<meta data-rh="true" name=viewport content="width=device-width,initial-scale=1">',
+                "expected": '<meta data-rh="true" name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">',
+            },
+            {
+                "name": "single-quoted-attrs",
+                "input": "<meta name='viewport' content='width=device-width,initial-scale=1'/>",
+                "expected": "<meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover'/>",
+            },
+            {
+                "name": "mobile-already-has-viewport-fit",
+                "input": '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=0,viewport-fit=cover"/>',
+                "expected": '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=0,viewport-fit=cover"/>',
+            },
+            {
+                "name": "escaped-json-script-untouched",
+                "input": '<script>window.__DATA__={"html":"<meta name=\\"viewport\\" content=\\"width=device-width\\"/>"};</script>',
+                "expected": '<script>window.__DATA__={"html":"<meta name=\\"viewport\\" content=\\"width=device-width\\"/>"};</script>',
+            },
+            {
+                "name": "plain-json-untouched",
+                "input": '{"data":[{"id":1,"viewport":"test"}]}',
+                "expected": '{"data":[{"id":1,"viewport":"test"}]}',
+            },
+        ]
+        for rule_pairs in (www_pairs, zl_pairs):
+            proc = subprocess.run(
+                ["node", "-e", node_sim],
+                input=json.dumps({"pairs": rule_pairs, "cases": cases}),
+                text=True,
+                capture_output=True,
+                check=True,
+            )
+            results = json.loads(proc.stdout)
+            for case, res in zip(cases, results):
+                self.assertEqual(res["once"], case["expected"], f"Case {case['name']} failed")
+                self.assertEqual(res["twice"], res["once"], f"Case {case['name']} is not idempotent")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -1,0 +1,19 @@
+#!name=知乎 PWA 全屏视口修复
+#!desc=本地维护：修复桌面版知乎网页（www.zhihu.com / zhuanlan.zhihu.com）在 iOS 主屏幕 PWA 模式下因服务端 HTML 缺少 viewport-fit=cover 导致的右侧安全区大片留白与操作栏按钮裁切问题。纯 Surge 6 原生 [Body Rewrite] 文本替换，仅作用于 HTML 页面路径并排除 API/静态资源，幂等不重复注入，0 JS / 0 外部网络请求，可与知乎去广告模块安全共存。
+#!author=Hawk-Song
+#!category=Web 增强
+#!raw-url=https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/web/ZhihuPWA.sgmodule
+#!date=2026-12-28
+#!icon=https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Zhihu.png
+
+[Rule]
+# 精准屏蔽知乎网页端 UDP/443 QUIC，毫秒级回退 HTTPS/TCP 确保 MITM 与 [Body Rewrite] 稳定生效
+AND,((PROTOCOL,UDP),(DEST-PORT,443),(OR,((DOMAIN,www.zhihu.com,extended-matching),(DOMAIN,zhuanlan.zhihu.com,extended-matching)))),REJECT-NO-DROP
+
+[Body Rewrite]
+# 为缺少 viewport-fit 的知乎桌面版 SSR HTML 补充 viewport-fit=cover（支持 name/content 两种属性顺序；使用 \x22/\x27 避免引号分词歧义；对已含 viewport-fit 的移动端页面保持幂等不改动；排除 API 与静态资源以节省开销）
+http-response ^https:\/\/www\.zhihu\.com\/(?!(?:api|commercial_api|udata|abp|sc-profiler|events|graphql|web-api|zhihu-clean-settings|appview|comment_v5|ad-style-service)(?:\/|\?|$))(?![^?#]*\.(?:js|mjs|css|map|json|webmanifest|xml|txt|ico|png|jpg|jpeg|gif|webp|avif|svg|woff|woff2|ttf|eot|otf|mp4|m4s|ts|m3u8|mp3|aac|wasm|pdf|zip)(?:\?|$)) (<meta\b[^>]{1,200}\bname=[\x22\x27]?viewport[\x22\x27]?[^>]{1,120}\bcontent=[\x22\x27](?![^\x22\x27]*viewport-fit)[^\x22\x27]+)([\x22\x27]) $1,viewport-fit=cover$2 (<meta\b[^>]{1,200}\bcontent=[\x22\x27](?![^\x22\x27]*viewport-fit)[^\x22\x27]+)([\x22\x27][^>]{1,120}\bname=[\x22\x27]?viewport[\x22\x27]?) $1,viewport-fit=cover$2
+http-response ^https:\/\/zhuanlan\.zhihu\.com\/(?!(?:api|commercial_api|udata|abp|sc-profiler|events|graphql|web-api|appview|comment_v5|ad-style-service)(?:\/|\?|$))(?![^?#]*\.(?:js|mjs|css|map|json|webmanifest|xml|txt|ico|png|jpg|jpeg|gif|webp|avif|svg|woff|woff2|ttf|eot|otf|mp4|m4s|ts|m3u8|mp3|aac|wasm|pdf|zip)(?:\?|$)) (<meta\b[^>]{1,200}\bname=[\x22\x27]?viewport[\x22\x27]?[^>]{1,120}\bcontent=[\x22\x27](?![^\x22\x27]*viewport-fit)[^\x22\x27]+)([\x22\x27]) $1,viewport-fit=cover$2 (<meta\b[^>]{1,200}\bcontent=[\x22\x27](?![^\x22\x27]*viewport-fit)[^\x22\x27]+)([\x22\x27][^>]{1,120}\bname=[\x22\x27]?viewport[\x22\x27]?) $1,viewport-fit=cover$2
+
+[MITM]
+hostname = %APPEND% www.zhihu.com, zhuanlan.zhihu.com

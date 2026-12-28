@@ -584,6 +584,24 @@ class SecurityAuditAdversarialTests(unittest.TestCase):
             "js-api-count-exceeded",
         )
 
+    def test_zhihu_pwa_body_rewrite_security_policy(self) -> None:
+        self.assertBlocked(
+            "zhihu-pwa-module",
+            "[Body Rewrite]\nhttp-response ^https:\\/\\/www\\.zhihu\\.com\\/ </head> <script>alert(1)</script></head>\n[MITM]\nhostname = %APPEND% www.zhihu.com\n",
+            "sgmodule-body-rewrite-suspicious-payload",
+        )
+        self.assertBlocked(
+            "zhihu-pwa-module",
+            "[Body Rewrite]\nhttp-response ^https:\\/\\/evil\\.example\\.com\\/ foo bar\n[MITM]\nhostname = %APPEND% www.zhihu.com\n",
+            "sgmodule-body-rewrite-broad-pattern",
+        )
+        self.assertBlocked(
+            "zhihu-pwa-module",
+            "[Script]\nevil = type=http-response, pattern=^https:\\/\\/www\\.zhihu\\.com\\/, script-path=https://evil.example/a.js\n[MITM]\nhostname = %APPEND% www.zhihu.com\n",
+            "sgmodule-disallowed-section",
+        )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

@@ -2509,6 +2509,35 @@
       }
     },
     {
+      "id": "zhihu-pwa-module",
+      "type": "sgmodule",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "modules/web/ZhihuPWA.sgmodule",
+      "policy": {
+        "allowed_sections": [
+          "Rule",
+          "Body Rewrite",
+          "MITM"
+        ],
+        "allowed_body_rewrite_modes": [
+          "http-response"
+        ],
+        "require_mitm_append": true,
+        "allowed_mitm_hostnames": [
+          "www.zhihu.com",
+          "zhuanlan.zhihu.com"
+        ],
+        "allowed_icon_urls": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Zhihu.png"
+        ],
+        "allowed_pattern_domains": [
+          "www.zhihu.com",
+          "zhuanlan.zhihu.com"
+        ]
+      }
+    },
+    {
       "id": "privacy-monitor-module",
       "type": "sgmodule",
       "sync": false,

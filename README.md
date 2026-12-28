@@ -14,7 +14,7 @@
 | [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf) | 双端通用主配置 | iOS / macOS | 包含美区直连 DNS/DoH、IPv6 防漏拦、HTTPDNS 与 QUIC 防绕过、双端高性能主力去广告规则集（全部指向本仓库）、策略组一键开关及 MITM 敏感域名排除 |
 | [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule) | 超强力去广告扩展模块 | 仅 macOS（`#!system=mac`） | 叠加本仓库托管的 Sukka `reject_extra`、`reject_phishing` 及 `blackmatrix7` 完整广告域名集（数十万条规则），通过限定仅在 Mac 生效，避免触发 iOS 内存上限（OOM） |
 | [rules/](./rules) | 自托管去广告与防追踪规则集 | iOS / macOS | 包含 Sukka（8 份）、anti-AD（1 份）与 blackmatrix7（3 份）共 12 份上游规则集的本仓库镜像 |
-| [modules/](./modules) | 自托管扩展模块 | iOS / macOS | 按用途分为 [modules/app/](./modules/app)（15 个原生 App 模块：YouTube、B 站去广告与界面增强、DualSubs 通用/Netflix/Spotify 双语、Apple News 双语、1688、知乎、Reddit、番茄小说、百度网盘、微博、小红书、抖音）、[modules/web/](./modules/web)（2 个 Web 专用模块：X / Twitter 去广告与净化、URL 追踪净化与外链直达）、[modules/debug/](./modules/debug)（手机端调试沙盒模板）及根目录全局通用模块（`PrivacyMonitor.sgmodule`、`PrivacyDashboard.sgmodule`、`sukka_mitm_hostnames.sgmodule`，内部脚本与图标路径全部指向本仓库） |
+| [modules/](./modules) | 自托管扩展模块 | iOS / macOS | 按用途分为 [modules/app/](./modules/app)（15 个原生 App 模块：YouTube、B 站去广告与界面增强、DualSubs 通用/Netflix/Spotify 双语、Apple News 双语、1688、知乎、Reddit、番茄小说、百度网盘、微博、小红书、抖音）、[modules/web/](./modules/web)（3 个 Web 专用模块：X / Twitter 去广告与净化、URL 追踪净化与外链直达、知乎 PWA 全屏视口修复）、[modules/debug/](./modules/debug)（手机端调试沙盒模板）及根目录全局通用模块（`PrivacyMonitor.sgmodule`、`PrivacyDashboard.sgmodule`、`sukka_mitm_hostnames.sgmodule`，内部脚本与图标路径全部指向本仓库） |
 | [scripts/](./scripts) | 自托管增强与去广告脚本 | iOS / macOS | 托管 YouTube、BiliUniverse（ADBlock / Enhanced）、DualSubs（Universal / Netflix / Spotify）、Apple News 双语、1688、知乎、Reddit、微博、小红书、抖音、X (Twitter)、URL 追踪净化、本地隐私审计面板（`privacy_dashboard.js`）与只读 JSON 调试定位器（`ad_locator.js`）等模块的 JS 脚本 |
 | [assets/icons/](./assets/icons) | 自托管模块图标 | iOS / macOS | 托管 16 个应用/网页模块的图标资源（PNG/JPEG 魔数与大小校验） |
 | [docs/](./docs) | 调试与使用文档 | iOS / macOS | 包含 [iOS 手机端 App 去广告漏网排查指南](./docs/IOS-APP-DEBUG-GUIDE.md)（抓包过滤、JSONPath 定位器、本地沙盒热测与脱敏反馈模板） |
@@ -47,6 +47,7 @@
 - Web 模块（`modules/web/`）：
   - X (Twitter) 去广告与净化模块（网页版 / PWA 深度净化 + 全端广告域名拦截，安全兼容原生 App）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/web/X.sgmodule`
   - URL 追踪净化与外链直达模块（纯本地剥离追踪参数 + 跳过 19 个中外社区外链中转拦截页，0 外部网络请求）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/web/URLCleaner.sgmodule`
+  - 知乎 PWA 全屏视口修复模块（纯 Surge 6 `[Body Rewrite]` 为桌面版知乎 HTML 补充 `viewport-fit=cover`，消除 iOS PWA 右侧安全区留白，0 JS）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/web/ZhihuPWA.sgmodule`
 
 ---
 
@@ -64,7 +65,7 @@
   - **Sukka Ruleset**（`rules/sukka/`）：`domainset/reject.conf`、`non_ip/reject.conf`、`reject-no-drop.conf`、`reject-drop.conf`、`ip/reject.conf`，以及 Mac 扩展使用的 `reject_extra.conf`、`reject_phishing.conf`、`reject-url-regex.conf`（上游聚合 HaGeZi / OISD / AdGuard DNS / EasyList 等欧美与中文顶级规则）。
   - **anti-AD Surge 低内存版**（`rules/anti-ad/surge2.txt`）：覆盖中文 App 开屏/信息流与常见国际广告。
   - **blackmatrix7**（`rules/blackmatrix7/`）：隐私追踪域名集（`Privacy_Domain.list`）、反劫持规则（`Hijacking.list`）及 Mac 扩展完整广告域名集（`Advertising_Domain.list`）。
-  - **扩展模块与脚本**（`modules/` & `scripts/`）：自托管 `modules/app/` 下的 15 个原生 App 模块、`modules/web/` 下的 2 个 Web 专用模块（X 网页版、URL 追踪净化与外链直达）、通用 `modules/sukka_mitm_hostnames.sgmodule` 及全部配套脚本。
+  - **扩展模块与脚本**（`modules/` & `scripts/`）：自托管 `modules/app/` 下的 15 个原生 App 模块、`modules/web/` 下的 3 个 Web 专用模块（X 网页版、URL 追踪净化与外链直达、知乎 PWA 全屏视口修复）、通用 `modules/sukka_mitm_hostnames.sgmodule` 及全部配套脚本。
   - 所有域名 / Non-IP / URL 正则拦截规则均启用 `extended-matching`，同时匹配 TLS SNI 与 HTTP Host，防止直连 IP 绕过；高频重试风暴规则集（`reject-drop.conf`）与 HTTPDNS 域名/IP 规则启用 `pre-matching`，在 DNS / TCP SYN 阶段即零开销拦截，其余广告规则与 SDK 补充保留在策略组以便随时一键放行。
 - **全面防绕过**：
   - 启用 `hijack-dns = *:53` 强制劫持 App 硬编码的明文 DNS；
@@ -181,6 +182,10 @@
      ```text
      https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/web/URLCleaner.sgmodule
      ```
+   - **知乎 PWA 全屏视口修复（Web / PWA 专用，纯 Surge 6 `[Body Rewrite]`，0 JS / 0 外部网络请求：为桌面版知乎 `www.zhihu.com` / `zhuanlan.zhihu.com` SSR HTML 自动补充 `viewport-fit=cover`，消除 iOS 主屏幕 PWA 右侧安全区大片留白与操作栏按钮裁切；排除 API 与静态资源，幂等不重复注入，可与知乎去广告模块安全共存）**：
+     ```text
+     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/web/ZhihuPWA.sgmodule
+     ```
    - **国产 App 隐私监控与定位风控审计（纯原生 `[Rule]`，0 JS / 0 MITM / 不触发 SSL Pinning：分类监控并按需拦截高德/百度/腾讯定位 SDK、数美/同盾/顶象/极光/个推/MobTech/易盾/字节风控设备指纹 SDK 与友盟/神策/TalkingData/埋点 SDK；默认定位与埋点静默丢弃、风控仅监控并弹通知，模块参数可一键切换 `DIRECT` / `REJECT-DROP` / `👁️ 隐私监控`）**：
      ```text
      https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/PrivacyMonitor.sgmodule
@@ -205,8 +210,8 @@ Surge 负责在网络层拦截广告请求（主配置已设 `show-error-page-fo
 
 本仓库配备两套互补的自动化机制：
 
-1. **每日安全同步**（[.github/workflows/sync-resources.yml](./.github/workflows/sync-resources.yml)）：每日 UTC `06:00` 自动拉取已登记的规则集、图标及上游同步模块，经多层后门审计通过后自动更新仓库（本地维护的 `YouTube.Enhance`、`BiliBili.ADBlock`、`BiliBili.Enhanced`、`DualSubs.*`、`Xiaohongshu`、`Douyin`、`Reddit`、`BaiduNetdisk`、`X` 与 `URLCleaner` 不会被覆盖，但每次仍接受完整安全审计）。
-2. **每周多源巡检与新方案发现**（[.github/workflows/discover-module-updates.yml](./.github/workflows/discover-module-updates.yml) + [tools/discover_module_updates.py](./tools/discover_module_updates.py) + [tools/watch_sources.json](./tools/watch_sources.json)）：每周日 UTC `15:00` 覆盖全部 **17 个 App/Web 模块**（涵盖所有本地维护与上游同步模块），自动对比多源社区参考仓库最新提交、执行 GitHub 全网新仓库发现、提取新增规则/接口差异并调用 `js_ast_audit.mjs` 完成静态安全预审（绝不执行第三方代码）。该工作流严格只读，发现可关注更新时仅自动刷新 `module-discovery` GitHub Issue，配合周度 AI 定时审查后以 **Pull Request** 提交供人工 Review 合并。
+1. **每日安全同步**（[.github/workflows/sync-resources.yml](./.github/workflows/sync-resources.yml)）：每日 UTC `06:00` 自动拉取已登记的规则集、图标及上游同步模块，经多层后门审计通过后自动更新仓库（本地维护的 `YouTube.Enhance`、`BiliBili.ADBlock`、`BiliBili.Enhanced`、`DualSubs.*`、`Xiaohongshu`、`Douyin`、`Reddit`、`BaiduNetdisk`、`X`、`URLCleaner` 与 `ZhihuPWA` 不会被覆盖，但每次仍接受完整安全审计）。
+2. **每周多源巡检与新方案发现**（[.github/workflows/discover-module-updates.yml](./.github/workflows/discover-module-updates.yml) + [tools/discover_module_updates.py](./tools/discover_module_updates.py) + [tools/watch_sources.json](./tools/watch_sources.json)）：每周日 UTC `15:00` 覆盖全部 **18 个 App/Web 模块**（涵盖所有本地维护与上游同步模块），自动对比多源社区参考仓库最新提交、执行 GitHub 全网新仓库发现、提取新增规则/接口差异并调用 `js_ast_audit.mjs` 完成静态安全预审（绝不执行第三方代码）。该工作流严格只读，发现可关注更新时仅自动刷新 `module-discovery` GitHub Issue，配合周度 AI 定时审查后以 **Pull Request** 提交供人工 Review 合并。
 
 ### 多层后门检测（Fail-Closed 强拦截机制）
 
@@ -219,7 +224,7 @@ Surge 负责在网络层拦截广告请求（主配置已设 `show-error-page-fo
    - 拦截规则数异常暴跌（默认阈值 35%–50%）或低于下限。
 3. **模块（`.sgmodule`）权限收紧校验**：
    - 严格限定允许的配置段、`[MITM] hostname` 白名单与 `%APPEND%` 要求，禁止宽泛通配符（`*`、`*.com` 等）与银行/登录/Apple/GitHub 等敏感域名；
-   - 校验 `[Rule]` 仅使用 `REJECT*` 策略、`[URL Rewrite]` 严禁 `302`/`307` 外链劫持重定向、`[Header Rewrite]` 严禁篡改 `Cookie`/`Authorization`/`Host` 等敏感请求头、`[Body Rewrite]` 仅限 `http-response-jq` 且严禁 URL/`<script>`、`[Map Local]` 仅限本地 `text`/`tiny-gif`（或经清单显式逐字节白名单登记的 5 字节空 gRPC 帧 `AAAAAAA=`）且严禁外部文件/URL；
+   - 校验 `[Rule]` 仅使用 `REJECT*` 策略、`[URL Rewrite]` 严禁 `302`/`307` 外链劫持重定向、`[Header Rewrite]` 严禁篡改 `Cookie`/`Authorization`/`Host` 等敏感请求头、`[Body Rewrite]` 默认仅限 `http-response-jq`（仅对经清单显式白名单登记的纯本地视口修复模块允许 `http-response`）且严禁 URL/`<script>`、`[Map Local]` 仅限本地 `text`/`tiny-gif`（或经清单显式逐字节白名单登记的 5 字节空 gRPC 帧 `AAAAAAA=`）且严禁外部文件/URL；
    - 锁定 `#!icon` 与 `script-path` 必须指向本仓库自托管路径，`pattern` 必须限定在对应业务域名内。
 4. **JavaScript 深度词法与静态后门扫描（不执行代码）**：
    - 同步暂存阶段对微博脚本自动剥离未使用的旧版 Chavy `Env()` 冗余模板（替换为 12 行纯本地存储垫片）并将 `eval(method)` 替换为静态白名单函数映射表，保持最高安全标准不降级；
@@ -235,17 +240,18 @@ Surge 负责在网络层拦截广告请求（主配置已设 `show-error-page-fo
 > - [modules/app/BiliBili.ADBlock.sgmodule](./modules/app/BiliBili.ADBlock.sgmodule) 与 [modules/app/BiliBili.Enhanced.sgmodule](./modules/app/BiliBili.Enhanced.sgmodule) 及其配套 4 支自托管脚本（[scripts/bilibili/](./scripts/bilibili)）基于开源上游 [Biliverse/ADBlock](https://github.com/Biliverse/ADBlock) 与 [Biliverse/Enhanced](https://github.com/Biliverse/Enhanced) 审计清洗：已剥离全部非 Surge 运行时死代码（`require("crypto")`、全局 `unescape`、`globalThis.fetch`、`auto-cookie`/`set-cookie`）与第三方 PreferencePanes 远端面板，默认启用 Surge 原生模块参数（`Storage=Argument`）；`Enhanced` 全程 0 外部网络请求，`ADBlock` 仅在用户主动开启 `DM.Airborne` 空降助手时请求 `bsbsb.top` 社区空降片段接口；
 > - [modules/app/DualSubs.Universal.sgmodule](./modules/app/DualSubs.Universal.sgmodule)、[DualSubs.Netflix.sgmodule](./modules/app/DualSubs.Netflix.sgmodule) 与 [DualSubs.Spotify.sgmodule](./modules/app/DualSubs.Spotify.sgmodule) 及其配套 6 支自托管脚本（[scripts/dualsubs/](./scripts/dualsubs)）基于开源上游 [DualSubs](https://github.com/DualSubs) 审计清洗：已剥离非 Surge 运行时死代码、远端 PreferencePanes 面板、宽泛 `s3.amazonaws.com` / 广告域 / Apple MITM 域名，以及未审计的第三方社区歌词代理镜像；翻译仅直连官方翻译 API（默认免费 Google Translate），外部歌词仅直连网易云音乐（`music.163.com`）与 QQ 音乐（`c.y.qq.com`）官方接口；
 > - [modules/web/URLCleaner.sgmodule](./modules/web/URLCleaner.sgmodule) 与 [scripts/url-cleaner/url_cleaner.js](./scripts/url-cleaner/url_cleaner.js) 为本仓库纯本地编写维护（0 外部网络请求、0 存储读写、0 `$done({url})`），仅对 GET 页面导航返回本地 `302` 干净跳转并严格校验目标 URL 合法性（拦截 `javascript:`/`data:`、内嵌凭据、本机/内网地址及自跳转循环）；
+> - [modules/web/ZhihuPWA.sgmodule](./modules/web/ZhihuPWA.sgmodule) 由本仓库纯本地编写维护（0 JS / 0 外部网络请求 / 0 存储读写），仅通过 Surge 6 原生 `[Body Rewrite]` 为桌面版知乎 SSR HTML `<meta name="viewport">` 补充 `viewport-fit=cover`；
 > - [modules/app/Xiaohongshu.sgmodule](./modules/app/Xiaohongshu.sgmodule) 与 [scripts/xiaohongshu/xiaohongshu.js](./scripts/xiaohongshu/xiaohongshu.js) 由本仓库本地维护（同步任务不会覆盖），合并多源 2026 社区规则并修复 9.55+ 评论区去水印与已知崩溃缺陷，全程纯本地 JSON 处理（0 外部网络请求、无冗余 `Env()` 垫片）；
 > - [modules/app/Douyin.sgmodule](./modules/app/Douyin.sgmodule) 与 [scripts/douyin/douyin.js](./scripts/douyin/douyin.js) 由本仓库本地维护（同步任务不会覆盖），融合 2026 社区实测方案并严守 SSL Pinning 边界（绝不解密已锁定的 `api*` 主机），支持 Protobuf 二进制与 BigInt 安全 JSON 双格式过滤、侧边栏/底栏净化及纯 HTML 分享页无水印直存（0 外部网络请求、0 持久化读写、无内联脚本注入）；
 > - [modules/app/Reddit.sgmodule](./modules/app/Reddit.sgmodule) 与 [scripts/reddit/reddit.request.js](./scripts/reddit/reddit.request.js) / [scripts/reddit/reddit.response.js](./scripts/reddit/reddit.response.js) 由本仓库本地维护（同步任务不会覆盖），合并 2026 多源社区规则（覆盖 `cf.gql-fed.reddit.com`、11 类 SDUI 广告卡片、`PdpCommentsAds`、分页游标修复与修复版原生翻译开关），全程纯本地处理（0 外部网络请求、0 持久化读写）；
 > - [modules/app/BaiduNetdisk.sgmodule](./modules/app/BaiduNetdisk.sgmodule) 由本仓库本地维护（同步任务不会覆盖），合并多源 2026 社区规则并升级至 Surge 6 原生语法（`[Rule]` + `[URL Rewrite]` + 空值安全 `http-response-jq` + `[Map Local]`），完全不含 JS 脚本与任何混淆代码（0 外部网络请求，不影响正常文件传输与真实会员权益）；
 > - [modules/web/X.sgmodule](./modules/web/X.sgmodule) 与 [scripts/x/x.js](./scripts/x/x.js) 由本仓库本地维护（同步任务不会覆盖），融合 2026 多源社区最佳实践并严格限定仅解密网页端域名（规避原生 X App 的 SSL Pinning 断网风险），全程纯本地 JSON 过滤（0 外部网络请求、0 本地存储读写）；
-> - `1688.js`、`Zhihu.js` 与微博脚本均为纯本地过滤（0 外部网络请求），`番茄小说` / `百度网盘` 模块完全不含 JS 脚本；`AppleNewsBilingual.v4.js` 翻译请求仅直连微软 Edge 与 Google 官方翻译接口，不经过任何第三方中转服务器。
+> - `1688.js`、`Zhihu.js` 与微博脚本均为纯本地过滤（0 外部网络请求），`番茄小说` / `百度网盘` / `知乎 PWA` 模块完全不含 JS 脚本；`AppleNewsBilingual.v4.js` 翻译请求仅直连微软 Edge 与 Google 官方翻译接口，不经过任何第三方中转服务器。
 
 本地可随时手动执行全量冒烟测试、回归测试、性能基准、安全审计、同步或多源巡检（GitHub Actions [.github/workflows/ci-tests.yml](./.github/workflows/ci-tests.yml) 也会在每次推送与 PR 时自动校验）：
 
 ```bash
-# 1. 运行全部 21 个模块的静态冒烟、JQ/正则回归、安全审计与巡检单元测试
+# 1. 运行全部 22 个模块的静态冒烟、JQ/正则回归、安全审计与巡检单元测试
 python3 -m unittest -v tools/test_modules_smoke.py tools/test_jq_regression.py tools/test_security_audit.py tools/test_discover_module_updates.py
 
 # 2. 运行全部 29 支 JS 脚本的沙箱冒烟测试（空响应/500/畸形 JSON/Panel 容错）
