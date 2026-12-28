@@ -235,6 +235,11 @@ const SCRIPT_META = {
     url: "https://debug.example.invalid/v1/feed?page=1&token=secret",
     argument: "keywords=广告,推广&maxHits=10&logUnmatched=false",
   },
+  "scripts/debug/pwa_html_exporter.js": {
+    mode: "response",
+    url: "https://www.zhihu.com/",
+    argument: "pwaOnly=true&includeImages=false&position=right",
+  },
   "scripts/douyin/douyin.js": {
     mode: "response",
     url: "https://aweme.snssdk.com/aweme/v2/feed/?count=6",

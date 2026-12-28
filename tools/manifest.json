@@ -2740,6 +2740,65 @@
           "redirect_done_url": 0
         }
       }
+    },
+    {
+      "id": "pwa-html-exporter-module",
+      "type": "sgmodule",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "modules/debug/PWAHtmlExporter.sgmodule",
+      "policy": {
+        "allowed_sections": [
+          "Rule",
+          "Script",
+          "MITM"
+        ],
+        "require_mitm_append": true,
+        "allowed_mitm_hostnames": [
+          "www.zhihu.com",
+          "zhuanlan.zhihu.com",
+          "x.com",
+          "mobile.x.com"
+        ],
+        "allowed_script_types": [
+          "http-response"
+        ],
+        "allowed_script_paths": [
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/debug/pwa_html_exporter.js"
+        ],
+        "allowed_pattern_domains": [
+          "www.zhihu.com",
+          "zhuanlan.zhihu.com",
+          "x.com",
+          "mobile.x.com"
+        ]
+      }
+    },
+    {
+      "id": "pwa-html-exporter-js",
+      "type": "script_js",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "scripts/debug/pwa_html_exporter.js",
+      "policy": {
+        "max_bytes": 48000,
+        "max_growth_bytes": 20000,
+        "allowed_urls": [],
+        "allowed_domains": [],
+        "max_api_counts": {
+          "$httpClient": 0,
+          "$task.fetch": 0,
+          "$persistentStore": 0,
+          "$prefs": 0,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 0,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
+      }
     }
   ]
 }

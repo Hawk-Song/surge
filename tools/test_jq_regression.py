@@ -549,6 +549,49 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
                 self.assertEqual(res["once"], case["expected"], f"Case {case['name']} failed")
                 self.assertEqual(res["twice"], res["once"], f"Case {case['name']} is not idempotent")
 
+    # ------------------------------------------------------------------
+    # 10. modules/debug/PWAHtmlExporter.sgmodule (HTML-only & disjoint from Zhihu/X APIs)
+    # ------------------------------------------------------------------
+    def test_10_pwa_html_exporter_regex_boundaries(self) -> None:
+        mod = load_module("modules/debug/PWAHtmlExporter.sgmodule")
+        self.assertEqual(set(mod["sections"].keys()), {"Rule", "Script", "MITM"})
+        p_www = get_script_pattern(mod, "pwa-export-zhihu-www")
+        p_zl = get_script_pattern(mod, "pwa-export-zhihu-zhuanlan")
+        p_x = get_script_pattern(mod, "pwa-export-x-web")
+
+        # Matches HTML navigation pages
+        for u in (
+            "https://www.zhihu.com/",
+            "https://www.zhihu.com/hot",
+            "https://www.zhihu.com/question/19550225",
+            "https://www.zhihu.com/people/john.doe",
+        ):
+            self.assertTrue(p_www.search(u), f"pwa-export-zhihu-www missed {u}")
+
+        self.assertTrue(p_zl.search("https://zhuanlan.zhihu.com/p/123456"))
+        self.assertTrue(p_x.search("https://x.com/home"))
+        self.assertTrue(p_x.search("https://mobile.x.com/jack/status/123"))
+
+        # Must NOT overlap Zhihu.sgmodule or X.sgmodule API endpoints or static assets
+        for u in (
+            "https://www.zhihu.com/api/v3/feed/topstory/recommend?limit=6",
+            "https://www.zhihu.com/zhihu-clean-settings",
+            "https://www.zhihu.com/commercial_api/real_time_launch_v2",
+            "https://www.zhihu.com/topstory/recommend?limit=6",
+            "https://www.zhihu.com/search_v3?q=test",
+            "https://www.zhihu.com/questions/123/feeds",
+            "https://www.zhihu.com/comment_v5/answers/123/root_comment",
+            "https://www.zhihu.com/static/app.js",
+            "https://zhuanlan.zhihu.com/api/articles/123",
+            "https://x.com/i/api/graphql/abc/HomeTimeline",
+            "https://x.com/i/api/1.1/jot/client_event.json",
+            "https://x.com/sw.js",
+            "https://api.x.com/1.1/statuses/home_timeline.json",
+        ):
+            self.assertFalse(p_www.search(u), f"pwa-export-zhihu-www overlapped {u}")
+            self.assertFalse(p_zl.search(u), f"pwa-export-zhihu-zhuanlan overlapped {u}")
+            self.assertFalse(p_x.search(u), f"pwa-export-x-web overlapped {u}")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

