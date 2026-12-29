@@ -445,6 +445,21 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
         # Main profile defines optional 👁️ 隐私监控 select group
         conf_text = (REPO_ROOT / "Surge-AdBlock-US.conf").read_text(encoding="utf-8")
         self.assertIn("👁️ 隐私监控 = select, DIRECT, REJECT-DROP", conf_text)
+        # Cross-platform Wi-Fi SNI bypass group (iOS prefers CELLULAR; macOS/tvOS stay DIRECT)
+        self.assertIn("🔓 绕过WiFi拦截 = select, CELLULAR, DIRECT #!IOS-ONLY", conf_text)
+        self.assertIn("🔓 绕过WiFi拦截 = select, DIRECT #!MACOS-ONLY", conf_text)
+        self.assertIn("🔓 绕过WiFi拦截 = select, DIRECT #!TVOS-ONLY", conf_text)
+        self.assertIn("# 1.5 绕过家庭 Wi-Fi / 运营商 SNI 拦截", conf_text)
+        self.assertIn(
+            "DOMAIN-SUFFIX,example.com,🔓 绕过WiFi拦截,extended-matching",
+            conf_text,
+        )
+        active_wifi_bypass_rules = [
+            line.strip()
+            for line in conf_text.splitlines()
+            if line.strip() and not line.strip().startswith("#") and ",🔓 绕过WiFi拦截" in line
+        ]
+        self.assertEqual(active_wifi_bypass_rules, [])
 
     # ------------------------------------------------------------------
     # 9. modules/web/ZhihuPWA.sgmodule (HTML viewport-fit=cover Body Rewrite)

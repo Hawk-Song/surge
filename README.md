@@ -78,7 +78,7 @@
 
 ### 3. 可视化一键开关与防误杀保护
 
-内置 5 个无需任何代理节点的策略组，遇到返利链接、推广商品或网站异常时可在 Surge 界面一键切回 `DIRECT`：
+内置 6 个无需任何代理节点的策略组，遇到返利链接、推广商品、网站异常或家庭 Wi-Fi 运营商拦截时可在 Surge 界面一键切换：
 
 | 策略组 | 默认策略 | 可选策略 | 用途 |
 | :--- | :--- | :--- | :--- |
@@ -87,6 +87,7 @@
 | `🔒 隐私防追踪` | `REJECT-DROP` | `REJECT`, `DIRECT` | 隐私追踪、遥测、反劫持、HTTPDNS 与钓鱼防护（静默丢弃省电防重试风暴） |
 | `🚫 屏蔽QUIC` | `REJECT-NO-DROP` | `DIRECT` | 屏蔽指定广告重灾区 App 的 UDP/443 QUIC |
 | `👁️ 隐私监控` | `DIRECT` | `REJECT-DROP` | 可选配合 `PrivacyMonitor.sgmodule` 使用，一键在仅监控放行与静默拦截之间切换 |
+| `🔓 绕过WiFi拦截` | `CELLULAR`（iOS）<br>`DIRECT`（Mac/tvOS） | `CELLULAR`（iOS）, `DIRECT` | 绕过家庭 Wi-Fi / 运营商明文 SNI 拦截（如 Xfinity CyberSecure 误杀）：仅命中域名在 iOS 优先走 5G 蜂窝，无蜂窝自动回退 Wi-Fi；Mac / tvOS 通过 `#!MACOS-ONLY` / `#!TVOS-ONLY` 保持 `DIRECT` |
 
 此外，`[MITM]` 顶部已内置 `-` 排除规则，保护 Apple / iCloud、证书校验服务及美区主流银行、支付与券商域名（PayPal、Stripe、Chase、Bank of America、Wells Fargo、Citi、Amex、Capital One、Schwab、Fidelity、Vanguard、Coinbase、IRS 等），防止第三方 MITM 模块触发 SSL Pinning 报错或带来隐私风险。
 
@@ -113,8 +114,8 @@
   2. **不需要**开启 `Mac 超强力去广告扩展`（该模块已通过 `#!system=mac` 限制仅在 macOS 生效）。
 
 > **重要提示（防止浏览器绕过 Surge）**：
-> - **Safari（iCloud 专用代理）**：如果开启了 Apple **「iCloud 专用代理 (Private Relay)」**，Safari 流量会绕过 Surge 导致网页去广告失效。建议直接在系统设置中关闭它，或取消 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L149-L150) 第 149–150 行（`mask.icloud.com`、`mask-h2.icloud.com`）的注释。
-> - **Chrome / Edge / Firefox（内置安全 DNS / DoH）**：如果浏览器开启了自带 DoH，域名会绕过 Surge DNS 直接解析为真实 IP，再走 **HTTP/3 (UDP/443)** 时无法被 `extended-matching`（仅嗅探 TCP 80/443）拦截。由于 Surge 已在全局启用加密 DNS，建议关闭浏览器内置安全 DNS，或按需取消 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L169-L172) 第 172 行 `UDP/443` 屏蔽规则的注释。
+> - **Safari（iCloud 专用代理）**：如果开启了 Apple **「iCloud 专用代理 (Private Relay)」**，Safari 流量会绕过 Surge 导致网页去广告失效。建议直接在系统设置中关闭它，或取消 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L165-L166) 第 165–166 行（`mask.icloud.com`、`mask-h2.icloud.com`）的注释。
+> - **Chrome / Edge / Firefox（内置安全 DNS / DoH）**：如果浏览器开启了自带 DoH，域名会绕过 Surge DNS 直接解析为真实 IP，再走 **HTTP/3 (UDP/443)** 时无法被 `extended-matching`（仅嗅探 TCP 80/443）拦截。由于 Surge 已在全局启用加密 DNS，建议关闭浏览器内置安全 DNS，或按需取消 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L185-L188) 第 188 行 `UDP/443` 屏蔽规则的注释。
 
 ### 2. 进阶极限去广告：开启 MITM + 按需安装 App 专用模块
 
@@ -339,15 +340,19 @@ Surge iOS 6 在苹果 **快捷指令（Shortcuts）** 中内置了免密钥动�
   - **临时放行**：在 Surge 界面将 `🔥 强力拦截` 或 `🛡️ 广告拦截` 策略组一键切换为 `DIRECT` 即可快速定位。
   - **添加永久白名单**：
     - 托管配置（推荐）：在 Surge 本地新建一个个人白名单 `.sgmodule`（如写入 `DOMAIN-SUFFIX,example.com,DIRECT`），其 `[Rule]` 会自动置顶且不受每日托管更新覆盖；
-    - 本地主配置：写入 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L87-L105) 的 `[Rule]` 顶部自定义白名单区域；
+    - 本地主配置：写入 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L91-L109) 的 `[Rule]` 顶部自定义白名单区域；
     - Mac 扩展模块误杀：由于 Surge 模块的 `[Rule]` 会插入到主配置 `[Rule]` 最顶部，需将放行规则写在 [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule#L7-L9) 的 `[Rule]` 顶部（或个人白名单模块中）。
+- **连接家庭 Wi-Fi 时个别网站报“无法建立安全连接”，但关掉 Surge 或切 5G 就能打开？**
+  - **典型原因**：部分美国家庭宽带安全网关（如 **Xfinity CyberSecure / Advanced Security**）会在路由/宽带出口旁路检测 HTTPS 明文 TLS SNI 并主动重置连接（`TCP FIN/RST`）；关闭 Surge 时 Safari 的 iCloud Private Relay 恢复生效从而绕过了家庭 Wi-Fi 检测，开启 Surge 时直连流量按 `FINAL,DIRECT` 走家庭 Wi-Fi 才会触发该拦截。
+  - **零配置绕过方案**：[Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L86-L89) 已内置 **`🔓 绕过WiFi拦截`** 策略组（iOS 通过 `#!IOS-ONLY` 默认使用 Surge 内置 `CELLULAR` 策略，优先走 5G/蜂窝、无蜂窝时自动回退 Wi-Fi；Mac / tvOS 通过 `#!MACOS-ONLY` / `#!TVOS-ONLY` 保持 `DIRECT`）。
+  - **按需追加域名**：在 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L111-L116) 第 `1.5` 节追加 `DOMAIN-SUFFIX,example.com,🔓 绕过WiFi拦截,extended-matching` 即可仅让被家庭宽带拦截的域名在 iOS 走蜂窝网络，其余 99.9% 流量仍保持 Wi-Fi 直连。
 - **部分网页通过 Ad-Shield 重新插广告，或触发“请关闭广告拦截器”白屏提示怎么办？**
   - 部分网站接入了 **Ad-Shield** 反广告拦截恢复引擎，当常规广告被拦截时，会通过 `content-loader.com`、`html-load.com`、`css-load.com` 的轮换子域名重新注入广告。
-  - [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L340-L343) 已将这三个域名纳入可一键切换的 **`🔥 强力拦截`** 策略组默认拦截。
+  - [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L364-L367) 已将这三个域名纳入可一键切换的 **`🔥 强力拦截`** 策略组默认拦截。
   - **防白屏应急放行**：极少数重度集成 Ad-Shield 的欧美博客、菜谱或媒体站（如 Raptive / AdThrive 站点）在网络层拦截这三个域名后可能主动破坏页面 CSS 或弹出“请关闭广告拦截器”提示——此时在 Surge 首页直接将 **`🔥 强力拦截`** 一键切为 **`DIRECT`** 即可恢复访问（不影响主力 `🛡️ 广告拦截`）。
   - **无副作用进阶方案**：如需在这类站点兼顾去广告与不触发白屏，可在 Safari 浏览器扩展层搭配开源拆弹脚本 [tinyShield](https://github.com/FilteringDev/tinyShield) 从 JS 层中和 Ad-Shield。
 - **美区返利 / 购物推广链接被拦截**
-  - [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L95-L105) 第 95–105 行已预置 Google Sponsored（`googleadservices.com`）、Rakuten（`rakuten.com` / `ebates.com`）、Slickdeals、CJ Affiliate、Partnerize（`prf.hn`）等常用白名单模板，在本地副本中按需取消注释，或复制到个人白名单模块中即可放行。
+  - [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L99-L109) 第 99–109 行已预置 Google Sponsored（`googleadservices.com`）、Rakuten（`rakuten.com` / `ebates.com`）、Slickdeals、CJ Affiliate、Partnerize（`prf.hn`）等常用白名单模板，在本地副本中按需取消注释，或复制到个人白名单模块中即可放行。
   - 若在 **Mac** 上同时启用了 `Mac 超强力去广告扩展`，由于模块 `[Rule]` 优先级高于主配置，需将对应放行规则同步写入本地 [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule#L7-L9) 顶部，或在点击返利跳转时临时将 `🔥 强力拦截` 切为 `DIRECT`。
 - **开启上游 AdGuard DNS 双重拦截（可选）**
   - 注释 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L47-L50) 第 47 行并取消第 50 行注释即可切换为 AdGuard DoQ/DoH。
