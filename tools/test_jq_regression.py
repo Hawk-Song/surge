@@ -445,10 +445,10 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
         # Main profile defines optional 👁️ 隐私监控 select group
         conf_text = (REPO_ROOT / "Surge-AdBlock-US.conf").read_text(encoding="utf-8")
         self.assertIn("👁️ 隐私监控 = select, DIRECT, REJECT-DROP", conf_text)
-        # Cross-platform Wi-Fi SNI bypass group (iOS prefers CELLULAR; macOS/tvOS stay DIRECT)
-        self.assertIn("🔓 绕过WiFi拦截 = select, CELLULAR, DIRECT #!IOS-ONLY", conf_text)
-        self.assertIn("🔓 绕过WiFi拦截 = select, DIRECT #!MACOS-ONLY", conf_text)
-        self.assertIn("🔓 绕过WiFi拦截 = select, DIRECT #!TVOS-ONLY", conf_text)
+        # Cross-platform Wi-Fi SNI bypass group (iOS prefers CELLULAR; WARP available on all platforms)
+        self.assertIn("🔓 绕过WiFi拦截 = select, CELLULAR, ☁️ Cloudflare WARP, DIRECT #!IOS-ONLY", conf_text)
+        self.assertIn("🔓 绕过WiFi拦截 = select, DIRECT, ☁️ Cloudflare WARP #!MACOS-ONLY", conf_text)
+        self.assertIn("🔓 绕过WiFi拦截 = select, DIRECT, ☁️ Cloudflare WARP #!TVOS-ONLY", conf_text)
         self.assertIn("# 1.5 绕过家庭 Wi-Fi / 运营商 SNI 拦截", conf_text)
         self.assertIn(
             "DOMAIN-SUFFIX,example.com,🔓 绕过WiFi拦截,extended-matching",
@@ -725,7 +725,100 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
             self.assertFalse(p_space.search(u), f"bili-web-mobile-space overlapped {u}")
             self.assertFalse(p_dyn.search(u), f"bili-web-mobile-dynamic overlapped {u}")
 
+    # ------------------------------------------------------------------
+    # 12. Cloudflare WARP Enhanced Private Relay profile & generator
+    # ------------------------------------------------------------------
+    def test_12_cloudflare_warp_profile_and_generator(self) -> None:
+        import base64
+        import importlib.util
+
+        conf_text = (REPO_ROOT / "Surge-AdBlock-US.conf").read_text(encoding="utf-8")
+
+        # Main profile declares WARP policy, safe DIRECT-first privacy egress, anti-loop rules, and FINAL
+        self.assertIn(
+            "☁️ Cloudflare WARP = wireguard, section-name=cloudflare-warp, test-url=http://cp.cloudflare.com/generate_204",
+            conf_text,
+        )
+        self.assertIn("🌐 隐私出口 = select, DIRECT, ☁️ Cloudflare WARP", conf_text)
+        self.assertIn("DOMAIN,engage.cloudflareclient.com,DIRECT", conf_text)
+        self.assertIn("IP-CIDR,162.159.192.0/24,DIRECT,no-resolve", conf_text)
+        self.assertIn("IP-CIDR6,2606:4700:d0::/48,DIRECT,no-resolve", conf_text)
+        self.assertIn("FINAL,🌐 隐私出口,dns-failed", conf_text)
+
+        # Financial direct protection MUST sit AFTER ad-blocking (Section 4) and BEFORE IP rules (Section 5)
+        idx_ad = conf_text.index("DOMAIN-SUFFIX,css-load.com,🔥 强力拦截,extended-matching")
+        idx_bank = conf_text.index("DOMAIN-SUFFIX,chase.com,DIRECT,extended-matching")
+        idx_lan = conf_text.index("RULE-SET,LAN,DIRECT")
+        self.assertLess(idx_ad, idx_bank)
+        self.assertLess(idx_bank, idx_lan)
+
+        # Public profile MUST NOT contain any embedded WireGuard private-key (uses Keystore placeholder)
+        self.assertIn("[WireGuard cloudflare-warp]", conf_text)
+        self.assertIn("private-key-keystore-name = cloudflare-warp-key", conf_text)
+        self.assertNotRegex(conf_text, r"(?m)^\s*private-key\s*=")
+
+        # .gitignore must block local private WARP credential files
+        gitignore = (REPO_ROOT / ".gitignore").read_text(encoding="utf-8")
+        self.assertIn("CloudflareWARP*.sgmodule", gitignore)
+        self.assertIn("wgcf-account.toml", gitignore)
+
+        # Offline unit tests for tools/gen_warp_module.py
+        spec = importlib.util.spec_from_file_location(
+            "gen_warp_module", REPO_ROOT / "tools" / "gen_warp_module.py"
+        )
+        assert spec and spec.loader
+        gw = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gw)
+
+        # X25519 keygen produces valid 32-byte Base64 private & public keys
+        priv_b64, pub_b64 = gw.generate_x25519_keypair()
+        self.assertEqual(len(base64.b64decode(priv_b64)), 32)
+        self.assertEqual(len(base64.b64decode(pub_b64)), 32)
+        self.assertNotEqual(priv_b64, pub_b64)
+
+        # client_id decoding across Base64, hex, slash-decimal, and bracket-list formats
+        self.assertEqual(gw.decode_client_id("Uwzr"), "83/12/235")
+        self.assertEqual(gw.decode_client_id("530ceb"), "83/12/235")
+        self.assertEqual(gw.decode_client_id("0x530CEB"), "83/12/235")
+        self.assertEqual(gw.decode_client_id("83/12/235"), "83/12/235")
+        self.assertEqual(gw.decode_client_id("[83, 12, 235]"), "83/12/235")
+        self.assertIsNone(gw.decode_client_id(""))
+        with self.assertRaises(ValueError):
+            gw.decode_client_id("256/0/1")
+
+        # Offline wgcf-profile.conf parsing and Surge .sgmodule rendering (both embedded & Keystore modes)
+        sample_wgcf = (
+            "[Interface]\n"
+            f"PrivateKey = {priv_b64}\n"
+            "Address = 172.16.0.2/32, 2606:4700:110:8000::2/128\n"
+            "DNS = 1.1.1.1\n"
+            "MTU = 1280\n"
+            "[Peer]\n"
+            "PublicKey = bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=\n"
+            "AllowedIPs = 0.0.0.0/0, ::/0\n"
+            "Endpoint = engage.cloudflareclient.com:2408\n"
+        )
+        parsed = gw.parse_wgcf_profile(sample_wgcf, client_id_override="Uwzr")
+        self.assertEqual(parsed["self_ip"], "172.16.0.2")
+        self.assertEqual(parsed["self_ip_v6"], "2606:4700:110:8000::2")
+        self.assertEqual(parsed["client_id"], "83/12/235")
+
+        rendered = gw.render_sgmodule(parsed, device_label="iPhone")
+        self.assertIn("#!name=Cloudflare WARP 私有密钥 (iPhone)", rendered)
+        self.assertIn("[WireGuard cloudflare-warp]", rendered)
+        self.assertIn(f"private-key = {priv_b64}", rendered)
+        self.assertIn("self-ip = 172.16.0.2", rendered)
+        self.assertIn("self-ip-v6 = 2606:4700:110:8000::2", rendered)
+        self.assertIn("dns-server = 1.1.1.1, 1.0.0.1, 2606:4700:4700::1111, 2606:4700:4700::1001", rendered)
+        self.assertIn('allowed-ips = "0.0.0.0/0, ::/0"', rendered)
+        self.assertIn("client-id = 83/12/235", rendered)
+
+        rendered_ks = gw.render_sgmodule(parsed, device_label="Mac", keystore_name="cloudflare-warp-key")
+        self.assertIn("private-key-keystore-name = cloudflare-warp-key", rendered_ks)
+        self.assertNotIn(priv_b64, rendered_ks)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
 
