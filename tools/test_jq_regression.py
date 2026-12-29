@@ -247,12 +247,42 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
     def test_05_bilibili_adblock_jq_and_grpc(self) -> None:
         mod = load_module("modules/app/BiliBili.ADBlock.sgmodule")
         jq_entries = smoke.extract_jq_entries(mod)
-        self.assertEqual(len(jq_entries), 1)
+        self.assertEqual(len(jq_entries), 2)
         pat, expr = jq_entries[0][1], jq_entries[0][2]
         self.assertRegex("https://api.bilibili.com/pgc/view/v2/app/season?season_id=123", pat)
         out = run_jq(expr, {"code": 0, "data": {"title": "Test", "payment": {"vip": 1}}})
         self.assertEqual(out, {"code": 0, "data": {"title": "Test"}})
         self.assertEqual(run_jq(expr, {"code": 0, "data": None}), {"code": 0, "data": None})
+
+        # Second JQ: live getInfoByUser clears play_together_info / play_together_info_v2 / function_card
+        pat2, expr2 = jq_entries[1][1], jq_entries[1][2]
+        self.assertRegex("https://api.live.bilibili.com/xlive/app-room/v1/index/getInfoByUser?room_id=1", pat2)
+        self.assertRegex("https://api.live.biliapi.net/xlive/app-room/v1/index/getInfoByUser", pat2)
+        out2 = run_jq(
+            expr2,
+            {
+                "code": 0,
+                "data": {
+                    "info": {"uid": 1},
+                    "play_together_info": {"show": 1},
+                    "play_together_info_v2": {"show": 1},
+                    "function_card": {"id": 9},
+                },
+            },
+        )
+        self.assertEqual(
+            out2,
+            {
+                "code": 0,
+                "data": {
+                    "info": {"uid": 1},
+                    "play_together_info": None,
+                    "play_together_info_v2": None,
+                    "function_card": None,
+                },
+            },
+        )
+        self.assertEqual(run_jq(expr2, {"code": 0, "data": None}), {"code": 0, "data": None})
 
         # Verify empty gRPC frame in Map Local decodes to exact 5 zero bytes (1-byte flag + 4-byte length 0)
         ml_lines = [line for _, line in mod["sections"].get("Map Local", [])]

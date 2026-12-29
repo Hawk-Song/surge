@@ -1283,17 +1283,19 @@
           "AAAAAAA="
         ],
         "allowed_mitm_hostnames": [
-          "manga.bilibili.com",
+          "adtrack.qianwen.com",
+          "api.biliapi.net",
+          "api.bilibili.com",
+          "api.live.biliapi.net",
           "api.live.bilibili.com",
           "api.vc.bilibili.com",
-          "app.bilibili.com",
-          "app.biliapi.net",
           "app.biliapi.com",
-          "api.bilibili.com",
-          "api.biliapi.net",
-          "grpc.biliapi.net",
+          "app.biliapi.net",
+          "app.bilibili.com",
           "cm.bilibili.com",
-          "adtrack.qianwen.com",
+          "grpc.biliapi.net",
+          "grpc.bilibili.com",
+          "manga.bilibili.com",
           "tkio-redirect.solar-engine.com"
         ],
         "allowed_script_types": [
@@ -1331,6 +1333,7 @@
           "adtrack.qianwen.com",
           "api.biliapi.net",
           "api.bilibili.com",
+          "api.live.biliapi.net",
           "api.live.bilibili.com",
           "app.biliapi.com",
           "app.biliapi.net",
@@ -1339,6 +1342,7 @@
           "cm.bilibili.com",
           "github.com",
           "grpc.biliapi.net",
+          "grpc.bilibili.com",
           "search.bilibili.com",
           "tkio-redirect.solar-engine.com",
           "www.bilibili.com"
@@ -1368,6 +1372,7 @@
         "max_bytes": 1300000,
         "max_growth_bytes": 300000,
         "allowed_urls": [
+          "http://proxy-tf-all-ws.bilivideo.com/",
           "https://bsbsb.top/api/skipSegments?videoID=",
           "https://github.com/kokoryh/Sparkle/blob/master/release/surge/module/bilibili.sgmodule",
           "https://github.com/nodeca/pako",
@@ -1375,8 +1380,10 @@
           "https://www.bilibili.com"
         ],
         "allowed_domains": [
+          "akamaized.net",
           "api.biliapi.net",
           "api.bilibili.com",
+          "api.live.biliapi.net",
           "api.live.bilibili.com",
           "app.biliapi.com",
           "app.biliapi.net",
@@ -1386,17 +1393,22 @@
           "bilibili.app.viewunite.common.vip",
           "bilibili.main.community.reply.v1.memberv2.vip",
           "bilibili.polymer.app",
+          "bilivideo.cn",
+          "bilivideo.com",
+          "bilivideo.net",
           "bsbsb.top",
           "cm.bilibili.com",
           "github.com",
           "grpc.biliapi.net",
+          "grpc.bilibili.com",
+          "mountaintoys.cn",
           "type.googleapis.com",
           "www.bilibili.com"
         ],
         "max_api_counts": {
           "$httpClient": 1,
           "$task.fetch": 0,
-          "$persistentStore": 3,
+          "$persistentStore": 5,
           "$prefs": 4,
           "$notification": 0,
           "$notify": 0,
@@ -1433,9 +1445,11 @@
         ],
         "require_mitm_append": true,
         "allowed_mitm_hostnames": [
-          "app.bilibili.com",
+          "app.biliapi.com",
           "app.biliapi.net",
-          "grpc.biliapi.net"
+          "app.bilibili.com",
+          "grpc.biliapi.net",
+          "grpc.bilibili.com"
         ],
         "allowed_script_types": [
           "http-request",
@@ -1443,7 +1457,8 @@
         ],
         "allowed_script_paths": [
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/bilibili/enhanced.request.js",
-          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/bilibili/enhanced.response.js"
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/bilibili/enhanced.response.js",
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/bilibili/skin.js"
         ],
         "allowed_icon_urls": [
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/BiliBili.Enhanced.png"
@@ -1610,11 +1625,13 @@
           "https://www.bilibili.com/h5/vlog?from=2"
         ],
         "allowed_domains": [
+          "app.biliapi.com",
           "app.biliapi.net",
           "app.bilibili.com",
           "bilibili.app",
           "github.com",
           "grpc.biliapi.net",
+          "grpc.bilibili.com",
           "home.top",
           "i0.hdslb.com",
           "m.bilibili.com",
@@ -1861,11 +1878,13 @@
           "https://www.bilibili.com/h5/vlog?from=2"
         ],
         "allowed_domains": [
+          "app.biliapi.com",
           "app.biliapi.net",
           "app.bilibili.com",
           "bilibili.app",
           "github.com",
           "grpc.biliapi.net",
+          "grpc.bilibili.com",
           "home.top",
           "i0.hdslb.com",
           "live.bilibili.com",
@@ -1895,6 +1914,39 @@
           "bilibili",
           "activity"
         ]
+      }
+    },
+    {
+      "id": "bilibili-enhanced-skin-js",
+      "type": "script_js",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "scripts/bilibili/skin.js",
+      "policy": {
+        "max_bytes": 40000,
+        "max_growth_bytes": 16000,
+        "allowed_urls": [
+          "https://api.bilibili.com"
+        ],
+        "allowed_domains": [
+          "api.bilibili.com",
+          "app.biliapi.com",
+          "app.biliapi.net",
+          "app.bilibili.com"
+        ],
+        "max_api_counts": {
+          "$httpClient": 3,
+          "$task.fetch": 0,
+          "$persistentStore": 4,
+          "$prefs": 0,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 0,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
       }
     },
     {

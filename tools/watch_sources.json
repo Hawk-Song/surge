@@ -705,6 +705,17 @@
           "module_path": "CHANGELOG.md",
           "script_paths": [],
           "notes": "版本发布记录追踪"
+        },
+        {
+          "label": "nekosayax/bilibiliEx",
+          "repo": "nekosayax/bilibiliEx",
+          "branch": "main",
+          "module_path": "bilibiliEx.sgmodule",
+          "script_paths": [
+            "scripts/surge/request.js",
+            "scripts/surge/response.js"
+          ],
+          "notes": "CDN/PCDN 优化、PlayViewUnite 后台播放、直播最高画质与深度净化参考源（特性已审计合并）"
         }
       ],
       "github_search_queries": [
@@ -719,7 +730,8 @@
       "local_module": "modules/app/BiliBili.Enhanced.sgmodule",
       "local_scripts": [
         "scripts/bilibili/enhanced.request.js",
-        "scripts/bilibili/enhanced.response.js"
+        "scripts/bilibili/enhanced.response.js",
+        "scripts/bilibili/skin.js"
       ],
       "watch_sources": [
         {
@@ -737,6 +749,17 @@
           "module_path": "CHANGELOG.md",
           "script_paths": [],
           "notes": "版本发布记录追踪"
+        },
+        {
+          "label": "nekosayax/bilibiliEx",
+          "repo": "nekosayax/bilibiliEx",
+          "branch": "main",
+          "module_path": "bilibiliEx.sgmodule",
+          "script_paths": [
+            "scripts/surge/response.js",
+            "scripts/surge/settings.js"
+          ],
+          "notes": "我的页去会员横幅/创作中心与付费个性装扮解锁参考源（特性已审计合并）"
         }
       ],
       "github_search_queries": [

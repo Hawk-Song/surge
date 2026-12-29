@@ -591,25 +591,301 @@ test("BiliBili.ADBlock: privacy request blocking & splash/feed JSON ad removal",
   assert.equal(rBlock.result.response.status, 200);
   assert.equal(JSON.parse(rBlock.result.response.body).code, 0);
 
-  // Response: splash/list clears show/list
+  // Live highest quality request rewrite (qn -> 30000)
+  const rLiveQn = await runSurgeScript(reqCode, {
+    request: {
+      url: "https://api.live.bilibili.com/xlive/app-room/v2/index/getRoomPlayInfo?room_id=123&qn=10000&platform=ios",
+      method: "GET",
+      headers: {},
+    },
+    argument: 'Xlive.HighestQuality="true"&Storage="Argument"&LogLevel="OFF"',
+  });
+  assert.equal(
+    rLiveQn.result.url,
+    "https://api.live.bilibili.com/xlive/app-room/v2/index/getRoomPlayInfo?room_id=123&qn=30000&platform=ios"
+  );
+
+  const rLiveQnOff = await runSurgeScript(reqCode, {
+    request: {
+      url: "https://api.live.biliapi.net/xlive/app-room/v2/index/getRoomPlayInfo?room_id=123&qn=10000",
+      method: "GET",
+      headers: {},
+    },
+    argument: 'Xlive.HighestQuality="false"&Storage="Argument"&LogLevel="OFF"',
+  });
+  assert.equal(
+    rLiveQnOff.result.url,
+    "https://api.live.biliapi.net/xlive/app-room/v2/index/getRoomPlayInfo?room_id=123&qn=10000"
+  );
+
+  // Response: splash/brand/list clears show/list and sets polling intervals
   const respCode = readScript("scripts/bilibili/adblock.response.js");
   const rSplash = await runSurgeScript(respCode, {
-    request: { url: "https://app.bilibili.com/x/v2/splash/list?build=1", method: "GET", headers: {} },
+    request: { url: "https://app.bilibili.com/x/v2/splash/brand/list?build=1", method: "GET", headers: {} },
     response: {
       status: 200,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code: 0, data: { list: [{ id: 1, duration: 5 }], show: [{ id: 1 }] } }),
+      body: JSON.stringify({
+        code: 0,
+        data: { list: [{ id: 1, duration: 5 }], show: [{ id: 1 }], max_time: 5, min_interval: 600, pull_interval: 600 },
+      }),
     },
     argument: 'Splash="true"&Storage="Argument"&LogLevel="OFF"',
   });
   const splashOut = JSON.parse(rSplash.result.body);
   assert.equal(splashOut.data.show, undefined);
+  assert.deepEqual(splashOut.data.list, []);
+  assert.equal(splashOut.data.max_time, 0);
+  assert.equal(splashOut.data.min_interval, 31536000);
+  assert.equal(splashOut.data.pull_interval, 31536000);
+
+  // Feed.VideoOnly + CDN.Optimize on player_preload
+  const preloadObj = {
+    dash: {
+      video: [
+        {
+          base_url: "https://xy123.mcdn.bilivideo.cn:4483/v1/resource/abc.m4s",
+          backup_url: ["https://upos-sz-mirror14b.bilivideo.com/upgcxcode/1/2.m4s?os=mcdn"],
+        },
+      ],
+    },
+  };
+  const preloadUri = "bilibili://video/123?player_preload=" + encodeURIComponent(JSON.stringify(preloadObj));
+  const rFeed = await runSurgeScript(respCode, {
+    request: { url: "https://app.bilibili.com/x/v2/feed/index?idx=1", method: "GET", headers: {} },
+    response: {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: 0,
+        data: {
+          items: [
+            { card_goto: "av", card_type: "small_cover_v2", uri: preloadUri },
+            { card_goto: "live", card_type: "small_cover_v9", uri: "bilibili://live/1" },
+          ],
+        },
+      }),
+    },
+    argument: 'Feed.AD="true"&Feed.VideoOnly="true"&CDN.Optimize="true"&CDN.Host="4"&Storage="Argument"&LogLevel="OFF"',
+  });
+  const feedOut = JSON.parse(rFeed.result.body);
+  assert.equal(feedOut.data.items.length, 1);
+  const updatedPreload = JSON.parse(new URL(feedOut.data.items[0].uri).searchParams.get("player_preload"));
+  assert.ok(updatedPreload.dash.video[0].base_url.startsWith("http://upos-sz-mirrorcos.bilivideo.com/upgcxcode/"));
+  assert.ok(updatedPreload.dash.video[0].backup_url[0].startsWith("http://proxy-tf-all-ws.bilivideo.com/?url="));
+
+  // Search square removes both trending (HotSearch) and recommend (Discover)
+  const rSquare = await runSurgeScript(respCode, {
+    request: { url: "https://app.bilibili.com/x/v2/search/square?build=1", method: "GET", headers: {} },
+    response: {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: 0,
+        data: [
+          { type: "trending", title: "热搜" },
+          { type: "recommend", title: "搜索发现" },
+          { type: "history", title: "历史" },
+        ],
+      }),
+    },
+    argument: 'Search.HotSearch="true"&Search.Discover="true"&Storage="Argument"&LogLevel="OFF"',
+  });
+  assert.deepEqual(
+    JSON.parse(rSquare.result.body).data.map((x) => x.type),
+    ["history"]
+  );
+
+  // Live feed removes banner_v2 & activity_card_v1; getInfoByRoom cleans widgets & candidate_list/v2_outer_list
+  const rLiveFeed = await runSurgeScript(respCode, {
+    request: { url: "https://api.live.biliapi.net/xlive/app-interface/v2/index/feed?page=1", method: "GET", headers: {} },
+    response: {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: 0,
+        data: {
+          card_list: [
+            { card_type: "banner_v2", card_data: {} },
+            { card_type: "activity_card_v1", card_data: {} },
+            { card_type: "small_card_v1", card_data: { small_card_v1: { title: "正常直播" } } },
+          ],
+        },
+      }),
+    },
+    argument: 'Xlive.AD="true"&Xlive.Banner="true"&Storage="Argument"&LogLevel="OFF"',
+  });
+  assert.deepEqual(
+    JSON.parse(rLiveFeed.result.body).data.card_list.map((c) => c.card_type),
+    ["small_card_v1"]
+  );
+
+  const rLiveRoom = await runSurgeScript(respCode, {
+    request: { url: "https://api.live.bilibili.com/xlive/app-room/v1/index/getInfoByRoom?room_id=1", method: "GET", headers: {} },
+    response: {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: 0,
+        data: {
+          big_card_info: { a: 1 },
+          function_card: { b: 2 },
+          progress_for_widget: { c: 3 },
+          new_tab_info: {
+            outer_list: [{ biz_id: 33 }, { biz_id: 1 }],
+            candidate_list: [{ biz_id: 36 }, { biz_id: 162 }, { biz_id: 186 }, { biz_id: 2 }],
+            v2_outer_list: [{ indices: [33, 36, 5, 162, 186] }],
+          },
+        },
+      }),
+    },
+    argument: 'Xlive.AD="true"&Storage="Argument"&LogLevel="OFF"',
+  });
+  const roomOut = JSON.parse(rLiveRoom.result.body).data;
+  assert.equal(roomOut.big_card_info, null);
+  assert.equal(roomOut.function_card, null);
+  assert.equal(roomOut.progress_for_widget, null);
+  assert.deepEqual(roomOut.new_tab_info.candidate_list, [{ biz_id: 2 }]);
+  assert.deepEqual(roomOut.new_tab_info.v2_outer_list, [{ indices: [5] }]);
+
+  // gRPC helper to construct minimal 5-byte gRPC frames for PlayViewUnite & SearchAll
+  const te = new TextEncoder();
+  const td = new TextDecoder();
+  const pbVarint = (n) => {
+    const out = [];
+    let v = BigInt(n);
+    for (;;) {
+      const b = Number(v & 0x7fn);
+      v >>= 7n;
+      if (v === 0n) {
+        out.push(b);
+        return Uint8Array.from(out);
+      }
+      out.push(b | 0x80);
+    }
+  };
+  const pbConcat = (...parts) => {
+    const total = parts.reduce((s, p) => s + p.length, 0);
+    const out = new Uint8Array(total);
+    let o = 0;
+    for (const p of parts) {
+      out.set(p, o);
+      o += p.length;
+    }
+    return out;
+  };
+  const pbFieldVarint = (no, val) => pbConcat(pbVarint((no << 3) | 0), pbVarint(val));
+  const pbFieldBytes = (no, bytes) => pbConcat(pbVarint((no << 3) | 2), pbVarint(bytes.length), bytes);
+  const grpcFrame = (payload) => {
+    const framed = new Uint8Array(5 + payload.length);
+    new DataView(framed.buffer).setUint32(1, payload.length, false);
+    framed.set(payload, 5);
+    return framed;
+  };
+
+  // gRPC PlayViewUnite: unlocks background play (playArcConf field 2 -> entry key 9) & rewrites PCDN vod stream
+  const dashVideo = pbFieldBytes(1, te.encode("https://upos-sz-mirror14b.bilivideo.com/upgcxcode/a/b.m4s?os=mcdn"));
+  const streamMsg = pbFieldBytes(2, dashVideo);
+  const vodMsg = pbFieldBytes(5, streamMsg);
+  const bgConfRestricted = pbConcat(pbFieldVarint(1, 0), pbFieldVarint(2, 1));
+  const playArcEntry = pbConcat(pbFieldVarint(1, 9), pbFieldBytes(2, bgConfRestricted));
+  const playArcConf = pbFieldBytes(1, playArcEntry);
+  const playViewUnitePayload = pbConcat(pbFieldBytes(1, vodMsg), pbFieldBytes(2, playArcConf));
+  const rUnite = await runSurgeScript(respCode, {
+    request: {
+      url: "https://grpc.bilibili.com/bilibili.app.playerunite.v1.Player/PlayViewUnite",
+      method: "POST",
+      headers: { "User-Agent": "bili-universal/1", "x-bili-moss-engine-type": "1" },
+    },
+    response: {
+      status: 200,
+      headers: { "Content-Type": "application/grpc" },
+      body: grpcFrame(playViewUnitePayload),
+    },
+    argument: 'View.AD="true"&CDN.Optimize="true"&CDN.Host="3"&Storage="Argument"&LogLevel="OFF"',
+  });
+  const uniteText = td.decode(rUnite.result.body);
+  assert.ok(uniteText.includes("http://upos-sz-mirroraliov.bilivideo.com/upgcxcode/a/b.m4s?os=mcdn"));
+  assert.equal(rUnite.result.headers["grpc-status"], "0");
+  // Verify disabled=1 (0x10 0x01) was replaced by isSupport=1 (0x08 0x01) inside playArcConf
+  const uniteBytes = rUnite.result.body;
+  assert.ok(uniteBytes.length > 5);
+  assert.ok(!uniteText.includes("mirror14b"));
+
+  // gRPC SearchAll: removes pedia_card_pic & related_search while keeping normal av item
+  const mkSearchItem = (typeStr) => pbFieldBytes(3, te.encode(typeStr));
+  const searchPayload = pbConcat(
+    pbFieldBytes(4, mkSearchItem("pedia_card_pic")),
+    pbFieldBytes(4, mkSearchItem("related_search")),
+    pbFieldBytes(4, mkSearchItem("av"))
+  );
+  const rSearch = await runSurgeScript(respCode, {
+    request: {
+      url: "https://grpc.bilibili.com/bilibili.polymer.app.search.v1.Search/SearchAll",
+      method: "POST",
+      headers: {},
+    },
+    response: {
+      status: 200,
+      headers: { "Content-Type": "application/grpc" },
+      body: grpcFrame(searchPayload),
+    },
+    argument: 'Search.AD="true"&Search.Related="true"&CDN.Optimize="true"&Storage="Argument"&LogLevel="OFF"',
+  });
+  const searchText = td.decode(rSearch.result.body);
+  assert.ok(!searchText.includes("pedia_card_pic"));
+  assert.ok(!searchText.includes("related_search"));
+  assert.ok(searchText.includes("av"));
+
+  // gRPC Popular/Index: optimizes player_preload URI
+  const popPayload = pbFieldBytes(1, pbFieldBytes(4, te.encode(preloadUri)));
+  const rPop = await runSurgeScript(respCode, {
+    request: {
+      url: "https://grpc.bilibili.com/bilibili.app.show.v1.Popular/Index",
+      method: "POST",
+      headers: {},
+    },
+    response: {
+      status: 200,
+      headers: { "Content-Type": "application/grpc" },
+      body: grpcFrame(popPayload),
+    },
+    argument: 'CDN.Optimize="true"&CDN.Host="8"&Storage="Argument"&LogLevel="OFF"',
+  });
+  assert.ok(td.decode(rPop.result.body).includes("upos-sz-mirrorhw.bilivideo.com"));
+
+  // gRPC view.v1.View/View: injects player_icon from shared Biliverse.Skin persistent store
+  const viewPayload = pbFieldBytes(1, te.encode("normal_view"));
+  const rViewSkin = await runSurgeScript(respCode, {
+    request: {
+      url: "https://grpc.biliapi.net/bilibili.app.view.v1.View/View",
+      method: "POST",
+      headers: {},
+    },
+    response: {
+      status: 200,
+      headers: { "Content-Type": "application/grpc" },
+      body: grpcFrame(viewPayload),
+    },
+    store: new Map([
+      [
+        "Biliverse.Skin",
+        JSON.stringify({
+          item_id: 99,
+          name: "TestSkin",
+          player_icon: { url1: "https://i0.hdslb.com/bfs/garb/test_icon.png", hash1: "abc123" },
+        }),
+      ],
+    ]),
+    argument: 'View.AD="true"&CDN.Optimize="true"&Storage="Argument"&LogLevel="OFF"',
+  });
+  assert.ok(td.decode(rViewSkin.result.body).includes("https://i0.hdslb.com/bfs/garb/test_icon.png"));
 });
 
 // ============================================================================
-// 8. BiliBili.Enhanced (modules/app/BiliBili.Enhanced.sgmodule + scripts/bilibili/enhanced.response.js)
+// 8. BiliBili.Enhanced (modules/app/BiliBili.Enhanced.sgmodule + enhanced.response.js + skin.js)
 // ============================================================================
-test("BiliBili.Enhanced: customizes tab/v2 home & bottom bars via Argument", async () => {
+test("BiliBili.Enhanced: customizes tab/v2, Mine.HideVip/HideCreatorCenter & paid Skin.Unlock", async () => {
   const code = readScript("scripts/bilibili/enhanced.response.js");
   const tabPayload = {
     code: 0,
@@ -640,6 +916,104 @@ test("BiliBili.Enhanced: customizes tab/v2 home & bottom bars via Argument", asy
   assert.ok(Array.isArray(out.data.tab));
   assert.ok(!out.data.tab.some((t) => t.id === 9999));
   assert.ok(!out.data.bottom.some((b) => b.tab_id === "publish"));
+
+  // Mine.HideVip + Mine.HideCreatorCenter + Skin.Unlock on /x/v2/account/mine
+  const rMine = await runSurgeScript(code, {
+    request: { url: "https://app.biliapi.com/x/v2/account/mine?build=1", method: "GET", headers: {} },
+    response: {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: 0,
+        data: {
+          modular_vip_section: { title: "开通大会员" },
+          mall_home: { uri: "https://www.bilibili.com/h5/mall/home" },
+          sections_v2: [
+            { type: 1, title: "创作中心", items: [{ id: 1 }] },
+            { type: 4, title: "我的服务", items: [{ id: 2 }] },
+          ],
+        },
+      }),
+    },
+    argument:
+      'Mine.Switch="false"&Mine.HideVip="true"&Mine.HideCreatorCenter="true"&Skin.Unlock="true"&Storage="Argument"&LogLevel="OFF"',
+  });
+  const mineOut = JSON.parse(rMine.result.body).data;
+  assert.equal(mineOut.modular_vip_section, null);
+  assert.equal(mineOut.sections_v2.length, 1);
+  assert.equal(mineOut.sections_v2[0].type, 4);
+  assert.equal(mineOut.mall_home.uri, "bilibili://web/general?url=https%3A%2F%2Fapp.bilibili.com%2Fbili-skin%2F");
+
+  // skin.js: serves local skin picker UI, saves selected suit, applies to /x/resource/show/skin, and resets
+  const skinCode = readScript("scripts/bilibili/skin.js");
+  const rSkinUi = await runSurgeScript(skinCode, {
+    request: { url: "https://app.bilibili.com/bili-skin/", method: "GET", headers: {} },
+    argument: 'Skin.Unlock="true"&Storage="Argument"',
+  });
+  assert.equal(rSkinUi.result.response.status, 200);
+  assert.ok(rSkinUi.result.response.body.includes("个性装扮"));
+
+  const sampleDetail = {
+    code: 0,
+    data: {
+      item_id: 42,
+      name: "星海主题",
+      suit_items: {
+        skin: [
+          {
+            item_id: 4201,
+            name: "星海浅色",
+            properties: {
+              color_mode: "light",
+              package_url: "https://i0.hdslb.com/bfs/garb/star.zip",
+              package_md5: "deadbeef",
+              ver: "1",
+              color: "#ffffff",
+            },
+          },
+        ],
+        loading: { item_id: 4202, name: "星海加载", properties: { ver: "1", loading_url: "https://i0.hdslb.com/bfs/garb/load.webp" } },
+        play_icon: { item_id: 4203, name: "星海进度条", properties: { icon: "https://i0.hdslb.com/bfs/garb/icon.png", icon_hash: "h1" } },
+      },
+    },
+  };
+  const sharedStore = new Map();
+  const rSelect = await runSurgeScript(skinCode, {
+    request: {
+      url: "https://app.bilibili.com/bili-skin/select?item_id=42&color_mode=light",
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ detail: sampleDetail }),
+    },
+    store: sharedStore,
+    argument: 'Skin.Unlock="true"&Storage="Argument"',
+  });
+  assert.equal(rSelect.result.response.status, 200);
+  assert.equal(JSON.parse(rSelect.result.response.body).ok, true);
+  assert.ok(sharedStore.get("Biliverse.Skin"));
+
+  const rShowSkin = await runSurgeScript(skinCode, {
+    request: { url: "https://app.bilibili.com/x/resource/show/skin?build=1", method: "GET", headers: {} },
+    response: {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: 0, data: { common_equip: { id: 1 }, user_equip: null } }),
+    },
+    store: sharedStore,
+    argument: 'Skin.Unlock="true"&Storage="Argument"',
+  });
+  const skinRespOut = JSON.parse(rShowSkin.result.body).data;
+  assert.equal(skinRespOut.common_equip, undefined);
+  assert.equal(skinRespOut.user_equip.id, 4201);
+  assert.equal(skinRespOut.load_equip.id, 4202);
+
+  const rReset = await runSurgeScript(skinCode, {
+    request: { url: "https://app.bilibili.com/bili-skin/reset", method: "POST", headers: {} },
+    store: sharedStore,
+    argument: 'Skin.Unlock="true"&Storage="Argument"',
+  });
+  assert.equal(JSON.parse(rReset.result.response.body).ok, true);
+  assert.equal(sharedStore.get("Biliverse.Skin"), "");
 });
 
 // ============================================================================

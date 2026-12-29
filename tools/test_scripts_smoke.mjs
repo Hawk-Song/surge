@@ -230,6 +230,11 @@ const SCRIPT_META = {
     url: "https://app.bilibili.com/x/resource/show/tab/v2?build=1",
     argument: 'Storage="Argument"&LogLevel="OFF"',
   },
+  "scripts/bilibili/skin.js": {
+    mode: "response",
+    url: "https://app.bilibili.com/x/resource/show/skin?build=1",
+    argument: 'Skin.Unlock="true"&Storage="Argument"',
+  },
   "scripts/bilibili/web_mobile.js": {
     mode: "response",
     url: "https://www.bilibili.com/en",
