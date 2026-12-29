@@ -1,0 +1,150 @@
+# 问题排查与解决实录（Troubleshooting Log）
+
+本文档按 **「问题是什么 → 什么原因导致的 → 最后怎么解决的」** 的统一结构，完整记录本仓库在实际 iOS / macOS Surge 6 使用与调优过程中遇到并已彻底解决的典型问题，便于日后回溯或同类问题秒级复现修复。
+
+## 速查目录
+
+| # | 问题简述 | 根因关键词 | 关键提交 / 涉及文件 |
+| :-: | :--- | :--- | :--- |
+| 1 | 广告测试站未达满分 | 漏网国际广告域 + 浏览器 DoH / Private Relay 绕过 | `9b3221b` · [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) |
+| 2 | 部分视频站开 Surge 无法播放 | Surge 默认拦截 DNS `HTTPS/SVCB`（Type 65）导致 ECH 失效 | `a207a12` · [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) |
+| 3 | 网页被 Ad-Shield 重插广告 & 穿山甲备用域漏网 | Ad-Shield 轮换域恢复广告 + `tiktokpangle-b.us` 备用域 | `86bf5b9` / `cb94188` · [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) |
+| 4 | 百度网盘 App「游戏中心」去不掉 | 漏 MITM `diskapi.baidu.com` + 整包拦截触发客户端回退 | `7fd4f6c` / `c40bf6b` · [BaiduNetdisk.sgmodule](../modules/app/BaiduNetdisk.sgmodule) |
+| 5 | 知乎 PWA 模式右侧大块留白 | 桌面版 HTML 缺少 `viewport-fit=cover` | `faff5b5` · [ZhihuPWA.sgmodule](../modules/web/ZhihuPWA.sgmodule) |
+| 6 | PWA 无法调用 SingleFile，且初版导出模块破坏知乎排版 | Surge 同 URL 仅执行 1 个 `http-response` 脚本发生槽位抢占 | `ea148e8` / `bdc292d` · [PWAHtmlExporter.sgmodule](../modules/debug/PWAHtmlExporter.sgmodule) |
+| 7 | B 站桌面网页版在手机 / PWA 上排版错乱 | 固定宽屏布局未做移动端视口与播放器适配 | `bc45ef0` · [BiliBiliWebMobile.sgmodule](../modules/web/BiliBiliWebMobile.sgmodule) |
+| 8 | 家庭 Wi-Fi + 开 Surge 无法打开部分 HTTPS 站点 | Xfinity CyberSecure 网关旁路检测明文 TLS SNI 并伪造断连 | `5c275b2` · [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) |
+| 9 | 开 Surge 后失去 iCloud Private Relay 隐私保护 | 系统 VPN 与 Private Relay 互斥，且加密隧道会令去广告失效 | `556c520` · [CLOUDFLARE-WARP-GUIDE.md](./CLOUDFLARE-WARP-GUIDE.md) / [gen_warp_module.py](../tools/gen_warp_module.py) |
+| 10 | 更新配置后 `🌐 隐私出口` 看不到 WARP（`0 Proxies`） | `private-key-keystore-name` 版本兼容 + Linked Profile 未关联新分段 | `1240de2` · [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) |
+
+---
+
+## 1. 广告测试站未达到满分
+
+- **问题是什么**
+  开启 Surge 后测试 `d3ward.com/adblock`、`adblock-tester.com`、`adblocktester.pages.dev/zh/` 三个广告拦截评测网站，均无法拿到满分。
+- **什么原因导致的**
+  1. 少量欧美广告联盟、前端 RUM / 会话回放与社交像素子域尚未覆盖在基础规则集中；
+  2. 浏览器若启用了自带安全 DNS（DoH）+ HTTP/3（UDP/443），或 Safari 开启了 iCloud Private Relay，请求会直接绕过 Surge DNS 与 `extended-matching`。
+- **最后怎么解决的**
+  - 在 [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) 精准补齐国际广告、RUM 与追踪子域（避免误杀主站与登录）；
+  - 在 [README.md](../README.md) 增加浏览器防绕过检查项（关闭浏览器内置 DoH、处理 QUIC/Private Relay 绕过）。
+
+---
+
+## 2. 部分视频网站开 Surge 无法播放，关掉 Surge 恢复
+
+- **问题是什么**
+  部分视频站点在开启 Surge 时点击播放失败或 TLS 握手异常，关闭 Surge 后立即可播。
+- **什么原因导致的**
+  Surge 为保证 Fake-IP 机制正常运转，默认会将 DNS `HTTPS/SVCB`（Type 65）查询返回 `Not Implemented`。这导致 Safari 与系统应用无法拿到 Cloudflare ECH（Encrypted Client Hello，加密 SNI）与 HTTP/3 参数，在部分宽带网关下退化为明文 SNI 握手从而触发异常断开（`WRONG_VERSION_NUMBER` 等）。
+- **最后怎么解决的**
+  - 在 [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) `[General]` 段显式开启 `allow-dns-svcb = true`（`a207a12`），放行 Type 65 记录，让客户端正常协商 ECH 与 HTTP/3。
+
+---
+
+## 3. 网页被 Ad-Shield 重新插广告 & 穿山甲备用广告域漏网
+
+- **问题是什么**
+  部分欧美网站在常规广告被拦后仍会重新冒出广告，同时抓包日志中发现 `tiktokpangle-b.us` 广告 SDK 域名漏网。
+- **什么原因导致的**
+  1. 部分网站接入了 **Ad-Shield** 反广告拦截恢复引擎，当主广告域被拒后，通过 `content-loader.com`、`html-load.com`、`css-load.com` 轮换子域重新注入广告资源；
+  2. 字节跳动海外穿山甲（Pangle）SDK 启用了主规则集未覆盖的备用域名 `tiktokpangle-b.us`。
+- **最后怎么解决的**
+  - 将 `content-loader.com`、`html-load.com`、`css-load.com` 加入可一键放行的 **`🔥 强力拦截`** 策略组（`86bf5b9`），既能拦截恢复广告，又方便遇到极少数重度 Ad-Shield 站点白屏时一键切为 `DIRECT`；
+  - 将 `tiktokpangle-b.us` 加入 **`🛡️ 广告拦截`**（`cb94188`），并将排查与放行方案写入 [README.md](../README.md)。
+
+---
+
+## 4. 百度网盘 App「游戏中心」去不掉 & 手机端调试流程固化
+
+- **问题是什么**
+  已启用 `BaiduNetdisk.sgmodule`，但百度网盘 App 里的「游戏中心」等推广入口仍然可见；同时手机上逐条翻看 Surge 请求效率太低。
+- **什么原因导致的**
+  1. 使用 iOS 快捷指令调用 Surge 本地 HTTP API（`/v1/requests/recent`）导出最近请求 JSON 后定位发现：新版百度网盘将部分推广卡片接口迁移到了 `diskapi.baidu.com`，而原模块 `[MITM]` 未包含该主机名；
+  2. 对 `gamecenter` / `usercard` 接口粗暴直接返回空或 `REJECT` 会触发客户端结构校验失败或回退本地缓存。
+- **最后怎么解决的**
+  - 在 [modules/app/BaiduNetdisk.sgmodule](../modules/app/BaiduNetdisk.sgmodule) 的 `[MITM]` 补齐 `diskapi.baidu.com`，改用 Surge 6 原生 `http-response-jq` 保留外层 JSON 信封并精准清空推广数组（`7fd4f6c`）；
+  - 将整套 **iOS 快捷指令 `Surge 诊断` + 本地只读 JSON 定位器 + 调试沙盒** 固化为 [docs/IOS-APP-DEBUG-GUIDE.md](./IOS-APP-DEBUG-GUIDE.md) 与 [README.md](../README.md) 流程（`86e2829`、`c40bf6b`）。
+
+---
+
+## 5. 知乎 PWA 模式右侧出现大块空白
+
+- **问题是什么**
+  将知乎桌面网页版添加到 iOS 主屏幕后，以 PWA 独立窗口模式打开时页面右侧留出一条明显空白区域。
+- **什么原因导致的**
+  知乎桌面版 HTML 的 `<meta name="viewport">` 未包含 `viewport-fit=cover`，在 iOS PWA 全屏安全区布局下 WebKit 保留了右侧安全区留白。
+- **最后怎么解决的**
+  - 新增纯 Surge 6 `[Body Rewrite]` 模块 [modules/web/ZhihuPWA.sgmodule](../modules/web/ZhihuPWA.sgmodule)（零 JS 开销，`faff5b5`），精准匹配知乎主站与专栏的 HTML 页面，自动在 `<meta name="viewport">` 中补齐 `viewport-fit=cover`。
+
+---
+
+## 6. PWA 内无法用 Safari 插件导网页，且初版导出模块破坏了知乎排版
+
+- **问题是什么**
+  1. 在 iOS PWA 独立窗口里无法调用 Safari 的 SingleFile 等扩展保存当前渲染后的网页 HTML；
+  2. 做出第一版 `PWAHtmlExporter.sgmodule` 后，用户原有自定义知乎手机排版脚本失效，知乎页面布局直接崩坏。
+- **什么原因导致的**
+  1. iOS PWA 独立 WebView 沙盒隔离了 Safari 浏览器扩展；
+  2. **Surge 架构硬限制：同一个 URL 在同一次请求中最多只能执行 1 个 `http-response` 脚本**。第一版导出模块使用 `type=http-response` 往 HTML 注入按钮脚本，结果抢占并覆盖了用户本地已启用的知乎手机排版脚本。
+- **最后怎么解决的**
+  - 彻底重构 [modules/debug/PWAHtmlExporter.sgmodule](../modules/debug/PWAHtmlExporter.sgmodule) 与 [scripts/debug/pwa_html_exporter.js](../scripts/debug/pwa_html_exporter.js)（`bdc292d`）：
+    - 用 Surge 6 原生 **`[Body Rewrite]`** 在 HTML 末尾 `</body></html>` 前插入一行轻量 `<script/defer/data-surge-pwa-exporter/src=/__surge_pwa_exporter__.js></script>`（不占用 `http-response` 脚本槽位，与任意第三方/自定义排版脚本 100% 共存）；
+    - 用 **`type=http-request`** 拦截虚拟路径 `/__surge_pwa_exporter__.js` 在本地直接返回 JS 正文（零外部网络请求）；
+  - 在无头浏览器中实测与知乎排版脚本共存无冲突，并将支持范围扩展到知乎、X、B 站。
+
+---
+
+## 7. B 站桌面网页版在手机 / PWA 窄屏下难以浏览
+
+- **问题是什么**
+  在手机端通过桌面版访问 B 站（首页、视频播放页、搜索页、UP 主空间、动态页）时，页面横向溢出、播放器区域过小、点击视频强制开新标签页。
+- **什么原因导致的**
+  B 站桌面网页按宽屏固定多列布局渲染，没有为手机窄屏和 PWA 独立窗口提供响应式重排与同页跳转逻辑。
+- **最后怎么解决的**
+  - 新增自托管纯本地模块 [modules/web/BiliBiliWebMobile.sgmodule](../modules/web/BiliBiliWebMobile.sgmodule) + [scripts/bilibili/web_mobile.js](../scripts/bilibili/web_mobile.js)（`bc45ef0`）：
+    - 正则严格限定仅匹配 HTML 页面，与 `BiliBili.ADBlock` / `BiliBili.Enhanced` 处理的 App API 子域和接口完全互斥；
+    - 注入响应式移动布局、全宽 16:9 播放器重排及同页跳转，并补充了单元与正则边界回归测试。
+
+---
+
+## 8. 家庭 Wi-Fi 下开启 Surge 无法打开部分 HTTPS 站点
+
+- **问题是什么**
+  连着家里 Wi-Fi 且开启 Surge 时，Safari 访问个别托管在 Cloudflare 的 HTTPS 站点报 `Safari can't open the page because it couldn't establish a secure connection to the server.`；但关掉 Surge 或切到 5G 蜂窝网络即可立刻打开。
+- **什么原因导致的**
+  1. 调取 Surge 请求 JSON 日志并结合直连探测证实：**Surge 并未拦截该域名**（命中 `FINAL -> DIRECT`，`rejected: false`），且目标站点本身完全健康（HTTP/2 200、Let's Encrypt 证书有效，托管在 Cloudflare）；
+  2. 通过日志里的时延与字节特征完成物理定位：本机到 Cloudflare 的真实 TCP RTT 为 `18–31 ms`，但每次发出含明文 TLS SNI 的 ClientHello（`outBytes: 1544`）后，仅过 **`6.8–8.8 ms`**（远小于真实往返时延）就收到恰好 `inBytes: 256` 并 `Remote closed sending stream`——实锤是**家庭宽带安全网关（Xfinity CyberSecure / Advanced Security）对明文 TLS SNI 进行旁路深度包检测并伪造断连**；
+  3. 关掉 Surge 之所以能打开，是因为 Apple 系统在无活跃 VPN 时自动恢复了 Safari 的 **iCloud Private Relay** 加密隧道，绕过了家庭宽带 SNI 检测；切 5G 则是绕开了 Xfinity 网络。
+- **最后怎么解决的**
+  - **轻量分流方案（`5c275b2`）**：在 [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) 新增跨平台策略组 **`🔓 绕过WiFi拦截`**（利用 `#!IOS-ONLY` / `#!MACOS-ONLY` / `#!TVOS-ONLY` 让 iOS 默认用 Surge 内置 `CELLULAR` 优先走 5G 蜂窝、无蜂窝自动回退 Wi-Fi，Mac/tvOS 保持 `DIRECT`），用户可在本机私有 `.sgmodule` 中将需绕过的私人域名指向该组（不在公开仓库明文暴露）；开启下节的 Cloudflare WARP 后更是全站加密出站，无需逐个维护域名列表。
+
+---
+
+## 9. 开启 Surge 后失去 iCloud Private Relay —— 打造“支持去广告的增强版 Private Relay”
+
+- **问题是什么**
+  开启 Surge（或任何系统 VPN 工具）后，iOS 系统会强制让 VPN 接管原本受 iCloud Private Relay 保护的流量（二者互斥；且即便强行走 Private Relay，加密隧道也会令 Surge 看不到域名，所有去广告与脚本彻底失效），导致用户无法同时兼得 **“全机去广告” + “对网站隐藏真实 IP” + “对家庭宽带彻底隐藏 SNI”**。
+- **什么原因导致的**
+  iCloud Private Relay 在离开 Safari 之前即将流量双跳加密封装进 `mask.icloud.com`，处于 Surge 之前；要兼得两者的唯一架构是颠倒顺序——让流量**先经 Surge 完成去广告、MITM 与脚本改写，再把剩余干净流量送入加密出站隧道**。
+- **最后怎么解决的**
+  - 在 [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) 内置免费 **Cloudflare WARP（WireGuard）** 隐私出站能力（`556c520`）：
+    - 置顶新增一键总开关 **`🌐 隐私出口 = select, DIRECT, ☁️ Cloudflare WARP`**（默认 `DIRECT` 零中断，切换一次后 Surge 永久记忆），`FINAL` 改为 `FINAL,🌐 隐私出口,dns-failed`，并将 `☁️ Cloudflare WARP` 一并加入 `🔓 绕过WiFi拦截`；
+    - 在去广告规则（第 4 节）之后、IP 规则（第 5 节）之前新增 **第 `4.5` 节直连保护**，自动让美区主流银行 / 券商 / 支付 / 政务与 Apple 核心推送走本机真实 IP `DIRECT`，避免共享 WARP IP 触发银行反 VPN 风控锁号，同时补齐 WARP 接入点 IPv4/IPv6 防回环规则；
+    - **公开仓库零私钥分离设计**：新增 [tools/gen_warp_module.py](../tools/gen_warp_module.py)（支持直接调用 Cloudflare `v0a5641` API 注册独立免费 WireGuard 凭据及离线转换 `wgcf` 配置）与 [.gitignore](../.gitignore) 防泄露规则，每台设备用独立的本地私有模块 `CloudflareWARP-*.sgmodule` 覆盖 `[WireGuard cloudflare-warp]`，详细手册见 [docs/CLOUDFLARE-WARP-GUIDE.md](./CLOUDFLARE-WARP-GUIDE.md)；
+  - 实测在 Safari 打开 `https://cloudflare.com/cdn-cgi/trace` 返回 `warp=on`、`ip=104.28.x.x`、`colo=SJC`、`loc=US`，家庭 Wi-Fi 下彻底免疫 Xfinity SNI 拦截，且所有去广告与模块 100% 保留。
+
+---
+
+## 10. 更新配置后 Surge iOS 策略组看不到 `☁️ Cloudflare WARP`（`0 Proxies`）
+
+- **问题是什么**
+  推送完 WARP 主配置并在手机端点击更新后，Policy Group 里已经出现 `🌐 隐私出口`，但点开只有 `DIRECT`，`Profiles` 页面显示 `0 Proxies`。
+- **什么原因导致的**
+  两层原因叠加：
+  1. **占位段版本兼容缺陷**：初版主配置在 `[WireGuard cloudflare-warp]` 使用了仅 Surge iOS `6.1.0+` 才支持的 `private-key-keystore-name` 且未写 `self-ip-v6`。用 Surge 官方在线校验接口（`services.nssurge.com`）实测，6.0.x 解析器会直接报错 `The parameter 'private-key' is required and must be provided.` 并丢弃该策略；
+  2. **Surge 6 Linked Profile（关联配置）分段同步机制**：此前开启 MITM 证书时，Surge 6 将远程托管配置自动转为了 **Linked Profile（`Linked: Surge-AdBlock-US`）**，仅把导入当时存在的分段用 `#!include` 链接到 GitHub——后来主文件新增 `[Proxy]` 条目与 `[WireGuard cloudflare-warp]` 分段时，旧版关联外壳不会自动补写 `[WireGuard *]` 的 `#!include`，导致刷新关联配置后依然 `0 Proxies`。
+- **最后怎么解决的**
+  1. 将 [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) 末尾的 `[WireGuard cloudflare-warp]` 占位段改为全版本兼容的明显哑私钥（全 `0x01` Base64 `AQEB...`）并补齐双栈 `self-ip-v6` 与 IPv6 DNS，精简 `[Proxy]` 声明行，经 Surge 官方解析器校验通过（`{"valid": true}`，`1240de2`）；
+  2. 在 iOS 端重新导入新版主配置（或在现有 Linked Profile 的 `Text Mode` 中补齐 `[Proxy]` 与 `[WireGuard *]` 的 `#!include`），再于开启 MITM 时由 Surge 自动生成包含完整分段的 Linked Profile、挂回根证书并确认开启本地私有模块 `Cloudflare WARP 私有密钥 (iPhone)`，问题彻底解决。

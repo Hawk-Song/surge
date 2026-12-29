@@ -17,8 +17,8 @@
 | [modules/](./modules) | 自托管扩展模块 | iOS / macOS | 按用途分为 [modules/app/](./modules/app)（15 个原生 App 模块：YouTube、B 站去广告与界面增强、DualSubs 通用/Netflix/Spotify 双语、Apple News 双语、1688、知乎、Reddit、番茄小说、百度网盘、微博、小红书、抖音）、[modules/web/](./modules/web)（4 个 Web 专用模块：X / Twitter 去广告与净化、URL 追踪净化与外链直达、知乎 PWA 全屏视口修复、BiliBili 桌面网页版手机适配）、[modules/debug/](./modules/debug)（手机端调试模块：App 调试沙盒模板、PWA 网页一键导出 HTML）及根目录全局通用模块（`PrivacyMonitor.sgmodule`、`PrivacyDashboard.sgmodule`、`sukka_mitm_hostnames.sgmodule`，内部脚本与图标路径全部指向本仓库） |
 | [scripts/](./scripts) | 自托管增强与去广告脚本 | iOS / macOS | 托管 YouTube、BiliUniverse（ADBlock / Enhanced / 网页手机适配）、DualSubs（Universal / Netflix / Spotify）、Apple News 双语、1688、知乎、Reddit、微博、小红书、抖音、X (Twitter)、URL 追踪净化、本地隐私审计面板（`privacy_dashboard.js`）、只读 JSON 调试定位器（`ad_locator.js`）与 PWA 网页 HTML 导出器（`pwa_html_exporter.js`）等模块的 JS 脚本 |
 | [assets/icons/](./assets/icons) | 自托管模块图标 | iOS / macOS | 托管 16 个应用/网页模块的图标资源（PNG/JPEG 魔数与大小校验） |
-| [docs/](./docs) | 调试与使用文档 | iOS / macOS | 包含 [iOS 手机端 App 去广告漏网排查指南](./docs/IOS-APP-DEBUG-GUIDE.md)（抓包过滤、JSONPath 定位器、本地沙盒热测与脱敏反馈模板） |
-| [tools/](./tools) | 同步、后门审计与全量测试工具 | CI / 本地 | 包含资源清单 `manifest.json`、安全暂存同步与 Surge 6 消毒脚本 `sync_resources.py`、多层次后门审计工具 `security_audit.py` / `js_ast_audit.mjs`，以及覆盖全部模块与脚本的冒烟测试、回归测试与 ReDoS/性能基准测试 |
+| [docs/](./docs) | 调试、隐私与排障文档 | iOS / macOS | 包含 [iOS App 调试指南](./docs/IOS-APP-DEBUG-GUIDE.md)、[Cloudflare WARP 增强版 Private Relay 指南](./docs/CLOUDFLARE-WARP-GUIDE.md) 与 [问题排查与解决实录](./docs/TROUBLESHOOTING-LOG.md) |
+| [tools/](./tools) | 同步、后门审计与全量测试工具 | CI / 本地 | 包含资源清单 `manifest.json`、安全暂存同步与 Surge 6 消毒脚本 `sync_resources.py`、多层次后门审计工具 `security_audit.py` / `js_ast_audit.mjs`、Cloudflare WARP 本地模块生成器 `gen_warp_module.py`，以及覆盖全部模块与脚本的冒烟测试、回归测试与 ReDoS/性能基准测试 |
 
 **直接导入链接（全部由本仓库自托管，GitHub Raw）**：
 
@@ -56,9 +56,9 @@
 
 ## 核心设计亮点
 
-### 1. 零翻墙冗余，纯美区直连调优
+### 1. 零翻墙冗余，纯美区直连调优（含可选 WARP 隐私出口）
 
-- 移除所有代理节点、机场分流与国内 GeoIP 规则，未命中拦截的流量直接 `FINAL,DIRECT`。
+- 移除机场分流与国内 GeoIP 冗余，未命中拦截的流量默认走 `FINAL,🌐 隐私出口,dns-failed`（默认 `DIRECT` 纯直连，启用本机私有 Cloudflare WARP 模块后可一键切为加密隐私出口，美区主流银行/支付/券商/政务自动保持直连）。
 - **美区低延迟 DNS**：默认使用 `dns-server = system, 1.1.1.1, 8.8.8.8, 9.9.9.9` 搭配 Cloudflare / Google DoH，确保 Surge 内的白名单与策略组一键开关完全可控（配置第 49 行同时预留了已注释的 **AdGuard DNS DoQ/DoH** 双重拦截选项，按需开启）。
 - **原生 IPv6 防漏拦**：开启 `ipv6 = true` 与 `ipv6-vif = auto`。美国主流运营商（T-Mobile、AT&T、Verizon、Xfinity 等）广泛启用原生 IPv6，开启后可防止广告请求走 IPv6 绕过 Surge VIF。
 

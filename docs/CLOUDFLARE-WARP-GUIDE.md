@@ -81,5 +81,8 @@ python3 tools/gen_warp_module.py --from-wgcf wgcf-profile.conf --device iPhone -
 - **某个网站弹出人机验证（CAPTCHA）或拒绝 Cloudflare IP？**
   - **临时恢复**：在 Surge 首页直接将 **`🌐 隐私出口`** 一键切回 **`DIRECT`**（1 秒切回纯直连，所有去广告规则依然生效）。
   - **永久直连单个网站**：在你本机的个人白名单 `.sgmodule` 中追加一行 `DOMAIN-SUFFIX,example.com,DIRECT,extended-matching`。
+- **更新配置后 `🌐 隐私出口` 里只有 `DIRECT`（Profiles 显示 `0 Proxies`）？**
+  - 这是 Surge 6 **Linked Profile（关联配置）** 的常见现象：如果此前导入时主配置尚无 `[WireGuard]` 分段，本地关联外壳不会自动新增 `[WireGuard *]` 的 `#!include`。
+  - **解决方法**：在 `Profiles → Text Mode` 中确认 `[Proxy]` 含有远程 `#!include`，并在文件末尾补充 `[WireGuard *]` 与相同的 `#!include` 行后点 **Update Linked Profiles Now**（或重新从 URL 导入并在开启 MITM 时由 Surge 自动生成包含完整分段的新关联配置）。
 - **测速 `☁️ Cloudflare WARP` 超时（Timeout）？**
   - 优先检查：① 本机私有模块 `CloudflareWARP-*.sgmodule` 是否已在 Surge「模块」中打开（未开启时会命中主配置里的全 `0x01` 哑占位私钥，握手必然超时）；② 当前 Wi-Fi 是否屏蔽了 UDP `2408`（可改模块里 `endpoint` 端口为 `4500` / `1701` / `500`）；③ 是否把同一份私钥同时开在了 iPhone 和 Mac 两台设备上（请用 `--device` 分别重新生成）。
