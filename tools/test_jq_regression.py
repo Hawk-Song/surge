@@ -736,7 +736,7 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
 
         # Main profile declares WARP policy, safe DIRECT-first privacy egress, anti-loop rules, and FINAL
         self.assertIn(
-            "☁️ Cloudflare WARP = wireguard, section-name=cloudflare-warp, test-url=http://cp.cloudflare.com/generate_204",
+            "☁️ Cloudflare WARP = wireguard, section-name=cloudflare-warp",
             conf_text,
         )
         self.assertIn("🌐 隐私出口 = select, DIRECT, ☁️ Cloudflare WARP", conf_text)
@@ -752,10 +752,13 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
         self.assertLess(idx_ad, idx_bank)
         self.assertLess(idx_bank, idx_lan)
 
-        # Public profile MUST NOT contain any embedded WireGuard private-key (uses Keystore placeholder)
+        # Public profile MUST ONLY use the all-0x01 dummy placeholder (never a real private key)
+        dummy_key = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
         self.assertIn("[WireGuard cloudflare-warp]", conf_text)
-        self.assertIn("private-key-keystore-name = cloudflare-warp-key", conf_text)
-        self.assertNotRegex(conf_text, r"(?m)^\s*private-key\s*=")
+        self.assertIn(f"private-key = {dummy_key}", conf_text)
+        self.assertIn("self-ip-v6 = 2606:4700:110::2", conf_text)
+        priv_matches = re.findall(r"(?m)^\s*private-key\s*=\s*(\S+)", conf_text)
+        self.assertEqual(priv_matches, [dummy_key])
 
         # .gitignore must block local private WARP credential files
         gitignore = (REPO_ROOT / ".gitignore").read_text(encoding="utf-8")

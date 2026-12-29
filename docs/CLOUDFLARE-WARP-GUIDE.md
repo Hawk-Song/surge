@@ -12,7 +12,7 @@
 
 [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) 是公开仓库的 `#!MANAGED-CONFIG` 托管配置，**绝不包含任何真实私钥**：
 
-1. 主配置中预先声明了策略 `☁️ Cloudflare WARP = wireguard, section-name=cloudflare-warp`、隐私出口策略组 `🌐 隐私出口 = select, DIRECT, ☁️ Cloudflare WARP` 以及无私钥占位段 `[WireGuard cloudflare-warp]`（使用 `private-key-keystore-name = cloudflare-warp-key`）。
+1. 主配置中预先声明了策略 `☁️ Cloudflare WARP = wireguard, section-name=cloudflare-warp`、隐私出口策略组 `🌐 隐私出口 = select, DIRECT, ☁️ Cloudflare WARP` 以及全版本兼容的无真实私钥占位段 `[WireGuard cloudflare-warp]`（使用明显哑值 `AQEB...`，确保 Surge 5.x / 6.0 / 6.1+ 均能完整加载策略组）。
 2. 每台设备（iPhone、Mac 各自独立）在本机启用一个私有的本地模块 **`CloudflareWARP-<设备>.sgmodule`**，模块里的 `[WireGuard cloudflare-warp]` 会按 Surge 官方模块规则**整段覆盖**主配置占位段。
 3. 优势：
    - **主配置可继续每日自动托管更新**，私有密钥永远不会被覆盖、也不会泄露到公开仓库；
@@ -81,7 +81,5 @@ python3 tools/gen_warp_module.py --from-wgcf wgcf-profile.conf --device iPhone -
 - **某个网站弹出人机验证（CAPTCHA）或拒绝 Cloudflare IP？**
   - **临时恢复**：在 Surge 首页直接将 **`🌐 隐私出口`** 一键切回 **`DIRECT`**（1 秒切回纯直连，所有去广告规则依然生效）。
   - **永久直连单个网站**：在你本机的个人白名单 `.sgmodule` 中追加一行 `DOMAIN-SUFFIX,example.com,DIRECT,extended-matching`。
-- **测速 `☁️ Cloudflare WARP` 提示缺少 `cloudflare-warp-key`？**
-  - 说明私有模块 `CloudflareWARP-*.sgmodule` 尚未开启，当前仍在使用主配置里的无私钥占位段；在 Surge「模块」中开启本地 WARP 模块即可。
-- **测速超时（Timeout）？**
-  - 优先检查：① 当前 Wi-Fi 是否屏蔽了 UDP `2408`（可改模块里 `endpoint` 端口为 `4500` / `1701` / `500`）；② 是否把同一份私钥同时开在了 iPhone 和 Mac 两台设备上（请用 `--device` 分别重新生成）。
+- **测速 `☁️ Cloudflare WARP` 超时（Timeout）？**
+  - 优先检查：① 本机私有模块 `CloudflareWARP-*.sgmodule` 是否已在 Surge「模块」中打开（未开启时会命中主配置里的全 `0x01` 哑占位私钥，握手必然超时）；② 当前 Wi-Fi 是否屏蔽了 UDP `2408`（可改模块里 `endpoint` 端口为 `4500` / `1701` / `500`）；③ 是否把同一份私钥同时开在了 iPhone 和 Mac 两台设备上（请用 `--device` 分别重新生成）。
