@@ -18,7 +18,7 @@
 | [scripts/](./scripts) | 自托管增强与去广告脚本 | iOS / macOS | 托管 YouTube、BiliUniverse（ADBlock / Enhanced / 网页手机适配）、DualSubs（Universal / Netflix / Spotify）、Apple News 双语、1688、知乎、Reddit、微博、小红书、抖音、X (Twitter)、URL 追踪净化、本地隐私审计面板（`privacy_dashboard.js`）、只读 JSON 调试定位器（`ad_locator.js`）与 PWA 网页 HTML 导出器（`pwa_html_exporter.js`）等模块的 JS 脚本 |
 | [assets/icons/](./assets/icons) | 自托管模块图标 | iOS / macOS | 托管 16 个应用/网页模块的图标资源（PNG/JPEG 魔数与大小校验） |
 | [docs/](./docs) | 调试、隐私与排障文档 | iOS / macOS | 包含 [iOS App 调试指南](./docs/IOS-APP-DEBUG-GUIDE.md)、[Cloudflare WARP 增强版 Private Relay 指南](./docs/CLOUDFLARE-WARP-GUIDE.md) 与 [问题排查与解决实录](./docs/TROUBLESHOOTING-LOG.md) |
-| [tools/](./tools) | 同步、后门审计与全量测试工具 | CI / 本地 | 包含资源清单 `manifest.json`、安全暂存同步与 Surge 6 消毒脚本 `sync_resources.py`、多层次后门审计工具 `security_audit.py` / `js_ast_audit.mjs`、Cloudflare WARP 本地模块生成器 `gen_warp_module.py`，以及覆盖全部模块与脚本的冒烟测试、回归测试与 ReDoS/性能基准测试 |
+| [tools/](./tools) | 本地校验、同步与后门审计工具 | 本地执行 | 包含一键本地校验脚本 `local_check.sh`、本地安全同步脚本 `local_sync.sh`、资源清单 `manifest.json`、安全暂存同步与 Surge 6 消毒脚本 `sync_resources.py`、多层次后门审计工具 `security_audit.py` / `js_ast_audit.mjs`、Cloudflare WARP 本地模块生成器 `gen_warp_module.py`，以及覆盖全部模块与脚本的冒烟测试、回归测试与 ReDoS/性能基准测试 |
 
 **直接导入链接（全部由本仓库自托管，GitHub Raw）**：
 
@@ -219,12 +219,13 @@ Surge 负责在网络层拦截广告请求（主配置已设 `show-error-page-fo
 
 ---
 
-## 自动同步、多源巡检与后门安全审计
+## 本地校验、安全同步与后门审计（本地优先，无 GitHub Actions）
 
-本仓库配备两套互补的自动化机制：
+本仓库遵循**本地优先原则**：所有测试、性能基准、安全审计、上游同步与多源巡检均直接在本地完成，**不使用 GitHub Actions**：
 
-1. **每日安全同步**（[.github/workflows/sync-resources.yml](./.github/workflows/sync-resources.yml)）：每日 UTC `06:00` 自动拉取已登记的规则集、图标及上游同步模块，经多层后门审计通过后自动更新仓库（本地维护的 `YouTube.Enhance`、`BiliBili.ADBlock`、`BiliBili.Enhanced`、`BiliBiliWebMobile`、`DualSubs.*`、`Xiaohongshu`、`Douyin`、`Reddit`、`BaiduNetdisk`、`X`、`URLCleaner`、`ZhihuPWA` 与 `PWAHtmlExporter` 不会被覆盖，但每次仍接受完整安全审计）。
-2. **每周多源巡检与新方案发现**（[.github/workflows/discover-module-updates.yml](./.github/workflows/discover-module-updates.yml) + [tools/discover_module_updates.py](./tools/discover_module_updates.py) + [tools/watch_sources.json](./tools/watch_sources.json)）：每周日 UTC `15:00` 覆盖全部 **19 个 App/Web 模块**（涵盖所有本地维护与上游同步模块），自动对比多源社区参考仓库最新提交、执行 GitHub 全网新仓库发现、提取新增规则/接口差异并调用 `js_ast_audit.mjs` 完成静态安全预审（绝不执行第三方代码）。该工作流严格只读，发现可关注更新时仅自动刷新 `module-discovery` GitHub Issue，配合周度 AI 定时审查后以 **Pull Request** 提交供人工 Review 合并。
+1. **本地全量校验**（[tools/local_check.sh](./tools/local_check.sh)）：每次提交与推送前在本地一键执行全部 Python/Node.js 冒烟测试、回归测试、ReDoS/性能基准与后门安全审计。
+2. **本地安全同步**（[tools/local_sync.sh](./tools/local_sync.sh) + [tools/sync_resources.py](./tools/sync_resources.py)）：在本地按需（或配合本机 `cron` / `launchd`）拉取已登记的规则集、图标及上游同步模块，经多层后门审计通过后再写入仓库并复检（本地维护的 `YouTube.Enhance`、`BiliBili.ADBlock`、`BiliBili.Enhanced`、`BiliBiliWebMobile`、`DualSubs.*`、`Xiaohongshu`、`Douyin`、`Reddit`、`BaiduNetdisk`、`X`、`URLCleaner`、`ZhihuPWA` 与 `PWAHtmlExporter` 不会被覆盖，但每次仍接受完整安全审计）。
+3. **本地多源巡检与新方案发现**（[tools/discover_module_updates.py](./tools/discover_module_updates.py) + [tools/watch_sources.json](./tools/watch_sources.json)）：覆盖全部 **19 个 App/Web 模块**（涵盖所有本地维护与上游同步模块），在本地按需对比多源社区参考仓库最新提交、执行 GitHub 全网新仓库发现、提取新增规则/接口差异并调用 `js_ast_audit.mjs` 完成静态安全预审（严格只读、绝不执行第三方代码，按需输出本地 Markdown/JSON 报告供人工审查）。
 
 ### 多层后门检测（Fail-Closed 强拦截机制）
 
@@ -246,10 +247,10 @@ Surge 负责在网络层拦截广告请求（主配置已设 `show-error-page-fo
    - 严禁出现 `Cookie` / `Authorization` / `SAPISID` / `token` / `password` 等敏感凭据访问，以及非只读 `$httpAPI("POST"/...)` 配置篡改调用；
    - 严禁任何第三方 Cloudflare Worker（`workers.dev`）及其他 Serverless 外链转发、裸 IPv4、未登记外链请求或 `$done({url:...})` 请求重定向。
 
-> **安全策略说明（Fail-Closed）**：只要任意一个文件触发安全告警，同步将**立即中止**（绝不覆写仓库文件或提交到 `main`），工作流标记失败并自动创建一个带 `security-alert` 标签的 GitHub Issue 附带完整审计报告。
+> **安全策略说明（Fail-Closed）**：只要任意一个文件触发安全告警，本地同步脚本将**立即中止**（以非零退出码 `2` 返回，绝不覆写仓库文件或提交到 `main`），并在终端与可选报告文件中输出完整审计详情。
 >
 > **零不明运行时依赖保证**：
-> - [modules/app/YouTube.Enhance.sgmodule](./modules/app/YouTube.Enhance.sgmodule) 由本仓库本地维护（同步任务不会覆盖），配套 4 支核心脚本（[scripts/youtube/key.js](./scripts/youtube/key.js)、[request.js](./scripts/youtube/request.js)、[response.js](./scripts/youtube/response.js)、[ump.js](./scripts/youtube/ump.js)）每日经安全审计自动同步自开源上游 [gholts/surge](https://github.com/gholts/surge)，全程纯本地完成 Onesie/UMP AES-CTR/HMAC 加解密、`player/ad_break` 中插拦截与 Protobuf 净化（0 Cloudflare Worker、0 `$httpClient` / `$task.fetch` 外链请求），并补充覆盖 `youtubei-att.googleapis.com`、QUIC 屏蔽与 `Alt-Svc: clear`；
+> - [modules/app/YouTube.Enhance.sgmodule](./modules/app/YouTube.Enhance.sgmodule) 由本仓库本地维护（同步任务不会覆盖），配套 4 支核心脚本（[scripts/youtube/key.js](./scripts/youtube/key.js)、[request.js](./scripts/youtube/request.js)、[response.js](./scripts/youtube/response.js)、[ump.js](./scripts/youtube/ump.js)）经本地安全审计同步自开源上游 [gholts/surge](https://github.com/gholts/surge)，全程纯本地完成 Onesie/UMP AES-CTR/HMAC 加解密、`player/ad_break` 中插拦截与 Protobuf 净化（0 Cloudflare Worker、0 `$httpClient` / `$task.fetch` 外链请求），并补充覆盖 `youtubei-att.googleapis.com`、QUIC 屏蔽与 `Alt-Svc: clear`；
 > - [modules/app/BiliBili.ADBlock.sgmodule](./modules/app/BiliBili.ADBlock.sgmodule) 与 [modules/app/BiliBili.Enhanced.sgmodule](./modules/app/BiliBili.Enhanced.sgmodule) 及其配套 5 支自托管脚本（[scripts/bilibili/](./scripts/bilibili)）基于开源上游 [Biliverse/ADBlock](https://github.com/Biliverse/ADBlock)、[Biliverse/Enhanced](https://github.com/Biliverse/Enhanced) 并审计合并 [nekosayax/bilibiliEx](https://github.com/nekosayax/bilibiliEx) 特性：已剥离全部非 Surge 运行时死代码（`require("crypto")`、全局 `unescape`、`globalThis.fetch`、`auto-cookie`/`set-cookie`）与第三方 PreferencePanes 远端面板，默认启用 Surge 原生模块参数（`Storage=Argument`）；`ADBlock` 仅在用户主动开启 `DM.Airborne` 空降助手时请求 `bsbsb.top` 社区空降片段接口，`Enhanced` 配套 [skin.js](./scripts/bilibili/skin.js) 仅在用户进入「我的 → 个性装扮」挑选皮肤时直连官方 `api.bilibili.com/x/garb/*` 接口，0 第三方服务器或外链依赖；
 > - [modules/app/DualSubs.Universal.sgmodule](./modules/app/DualSubs.Universal.sgmodule)、[DualSubs.Netflix.sgmodule](./modules/app/DualSubs.Netflix.sgmodule) 与 [DualSubs.Spotify.sgmodule](./modules/app/DualSubs.Spotify.sgmodule) 及其配套 6 支自托管脚本（[scripts/dualsubs/](./scripts/dualsubs)）基于开源上游 [DualSubs](https://github.com/DualSubs) 审计清洗：已剥离非 Surge 运行时死代码、远端 PreferencePanes 面板、宽泛 `s3.amazonaws.com` / 广告域 / Apple MITM 域名，以及未审计的第三方社区歌词代理镜像；翻译仅直连官方翻译 API（默认免费 Google Translate），外部歌词仅直连网易云音乐（`music.163.com`）与 QQ 音乐（`c.y.qq.com`）官方接口；
 > - [modules/web/URLCleaner.sgmodule](./modules/web/URLCleaner.sgmodule) 与 [scripts/url-cleaner/url_cleaner.js](./scripts/url-cleaner/url_cleaner.js) 为本仓库纯本地编写维护（0 外部网络请求、0 存储读写、0 `$done({url})`），仅对 GET 页面导航返回本地 `302` 干净跳转并严格校验目标 URL 合法性（拦截 `javascript:`/`data:`、内嵌凭据、本机/内网地址及自跳转循环）；
@@ -263,9 +264,19 @@ Surge 负责在网络层拦截广告请求（主配置已设 `show-error-page-fo
 > - [modules/web/X.sgmodule](./modules/web/X.sgmodule) 与 [scripts/x/x.js](./scripts/x/x.js) 由本仓库本地维护（同步任务不会覆盖），融合 2026 多源社区最佳实践并严格限定仅解密网页端域名（规避原生 X App 的 SSL Pinning 断网风险），全程纯本地 JSON 过滤（0 外部网络请求、0 本地存储读写）；
 > - `1688.js`、`Zhihu.js` 与微博脚本均为纯本地过滤（0 外部网络请求），`番茄小说` / `百度网盘` / `知乎 PWA` 模块完全不含 JS 脚本；`AppleNewsBilingual.v4.js` 翻译请求仅直连微软 Edge 与 Google 官方翻译接口，不经过任何第三方中转服务器。
 
-本地可随时手动执行全量冒烟测试、回归测试、性能基准、安全审计、同步或多源巡检（GitHub Actions [.github/workflows/ci-tests.yml](./.github/workflows/ci-tests.yml) 也会在每次推送与 PR 时自动校验）：
+### 本地常用命令
+
+所有校验、审计、同步与多源巡检均可直接在本地执行（每次提交/推送前先运行 `./tools/local_check.sh`）：
 
 ```bash
+# 一键运行全部本地校验（冒烟测试 + 回归测试 + ReDoS/性能基准 + 全仓后门安全审计）
+./tools/local_check.sh
+
+# 一键在本地同步上游资源并执行 Fail-Closed 安全审计与复检（支持 --dry-run / --commit / --push）
+./tools/local_sync.sh --dry-run
+./tools/local_sync.sh --commit --push
+
+# 如需分步单独运行：
 # 1. 运行全部 24 个模块的静态冒烟、JQ/正则回归、安全审计与巡检单元测试
 python3 -m unittest -v tools/test_modules_smoke.py tools/test_jq_regression.py tools/test_security_audit.py tools/test_discover_module_updates.py
 
@@ -281,10 +292,7 @@ node tools/bench_modules.mjs --check
 # 5. 对当前仓库所有资源执行完整安全与后门审计
 python3 tools/security_audit.py
 
-# 6. 仅拉取上游并审计（不修改仓库文件）
-python3 tools/sync_resources.py --dry-run
-
-# 7. 手动运行 17 个 App/Web 模块多源更新与安全预审巡检（支持 --module douyin / --module url-cleaner 单独检查）
+# 6. 手动运行全部 19 个 App/Web 模块多源更新与安全预审巡检（支持 --module douyin / --module url-cleaner 单独检查）
 python3 tools/discover_module_updates.py
 ```
 

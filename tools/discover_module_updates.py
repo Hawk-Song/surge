@@ -2,9 +2,9 @@
 """
 Multi-source Surge App module update discovery, structured diffing, and static security pre-auditor.
 
-Designed for two-tier automation:
-  1. GitHub Actions weekly workflow -> generates Markdown summary & updates a single tracking Issue.
-  2. Antigravity weekly AI cron -> consumes structured JSON output to deeply review, merge, test, and open a PR.
+Designed for local-first execution (no GitHub Actions required):
+  1. Run locally on demand (or via local cron / launchd) -> generates Markdown & JSON summary reports.
+  2. Optional AI review -> consumes structured JSON output to deeply review, merge, and test locally.
 
 Security guarantees:
   - Never executes downloaded third-party JavaScript (parse-only audit via tools/js_ast_audit.mjs).
