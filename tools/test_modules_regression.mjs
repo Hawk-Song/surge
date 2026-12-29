@@ -837,8 +837,23 @@ test("BiliBili.ADBlock: privacy request blocking & splash/feed JSON ad removal",
   assert.ok(!searchText.includes("related_search"));
   assert.ok(searchText.includes("av"));
 
-  // gRPC Popular/Index: optimizes player_preload URI
+  // gRPC Popular/Index: optimizes player_preload URI (default CDN.Host -> overseas mirroraliov)
   const popPayload = pbFieldBytes(1, pbFieldBytes(4, te.encode(preloadUri)));
+  const rPopDefault = await runSurgeScript(respCode, {
+    request: {
+      url: "https://grpc.bilibili.com/bilibili.app.show.v1.Popular/Index",
+      method: "POST",
+      headers: {},
+    },
+    response: {
+      status: 200,
+      headers: { "Content-Type": "application/grpc" },
+      body: grpcFrame(popPayload),
+    },
+    argument: 'CDN.Optimize="true"&Storage="Argument"&LogLevel="OFF"',
+  });
+  assert.ok(td.decode(rPopDefault.result.body).includes("upos-sz-mirroraliov.bilivideo.com"));
+
   const rPop = await runSurgeScript(respCode, {
     request: {
       url: "https://grpc.bilibili.com/bilibili.app.show.v1.Popular/Index",

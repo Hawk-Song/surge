@@ -24,11 +24,10 @@ const BILI_EX_PCDN_HOSTS = [
 
 const BILI_EX_FALLBACK_MIRRORS = [
 	"upos-sz-mirrorcos.bilivideo.com",
-	"upos-sz-mirrorcosb.bilivideo.com",
-	"upos-sz-mirrorcoso1.bilivideo.com",
 	"upos-sz-mirrorali.bilivideo.com",
-	"upos-sz-mirroralib.bilivideo.com",
-	"upos-sz-mirroralio1.bilivideo.com",
+	"upos-sz-mirrorhwov.bilivideo.com",
+	"upos-sz-mirrorcosov.bilivideo.com",
+	"upos-sz-mirroraliov.bilivideo.com",
 ];
 
 const BILI_EX_GRPC_HOSTS = [
@@ -71,7 +70,7 @@ function biliExParseArgs() {
 		XliveAD: true,
 		XliveBanner: true,
 		CDNOptimize: true,
-		CDNHost: 0,
+		CDNHost: 3,
 		Storage: "Argument",
 	};
 	const rawMap = {};
@@ -238,7 +237,7 @@ function biliExPostProcess(req, resp) {
 		if (!req || !resp || typeof req.url !== "string") return resp;
 		const url = new URL(req.url);
 		const cfg = biliExParseArgs();
-		const host = BILI_EX_PCDN_HOSTS[cfg.CDNHost] || BILI_EX_PCDN_HOSTS[0];
+		const host = BILI_EX_PCDN_HOSTS[cfg.CDNHost] || BILI_EX_PCDN_HOSTS[3];
 		const rawContentType = resp.headers?.["Content-Type"] ?? resp.headers?.["content-type"] ?? "";
 		const contentType = String(rawContentType).split(";")[0].trim().toLowerCase();
 

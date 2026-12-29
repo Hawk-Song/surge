@@ -130,7 +130,7 @@
      ```text
      https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/YouTube.Enhance.sgmodule
      ```
-   - **BiliBili 去广告与界面增强（Biliverse ADBlock v0.7.5 + Enhanced v0.6.4 + 合并 `nekosayax/bilibiliEx` 特性自托管安全清洗版；支持开屏/推荐纯视频流/Story/搜索发现与相关搜索/番剧/直播轮播与最高画质/动态/评论/漫画去广告、新版/旧版后台播放解除、PCDN/MCDN 正常 CDN 与预载流优化（支持海外 `mirroraliov`/`mirrorcosov`/`mirrorhwov` 节点）、P2P 端口阻断、空降助手、顶栏/底栏/分区/我的页自定义、我的页去大会员横幅与付费个性装扮解锁；两模块接口零重叠可安全共存，默认以 Surge 原生模块参数生效）**：
+   - **BiliBili 去广告与界面增强（Biliverse ADBlock v0.7.5 + Enhanced v0.6.4 + 合并 `nekosayax/bilibiliEx` 特性自托管安全清洗版；支持开屏/推荐纯视频流/Story/搜索发现与相关搜索/番剧/直播轮播与最高画质/动态/评论/漫画去广告、新版/旧版后台播放解除、PCDN/MCDN 正常 CDN 与预载流优化（默认海外阿里云 `mirroraliov` 节点，亦可选 `mirrorcosov`/`mirrorhwov` 等）、P2P 端口阻断、空降助手、顶栏/底栏/分区/我的页自定义、我的页去大会员横幅与付费个性装扮解锁；两模块接口零重叠可安全共存，默认以 Surge 原生模块参数生效）**：
      ```text
      https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/BiliBili.ADBlock.sgmodule
      https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/BiliBili.Enhanced.sgmodule
