@@ -16,7 +16,7 @@
 | 8 | 家庭 Wi-Fi + 开 Surge 无法打开部分 HTTPS 站点 | Xfinity CyberSecure 网关旁路检测明文 TLS SNI 并伪造断连 | `5c275b2` · [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) |
 | 9 | 开 Surge 后失去 iCloud Private Relay 隐私保护 | 系统 VPN 与 Private Relay 互斥，且加密隧道会令去广告失效 | `556c520` · [CLOUDFLARE-WARP-GUIDE.md](./CLOUDFLARE-WARP-GUIDE.md) / [gen_warp_module.py](../tools/gen_warp_module.py) |
 | 10 | 更新配置后 `🌐 隐私出口` 看不到 WARP（`0 Proxies`） | `private-key-keystore-name` 版本兼容 + Linked Profile 未关联新分段 | `1240de2` · [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) |
-| 11 | 小红书开启 WARP 后封面图大面积空白加载不出来 | `TencentEdgeOne` 对 WARP 共享 IP TCP Reset + `xhscdn.com` QUIC 穿 WireGuard 黑洞 + 无 ECS 跨境解析 | [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) / [Xiaohongshu.sgmodule](../modules/app/Xiaohongshu.sgmodule) |
+| 11 | 小红书开启 WARP 后封面图大面积空白加载不出来 | `TencentEdgeOne` 对 WARP 共享 IP TCP Reset + `xhscdn.com` QUIC 穿 WireGuard 黑洞 + 无 ECS 跨境解析 | `1142b62` · [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) / [Xiaohongshu.sgmodule](../modules/app/Xiaohongshu.sgmodule) |
 
 ---
 
