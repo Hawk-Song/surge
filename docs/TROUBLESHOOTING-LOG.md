@@ -16,6 +16,7 @@
 | 8 | 家庭 Wi-Fi + 开 Surge 无法打开部分 HTTPS 站点 | Xfinity CyberSecure 网关旁路检测明文 TLS SNI 并伪造断连 | `5c275b2` · [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) |
 | 9 | 开 Surge 后失去 iCloud Private Relay 隐私保护 | 系统 VPN 与 Private Relay 互斥，且加密隧道会令去广告失效 | `556c520` · [CLOUDFLARE-WARP-GUIDE.md](./CLOUDFLARE-WARP-GUIDE.md) / [gen_warp_module.py](../tools/gen_warp_module.py) |
 | 10 | 更新配置后 `🌐 隐私出口` 看不到 WARP（`0 Proxies`） | `private-key-keystore-name` 版本兼容 + Linked Profile 未关联新分段 | `1240de2` · [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) |
+| 11 | 小红书开启 WARP 后封面图大面积空白加载不出来 | `TencentEdgeOne` 对 WARP 共享 IP TCP Reset + `xhscdn.com` QUIC 穿 WireGuard 黑洞 + 无 ECS 跨境解析 | [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) / [Xiaohongshu.sgmodule](../modules/app/Xiaohongshu.sgmodule) |
 
 ---
 
@@ -148,3 +149,18 @@
 - **最后怎么解决的**
   1. 将 [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) 末尾的 `[WireGuard cloudflare-warp]` 占位段改为全版本兼容的明显哑私钥（全 `0x01` Base64 `AQEB...`）并补齐双栈 `self-ip-v6` 与 IPv6 DNS，精简 `[Proxy]` 声明行，经 Surge 官方解析器校验通过（`{"valid": true}`，`1240de2`）；
   2. 在 iOS 端重新导入新版主配置（或在现有 Linked Profile 的 `Text Mode` 中补齐 `[Proxy]` 与 `[WireGuard *]` 的 `#!include`），再于开启 MITM 时由 Surge 自动生成包含完整分段的 Linked Profile、挂回根证书并确认开启本地私有模块 `Cloudflare WARP 私有密钥 (iPhone)`，问题彻底解决。
+
+---
+
+## 11. 小红书开启 Cloudflare WARP 后首页封面图大面积空白加载不出来
+
+- **问题是什么**
+  开启 **`🌐 隐私出口 = ☁️ Cloudflare WARP`** 后，小红书首页（Explore）的文字标题与用户头像都能正常显示，但笔记封面图经常大面积空白灰块、持续转圈加载不出来。
+- **什么原因导致的**
+  结合 Surge 请求 JSON 日志与实测小红书各 CDN 域名，定位到三层叠加原因：
+  1. **WARP 共享出口触发 CDN 主动断连与 GSLB 测速风暴**：日志显示小红书全部流量经 `☁️ Cloudflare WARP` 出口（`xhs-real-ip: 104.28.x.x`）访问 `TencentEdgeOne`（`43.175.136.145` / `240d:c010:c8:3::10f`）时直接收到 **`TCP error: Connection reset.`**，导致小红书 Cronet 内核陷入 GSLB `/speedtest` 与 30+ 裸 IP 并发探测风暴；
+  2. **图床 `xhscdn.com` 走 QUIC (UDP/443) 穿 WireGuard 触发 PMTU 黑洞**：实测发现能正常加载的头像域 `sns-avatar-qc.xhscdn.com` 仅走 HTTP/2 TCP（无 `alt-svc`），而北美笔记封面图床 `sns-na-i1.xhscdn.com` 显式广播 **`alt-svc: h3=":443", quic=":443"`**；原配置仅屏蔽了 `xiaohongshu.com` 的 QUIC 而遗漏 `xhscdn.com`，大包 QUIC Initial 穿过 `mtu = 1280` 的 WireGuard 隧道极易丢包卡死；
+  3. **WireGuard 内 `1.1.1.1` 无 ECS 导致跨境解析漂移**：实测 `1.1.1.1` 将 `edith.xiaohongshu.com` / `sns-na-i2.xhscdn.com` 解析到阿里昆仑或北京电信节点，而直连走 Google DoH（支持 ECS）则就近解析到美国西海岸 Akamai / 边缘节点。
+- **最后怎么解决的**
+  1. 在 [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) 第 `3` 节（`🚫 屏蔽QUIC`）与 [modules/app/Xiaohongshu.sgmodule](../modules/app/Xiaohongshu.sgmodule) `[Rule]` 中补齐 `xhscdn.com`（及 `rnote.com`）的 `UDP/443` `REJECT-NO-DROP` 规则，强制图床毫秒级回退稳定的 HTTP/2 TCP；
+  2. 在 [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) 第 `4.5` 节（**严格位于第 4 节去广告之后、第 5 节 IP 规则之前**）新增小红书 / RedNote 业务与图床 CDN 域名（`xiaohongshu.com`、`xhscdn.com`、`xhscdn.net`、`rnote.com` 及对应 CNAME）直连规则：广告/追踪域名与 MITM 去水印依然 100% 生效，干净的图文请求直接走本机美区住宅 IP 就近拉取，彻底避开 WARP 共享 IP 风控与隧道开销。

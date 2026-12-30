@@ -116,7 +116,7 @@
 
 > **重要提示（防止浏览器绕过 Surge）**：
 > - **Safari（iCloud 专用代理）**：如果开启了 Apple **「iCloud 专用代理 (Private Relay)」**，Safari 流量在开启 Surge 时会被系统 VPN 接管（两者互斥）；如需在保留 Surge 全机去广告的同时获得“隐藏真实 IP + 防家庭宽带审查 SNI”的增强版 Private Relay 体验，请按 [docs/CLOUDFLARE-WARP-GUIDE.md](./docs/CLOUDFLARE-WARP-GUIDE.md) 启用可选的 **`☁️ Cloudflare WARP`** 隐私出口；也可按需取消 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L172-L173) 第 172–173 行（`mask.icloud.com`、`mask-h2.icloud.com`）的注释。
-> - **Chrome / Edge / Firefox（内置安全 DNS / DoH）**：如果浏览器开启了自带 DoH，域名会绕过 Surge DNS 直接解析为真实 IP，再走 **HTTP/3 (UDP/443)** 时无法被 `extended-matching`（仅嗅探 TCP 80/443）拦截。由于 Surge 已在全局启用加密 DNS，建议关闭浏览器内置安全 DNS，或按需取消 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L192-L195) 第 195 行 `UDP/443` 屏蔽规则的注释。
+> - **Chrome / Edge / Firefox（内置安全 DNS / DoH）**：如果浏览器开启了自带 DoH，域名会绕过 Surge DNS 直接解析为真实 IP，再走 **HTTP/3 (UDP/443)** 时无法被 `extended-matching`（仅嗅探 TCP 80/443）拦截。由于 Surge 已在全局启用加密 DNS，建议关闭浏览器内置安全 DNS，或按需取消 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L194-L197) 第 197 行 `UDP/443` 屏蔽规则的注释。
 
 ### 2. 进阶极限去广告：开启 MITM + 按需安装 App 专用模块
 
@@ -357,7 +357,7 @@ Surge iOS 6 在苹果 **快捷指令（Shortcuts）** 中内置了免密钥动�
   - **轻量零配置绕过方案**：不启用 WARP 时，[Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L90-L93) 已内置 **`🔓 绕过WiFi拦截`** 策略组（iOS 默认 `CELLULAR` 优先走 5G 蜂窝、无蜂窝自动回退 Wi-Fi），在本机私有 `.sgmodule`（或本地副本 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L118-L123) 第 `1.5` 节，勿将私人域名提交到公开仓库）追加 `DOMAIN-SUFFIX,example.com,🔓 绕过WiFi拦截,extended-matching` 即可定向绕过。
 - **部分网页通过 Ad-Shield 重新插广告，或触发“请关闭广告拦截器”白屏提示怎么办？**
   - 部分网站接入了 **Ad-Shield** 反广告拦截恢复引擎，当常规广告被拦截时，会通过 `content-loader.com`、`html-load.com`、`css-load.com` 的轮换子域名重新注入广告。
-  - [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L371-L374) 已将这三个域名纳入可一键切换的 **`🔥 强力拦截`** 策略组默认拦截。
+  - [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf#L373-L376) 已将这三个域名纳入可一键切换的 **`🔥 强力拦截`** 策略组默认拦截。
   - **防白屏应急放行**：极少数重度集成 Ad-Shield 的欧美博客、菜谱或媒体站（如 Raptive / AdThrive 站点）在网络层拦截这三个域名后可能主动破坏页面 CSS 或弹出“请关闭广告拦截器”提示——此时在 Surge 首页直接将 **`🔥 强力拦截`** 一键切为 **`DIRECT`** 即可恢复访问（不影响主力 `🛡️ 广告拦截`）。
   - **无副作用进阶方案**：如需在这类站点兼顾去广告与不触发白屏，可在 Safari 浏览器扩展层搭配开源拆弹脚本 [tinyShield](https://github.com/FilteringDev/tinyShield) 从 JS 层中和 Ad-Shield。
 - **美区返利 / 购物推广链接被拦截**

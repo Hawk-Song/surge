@@ -745,12 +745,24 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
         self.assertIn("IP-CIDR6,2606:4700:d0::/48,DIRECT,no-resolve", conf_text)
         self.assertIn("FINAL,🌐 隐私出口,dns-failed", conf_text)
 
-        # Financial direct protection MUST sit AFTER ad-blocking (Section 4) and BEFORE IP rules (Section 5)
+        # Financial & Xiaohongshu CDN direct protection MUST sit AFTER ad-blocking (Section 4) and BEFORE IP rules (Section 5)
         idx_ad = conf_text.index("DOMAIN-SUFFIX,css-load.com,🔥 强力拦截,extended-matching")
         idx_bank = conf_text.index("DOMAIN-SUFFIX,chase.com,DIRECT,extended-matching")
+        idx_xhs = conf_text.index("DOMAIN-SUFFIX,xhscdn.com,DIRECT,extended-matching")
         idx_lan = conf_text.index("RULE-SET,LAN,DIRECT")
         self.assertLess(idx_ad, idx_bank)
-        self.assertLess(idx_bank, idx_lan)
+        self.assertLess(idx_bank, idx_xhs)
+        self.assertLess(idx_xhs, idx_lan)
+        self.assertIn("DOMAIN-SUFFIX,xiaohongshu.com,DIRECT,extended-matching", conf_text)
+        self.assertIn(
+            "AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN-SUFFIX,xhscdn.com,extended-matching)),🚫 屏蔽QUIC",
+            conf_text,
+        )
+        xhs_mod = (REPO_ROOT / "modules/app/Xiaohongshu.sgmodule").read_text(encoding="utf-8")
+        self.assertIn(
+            "AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN-SUFFIX,xhscdn.com,extended-matching)),REJECT-NO-DROP",
+            xhs_mod,
+        )
 
         # Public profile MUST ONLY use the all-0x01 dummy placeholder (never a real private key)
         dummy_key = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="

@@ -3,7 +3,7 @@
 #!author=Hawk-Song (merged from fmz200, RuCu6, zirawell, xchun5678, meichiny)
 #!category=App 去广告
 #!raw-url=https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Xiaohongshu.sgmodule
-#!date=2026-12-25
+#!date=2026-12-30
 #!icon=https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Xiaohongshu.png
 #!arguments=removeWatermark:true,imageQuality:2k,showFeedTime:false
 #!arguments-desc=- removeWatermark：[true, false] 开启笔记图片/实况/视频/评论区去水印及解除保存与复制限制（设为 false 可切换为纯广告拦截，零本地缓存读写）\n- imageQuality：[2k, original, off] 笔记图片画质增强（2k：2160p高分辨率；original：无损PNG原图；off：关闭）\n- showFeedTime：[true, false] 在首页信息流标题前显示笔记发布时间（由笔记 ID 本地解码）
@@ -15,9 +15,11 @@ DOMAIN,t-ads.xiaohongshu.com,REJECT,extended-matching,pre-matching
 DOMAIN,spider-tracker.xiaohongshu.com,REJECT-DROP,extended-matching,pre-matching
 DOMAIN,trace.rtbasia.com,REJECT-DROP,extended-matching,pre-matching
 DOMAIN-KEYWORD,ads-splash-i,REJECT,extended-matching,pre-matching
-# 屏蔽国内版（xiaohongshu.com）与海外版（rnote.com）UDP/443 QUIC，毫秒级回退 TCP 确保 MITM 去广告稳定生效
+# 屏蔽国内版（xiaohongshu.com）、海外版（rnote.com）与图片 CDN（xhscdn.com）UDP/443 QUIC，
+# 毫秒级回退 HTTP/2 TCP，既保证 MITM 去广告稳定生效，也避免 sns-na-i1.xhscdn.com 等图床 QUIC 卡死导致封面空白
 AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN-SUFFIX,xiaohongshu.com,extended-matching)),REJECT-NO-DROP
 AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN-SUFFIX,rnote.com,extended-matching)),REJECT-NO-DROP
+AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN-SUFFIX,xhscdn.com,extended-matching)),REJECT-NO-DROP
 
 [URL Rewrite]
 # 拦截小红书路径式 HTTPDNS 接口（防止绕过域名规则）
