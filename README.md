@@ -99,8 +99,17 @@
 ### 1. 同步与导入（iOS & macOS）
 
 - **方式一：直接从 URL 导入托管配置（推荐，支持每日自动更新与一键更新）**
-  [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf) 首行已启用 `#!MANAGED-CONFIG`（`interval=86400 strict=false`），在 Surge 中选择 **「从 URL 下载配置」** 并粘贴上方 GitHub Raw 链接即可自动托管：后续每 24 小时自动同步最新规则，也可在配置列表中随时点击 **「更新」** 一键拉取；若临时断网导致更新失败仍会继续使用本地缓存（`strict=false`）。
-  - 注意：托管配置与「从 URL 安装」的模块在 Surge 中均为只读状态；如遇个别域名需长期放行，建议在本地新建一个个人白名单 `.sgmodule`（模块 `[Rule]` 优先级高于主配置，不受托管更新覆盖）。
+  [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf) 首行已启用 `#!MANAGED-CONFIG`（`interval=86400 strict=false`），在 Surge 中选择 **「从 URL 下载配置」** 并粘贴上方 GitHub Raw 链接即可自动托管：后续每 24 小时自动同步最新规则，也可在配置列表中随时一键拉取；若临时断网导致更新失败仍会继续使用本地缓存（`strict=false`）。
+  - **Surge iOS 6 `Managed Profile Scope`（托管同步范围）正确勾法（重要，避免以后更新丢证书或丢策略）**：
+    - 当 Surge 弹出 **`Managed Profile Scope`** 选择要同步的分段时，**勾选除 `MITM` 之外的全部 7 项**（`General`、`Proxy`、`Proxy Group`、`Rule`、`Host`、`URL Rewrite`、`WireGuard cloudflare-warp`），**唯一不要勾选 `MITM`**，然后点确认保存：
+      - 勾选的 7 项会随 GitHub 自动同步最新规则与优化；
+      - 未勾选的 `MITM` 保留在本机，用于持久化保存你的 HTTPS 解密开关与 CA 根证书，更新配置时**绝不会被覆盖**；
+      - **不要点底部的 `Fully Managed Mode`**（全托管模式只读，无法开启 MITM 与保存 CA 证书）。
+  - **日常更新与防误操作红线**：
+    - **正确更新方式**：打开 **Profiles → Update Linked Profiles Now（更新关联配置）** 同步主配置，再到 **Modules（模块）** 刷新外部模块。
+    - **切勿删除底层托管文件 `Surge-AdBlock-US.conf`**：关联配置通过 `#!include` 引用它，误删会导致配置报红 `Failed to load detached section from: Surge-AdBlock-US.conf`（若误删，只需重新从上方 URL 下载同名 `Surge-AdBlock-US` 即可恢复）。
+    - **切勿在删除旧配置前丢失 MITM 证书**：Surge iOS 界面**没有**“直接选择系统已有证书”的按钮，证书私钥（`ca-p12` / `ca-passphrase`）保存在配置文件的 `[MITM]` 段内。如需重建关联配置，**先点旧配置 → `Text Mode` 复制 `[MITM]` 段里的 `ca-p12` 与 `ca-passphrase` 贴到新配置保存后再删旧配置**，可免去重装系统描述文件；若旧配置已删，则按下方第 2 节重新生成并信任新 CA 证书（顺手在系统设置删掉旧描述文件）。
+  - **自定义白名单**：托管配置与「从 URL 安装」的模块均为只读；如遇个别域名需长期放行或私人域名绕过，建议在本地新建私有 `.sgmodule`（模块 `[Rule]` 优先级高于主配置，不受托管更新覆盖，且不会暴露到公开仓库）。
 - **方式二：通过 iCloud Drive 同步（适合需要直接编辑主配置文本的场景）**
   将 [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf)（移除首行 `#!MANAGED-CONFIG` 即可转为普通本地配置）和 [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule) 放入 **iCloud Drive → Surge** 文件夹，即可在 iOS 与 macOS 之间同步并直接编辑文件。
 

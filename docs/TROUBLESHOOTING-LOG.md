@@ -148,7 +148,7 @@
   2. **Surge 6 Linked Profile（关联配置）分段同步机制**：此前开启 MITM 证书时，Surge 6 将远程托管配置自动转为了 **Linked Profile（`Linked: Surge-AdBlock-US`）**，仅把导入当时存在的分段用 `#!include` 链接到 GitHub——后来主文件新增 `[Proxy]` 条目与 `[WireGuard cloudflare-warp]` 分段时，旧版关联外壳不会自动补写 `[WireGuard *]` 的 `#!include`，导致刷新关联配置后依然 `0 Proxies`。
 - **最后怎么解决的**
   1. 将 [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) 末尾的 `[WireGuard cloudflare-warp]` 占位段改为全版本兼容的明显哑私钥（全 `0x01` Base64 `AQEB...`）并补齐双栈 `self-ip-v6` 与 IPv6 DNS，精简 `[Proxy]` 声明行，经 Surge 官方解析器校验通过（`{"valid": true}`，`1240de2`）；
-  2. 在 iOS 端重新导入新版主配置（或在现有 Linked Profile 的 `Text Mode` 中补齐 `[Proxy]` 与 `[WireGuard *]` 的 `#!include`），再于开启 MITM 时由 Surge 自动生成包含完整分段的 Linked Profile、挂回根证书并确认开启本地私有模块 `Cloudflare WARP 私有密钥 (iPhone)`，问题彻底解决。
+  2. 在 Surge iOS 6 的 **`Managed Profile Scope`** 中**勾选除 `MITM` 之外的全部 7 项**（`General`、`Proxy`、`Proxy Group`、`Rule`、`Host`、`URL Rewrite`、`WireGuard cloudflare-warp`，切勿勾选 `MITM` 或点 `Fully Managed Mode`），再点 **Update Linked Profiles Now**；同时注意 Surge iOS 界面无“选择系统已有证书”按钮，重建配置前应先从旧配置 `Text Mode` 的 `[MITM]` 段复制 `ca-p12` 与 `ca-passphrase`（若旧配置已删则重新生成并信任新 CA 证书），并确认开启本地私有模块 `Cloudflare WARP 私有密钥 (iPhone)`，问题彻底解决。
 
 ---
 
