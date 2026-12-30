@@ -2883,6 +2883,26 @@
           "redirect_done_url": 0
         }
       }
+    },
+    {
+      "id": "surge-mcp-server-module",
+      "type": "sgmodule",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "modules/debug/SurgeMCPServer.sgmodule",
+      "policy": {
+        "allowed_sections": [
+          "General"
+        ],
+        "allowed_general_keys": [
+          "http-api",
+          "http-api-mcp",
+          "http-api-tls"
+        ],
+        "require_parameterized_general_keys": [
+          "http-api"
+        ]
+      }
     }
   ]
 }

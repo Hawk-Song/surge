@@ -34,6 +34,7 @@ RAW_BASE = "https://raw.githubusercontent.com/Hawk-Song/surge/main/"
 
 SECTION_HEADER_RE = re.compile(r"^\s*\[([^\]]+)\]\s*$")
 VALID_SECTIONS = {
+    "General",
     "Rule",
     "URL Rewrite",
     "Header Rewrite",

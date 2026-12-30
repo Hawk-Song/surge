@@ -14,11 +14,12 @@
 | [Surge-AdBlock-US.conf](./Surge-AdBlock-US.conf) | 双端通用主配置 | iOS / macOS | 包含美区直连 DNS/DoH、IPv6 防漏拦、HTTPDNS 与 QUIC 防绕过、双端高性能主力去广告规则集（全部指向本仓库）、策略组一键开关及 MITM 敏感域名排除 |
 | [Mac-Ultra-AdBlock.sgmodule](./Mac-Ultra-AdBlock.sgmodule) | 超强力去广告扩展模块 | 仅 macOS（`#!system=mac`） | 叠加本仓库托管的 Sukka `reject_extra`、`reject_phishing` 及 `blackmatrix7` 完整广告域名集（数十万条规则），通过限定仅在 Mac 生效，避免触发 iOS 内存上限（OOM） |
 | [rules/](./rules) | 自托管去广告与防追踪规则集 | iOS / macOS | 包含 Sukka（8 份）、anti-AD（1 份）与 blackmatrix7（3 份）共 12 份上游规则集的本仓库镜像 |
-| [modules/](./modules) | 自托管扩展模块 | iOS / macOS | 按用途分为 [modules/app/](./modules/app)（15 个原生 App 模块：YouTube、B 站去广告与界面增强、DualSubs 通用/Netflix/Spotify 双语、Apple News 双语、1688、知乎、Reddit、番茄小说、百度网盘、微博、小红书、抖音）、[modules/web/](./modules/web)（4 个 Web 专用模块：X / Twitter 去广告与净化、URL 追踪净化与外链直达、知乎 PWA 全屏视口修复、BiliBili 桌面网页版手机适配）、[modules/debug/](./modules/debug)（手机端调试模块：App 调试沙盒模板、PWA 网页一键导出 HTML）及根目录全局通用模块（`PrivacyMonitor.sgmodule`、`PrivacyDashboard.sgmodule`、`sukka_mitm_hostnames.sgmodule`，内部脚本与图标路径全部指向本仓库） |
+| [modules/](./modules) | 自托管扩展模块 | iOS / macOS | 按用途分为 [modules/app/](./modules/app)（15 个原生 App 模块：YouTube、B 站去广告与界面增强、DualSubs 通用/Netflix/Spotify 双语、Apple News 双语、1688、知乎、Reddit、番茄小说、百度网盘、微博、小红书、抖音）、[modules/web/](./modules/web)（4 个 Web 专用模块：X / Twitter 去广告与净化、URL 追踪净化与外链直达、知乎 PWA 全屏视口修复、BiliBili 桌面网页版手机适配）、[modules/debug/](./modules/debug)（手机端调试模块：App 调试沙盒模板、PWA 网页一键导出 HTML、Surge 6 MCP Server 按需开关）及根目录全局通用模块（`PrivacyMonitor.sgmodule`、`PrivacyDashboard.sgmodule`、`sukka_mitm_hostnames.sgmodule`，内部脚本与图标路径全部指向本仓库） |
 | [scripts/](./scripts) | 自托管增强与去广告脚本 | iOS / macOS | 托管 YouTube、BiliUniverse（ADBlock / Enhanced / 网页手机适配）、DualSubs（Universal / Netflix / Spotify）、Apple News 双语、1688、知乎、Reddit、微博、小红书、抖音、X (Twitter)、URL 追踪净化、本地隐私审计面板（`privacy_dashboard.js`）、只读 JSON 调试定位器（`ad_locator.js`）与 PWA 网页 HTML 导出器（`pwa_html_exporter.js`）等模块的 JS 脚本 |
 | [assets/icons/](./assets/icons) | 自托管模块图标 | iOS / macOS | 托管 16 个应用/网页模块的图标资源（PNG/JPEG 魔数与大小校验） |
-| [docs/](./docs) | 调试、隐私与排障文档 | iOS / macOS | 包含 [iOS App 调试指南](./docs/IOS-APP-DEBUG-GUIDE.md)、[Cloudflare WARP 增强版 Private Relay 指南](./docs/CLOUDFLARE-WARP-GUIDE.md) 与 [问题排查与解决实录](./docs/TROUBLESHOOTING-LOG.md) |
-| [tools/](./tools) | 本地校验、同步与后门审计工具 | 本地执行 | 包含一键本地校验脚本 `local_check.sh`、本地安全同步脚本 `local_sync.sh`、资源清单 `manifest.json`、安全暂存同步与 Surge 6 消毒脚本 `sync_resources.py`、多层次后门审计工具 `security_audit.py` / `js_ast_audit.mjs`、Cloudflare WARP 本地模块生成器 `gen_warp_module.py`、BiliBili gRPC 脚本 protobuf 懒初始化补丁 `patch_protobuf_lazy.py`（`--check` 已纳入本地校验），以及覆盖全部模块与脚本的冒烟测试、回归测试与 ReDoS/性能基准测试 |
+| [docs/](./docs) | 调试、隐私与排障文档 | iOS / macOS | 包含 [Surge 6 × Antigravity × iPhone Duo MCP 指南](./docs/SURGE-MCP-ANTIGRAVITY-GUIDE.md)、[iOS App 调试指南](./docs/IOS-APP-DEBUG-GUIDE.md)、[Cloudflare WARP 增强版 Private Relay 指南](./docs/CLOUDFLARE-WARP-GUIDE.md) 与 [问题排查与解决实录](./docs/TROUBLESHOOTING-LOG.md) |
+| [tools/](./tools) | 本地校验、同步与后门审计工具 | 本地执行 | 包含一键本地校验脚本 `local_check.sh`、本地安全同步脚本 `local_sync.sh`、资源清单 `manifest.json`、安全暂存同步与 Surge 6 消毒脚本 `sync_resources.py`、多层次后门审计工具 `security_audit.py` / `js_ast_audit.mjs`、Cloudflare WARP 本地模块生成器 `gen_warp_module.py`、Antigravity MCP 一键配置脚本 `setup_antigravity_mcp.py`、BiliBili gRPC 脚本 protobuf 懒初始化补丁 `patch_protobuf_lazy.py`（`--check` 已纳入本地校验），以及覆盖全部模块与脚本的冒烟测试、回归测试与 ReDoS/性能基准测试 |
+| [.agents/skills/](./.agents/skills) | Antigravity 仓库级工作流技能 | Antigravity | 包含双模调试技能 [surge-mcp-debug](./.agents/skills/surge-mcp-debug/SKILL.md)（支持原生 Surge 6 MCP 闭环与纯 iPhone Duo 零电脑快捷指令闭环） |
 
 **直接导入链接（全部由本仓库自托管，GitHub Raw）**：
 
@@ -50,6 +51,7 @@
   - 知乎 PWA 全屏视口修复模块（纯 Surge 6 `[Body Rewrite]` 为桌面版知乎 HTML 补充 `viewport-fit=cover`，消除 iOS PWA 右侧安全区留白，0 JS）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/web/ZhihuPWA.sgmodule`
   - BiliBili 桌面网页版手机适配模块（PWA / 移动端响应式布局 + 全宽 16:9 播放器重排 + 同页跳转，0 外部网络请求）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/web/BiliBiliWebMobile.sgmodule`
 - 调试模块（`modules/debug/`，按需开启）：
+  - Surge 6 MCP Server 按需开关（参数化零密码泄露，兼容托管主配置，供本机或同局域网 Antigravity 连接 `/v1/mcp`）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/debug/SurgeMCPServer.sgmodule`
   - PWA 网页一键导出 HTML（不切 Safari，PWA 内部直呼系统分享面板导出含完整样式/CSS-in-JS 的单文件 HTML 与视口诊断，0 外部网络请求）：`https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/debug/PWAHtmlExporter.sgmodule`
 
 ---
@@ -203,6 +205,10 @@
    - **BiliBili 桌面网页版手机适配（Web / PWA 专用，纯本地 0 外部网络请求 / 0 存储读写：为 B 站桌面网页 `www.bilibili.com` / `search` / `space` / `t` 自动补充 `viewport-fit=cover` 与窄屏响应式 CSS，首页与搜索页自动排布为双列卡片流并精简顶栏，视频播放页以纯 CSS 零 DOM 改写重排为「全宽 16:9 播放器 → 标题 → UP 主 → 三连栏 → 简介标签 → 选集 → 评论区 → 相关推荐」并保留原生全屏，PWA 模式下同站新标签视频自动当前页内跳转；宽屏桌面 `> 960px` 零影响，与 B 站 App 去广告/界面增强模块零冲突）**：
      ```text
      https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/web/BiliBiliWebMobile.sgmodule
+     ```
+   - **Surge 6 MCP Server 按需开关（调试工具，按需开启；兼容托管主配置每日更新、仓库零密钥：通过 `[General]` 参数表一键开启 Surge 6 原生 `/v1/mcp` Streamable HTTP Server，默认仅监听 `127.0.0.1:6171`，跨设备连同局域网 Mac/电脑 Antigravity 时将 `listen_ip` 改为 `0.0.0.0`；配套一键脚本 [tools/setup_antigravity_mcp.py](./tools/setup_antigravity_mcp.py)、双模 Skill [.agents/skills/surge-mcp-debug/SKILL.md](./.agents/skills/surge-mcp-debug/SKILL.md) 及含纯 iPhone Duo 零电脑工作流的完整指南 [docs/SURGE-MCP-ANTIGRAVITY-GUIDE.md](./docs/SURGE-MCP-ANTIGRAVITY-GUIDE.md)）**：
+     ```text
+     https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/debug/SurgeMCPServer.sgmodule
      ```
    - **PWA 网页一键导出 HTML（调试工具，按需开启；纯本地 0 外部网络请求 / 0 存储读写：采用 `[Body Rewrite]` 注入同源加载标签 + `http-request` 本地直返 JS 的零冲突架构，绝不抢占目标网站的 `http-response` 脚本位，可与任意第三方网页适配/去广告模块安全共存；在 iOS 主屏幕 PWA 内部右下角提供 Shadow DOM 悬浮按钮，直呼系统分享面板导出含完整 CSS-in-JS 与样式表的单文件 HTML、含图 HTML 或视口/安全区诊断 JSON；默认 `pwaOnly=true` 普通 Safari 零打扰，开箱支持知乎、X 与 B 站 PWA）**：
      ```text

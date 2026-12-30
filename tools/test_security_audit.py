@@ -645,6 +645,30 @@ class SecurityAuditAdversarialTests(unittest.TestCase):
             "sgmodule-script-broad-pattern",
         )
 
+    def test_surge_mcp_server_security_policies(self) -> None:
+        self.assertPassed(
+            "surge-mcp-server-module",
+            "[General]\nhttp-api = {{{api_key}}}@{{{listen_ip}}}:{{{port}}}\nhttp-api-mcp = true\nhttp-api-tls = {{{enable_tls}}}\n",
+        )
+        # Hardcoded API key in public repo must be blocked
+        self.assertBlocked(
+            "surge-mcp-server-module",
+            "[General]\nhttp-api = supersecret123@0.0.0.0:6171\nhttp-api-mcp = true\n",
+            "sgmodule-general-hardcoded-secret",
+        )
+        # Disallowed [General] keys like dns-server / proxy overrides must be blocked
+        self.assertBlocked(
+            "surge-mcp-server-module",
+            "[General]\ndns-server = 1.2.3.4\nhttp-api = {{{api_key}}}@127.0.0.1:6171\n",
+            "sgmodule-general-disallowed-key",
+        )
+        # [General] remains blocked on all regular modules
+        self.assertBlocked(
+            "zhihu-pwa-module",
+            "[General]\nhttp-api = {{{api_key}}}@0.0.0.0:6171\nhttp-api-mcp = true\n",
+            "sgmodule-disallowed-section",
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

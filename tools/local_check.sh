@@ -39,6 +39,7 @@ PY_TESTS=(
   tools/test_discover_module_updates.py
   tools/test_modules_smoke.py
   tools/test_jq_regression.py
+  tools/test_setup_antigravity_mcp.py
 )
 if [ "$SKIP_SECURITY" = false ]; then
   PY_TESTS=(tools/test_security_audit.py "${PY_TESTS[@]}")

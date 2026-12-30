@@ -7,3 +7,8 @@ CloudflareWARP*.sgmodule
 *warp*private*.sgmodule
 wgcf-account.toml
 wgcf-profile.conf
+
+# Local private Surge MCP modules & Antigravity secret configs (NEVER commit to public repo)
+SurgeMCP-*.sgmodule
+*surge-mcp*private*.sgmodule
+.agents/mcp_config.json

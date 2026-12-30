@@ -539,6 +539,46 @@ def check_sgmodule(
             )
             continue
 
+        if current_section == "General":
+            if "=" not in s:
+                findings.append(
+                    {"severity": "HIGH", "rule": "sgmodule-general-syntax", "message": f"Invalid [General] line at L{line_no}"}
+                )
+                continue
+            gkey, gval = [x.strip() for x in s.split("=", 1)]
+            gkey_low = gkey.lower()
+            allowed_general_keys = {k.lower() for k in policy.get("allowed_general_keys", [])}
+            if gkey_low not in allowed_general_keys:
+                findings.append(
+                    {
+                        "severity": "CRITICAL",
+                        "rule": "sgmodule-general-disallowed-key",
+                        "message": f"Disallowed [General] key '{gkey}' at L{line_no} (allowed: {sorted(allowed_general_keys)})",
+                    }
+                )
+                continue
+            if SUSPICIOUS_URL_OR_SCRIPT_RE.search(gval):
+                findings.append(
+                    {
+                        "severity": "CRITICAL",
+                        "rule": "sgmodule-general-suspicious-value",
+                        "message": f"[General] key '{gkey}' contains suspicious URL or <script> at L{line_no}",
+                    }
+                )
+            require_param_keys = {k.lower() for k in policy.get("require_parameterized_general_keys", [])}
+            if gkey_low in require_param_keys:
+                # For http-api / external-controller-access, enforce placeholder secret ({{{...}}}@...) so no real key leaks
+                secret_part = gval.split("@", 1)[0].strip() if "@" in gval else gval.strip()
+                if not re.fullmatch(r"\{\{\{[A-Za-z0-9_]+\}\}\}", secret_part):
+                    findings.append(
+                        {
+                            "severity": "CRITICAL",
+                            "rule": "sgmodule-general-hardcoded-secret",
+                            "message": f"[General] key '{gkey}' must use a {{{{placeholder}}}} secret instead of a hardcoded literal at L{line_no}",
+                        }
+                    )
+            continue
+
         if current_section == "MITM":
             if "=" not in s:
                 findings.append(

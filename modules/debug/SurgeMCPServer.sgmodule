@@ -1,0 +1,15 @@
+#!name=Surge 6 MCP Server（按需开关）
+#!desc=按需开启 Surge 6 原生 MCP Server（/v1/mcp，需 Surge iOS 6.0+ 特性订阅或 Mac 6.11+），兼容托管主配置每日自动更新且公开仓库零密钥。默认仅监听本机 127.0.0.1:6171（供 iPhone Duo / Mac 本机 MCP 客户端使用）；当同局域网 Mac/电脑上的 Antigravity 连接 iPhone Duo 时，将 listen_ip 改为 0.0.0.0（Surge iOS 仅接受同 Wi-Fi 局域网访问）。请务必在模块参数中填入 24 位以上随机强密钥，用完即关闭本模块。详见 docs/SURGE-MCP-ANTIGRAVITY-GUIDE.md。
+#!author=Hawk-Song
+#!category=调试工具
+#!raw-url=https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/debug/SurgeMCPServer.sgmodule
+#!date=2026-12-30
+#!arguments=api_key,listen_ip:127.0.0.1,port:6171,enable_tls:false
+#!arguments-desc=- api_key：【必填】自定义强随机密钥（建议 24 位以上字母数字，仅存于当前设备 Surge 模块参数中，绝不入库）\n- listen_ip：[127.0.0.1, 0.0.0.0] 仅本机调用填 127.0.0.1（最安全）；同局域网 Mac/电脑连 iPhone Duo 时改 0.0.0.0\n- port：HTTP API / MCP 监听端口（默认 6171）\n- enable_tls：[false, true] 是否启用 HTTPS（需客户端信任 Surge MITM CA；本机或可信家庭 Wi-Fi 通常保持 false）
+
+[General]
+# 开启 Surge 6 HTTP API 与原生 Streamable HTTP MCP 端点 (/v1/mcp)
+# 严禁将真实密钥提交到公开仓库；关闭本模块开关即可一键停用 MCP 服务
+http-api = {{{api_key}}}@{{{listen_ip}}}:{{{port}}}
+http-api-mcp = true
+http-api-tls = {{{enable_tls}}}
