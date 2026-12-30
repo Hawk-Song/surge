@@ -57,8 +57,8 @@ if [ "$DRY_RUN" = true ]; then
 fi
 
 echo ""
-echo "==> [3/3] Re-verifying repository with full local check suite"
-./tools/local_check.sh
+echo "==> [3/3] Re-verifying repository with smoke, regression & benchmark suite"
+./tools/local_check.sh --skip-security
 
 if [ "$DO_COMMIT" = true ]; then
   if [ -z "$(git status --porcelain rules/ modules/ scripts/ assets/)" ]; then

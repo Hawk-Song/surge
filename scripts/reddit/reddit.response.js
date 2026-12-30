@@ -395,6 +395,8 @@
       for (const k in val) {
         if (handledEdges && k === "edges") continue;
         if (hideGames && k === "experimentVariants") continue;
+        if (k === "pageInfo") continue;
+        if (!unblockNsfw && (k === "cells" || k === "crosspostCells")) continue;
         const child = val[k];
         if (child !== null && typeof child === "object") {
           walk(child);
@@ -406,6 +408,21 @@
       walk(root);
     }
     return modified;
+  }
+
+  const RAW_AD_MARKER_RE =
+    /AdPost|"isAdPost"\s*:\s*true|"isCreatedFromAdsUi"\s*:\s*true|"isPromoted"\s*:\s*true|"adPayload"\s*:\s*\{|commentsPageAds|commentTreeAds|pdpCommentsAds|AdBrandLiftStudyCell|AdFreeFormCell|AdGalleryCell|AdLlmPostSuggestionsCell|AdMetadataCell|AdPromotedCommunityPostCell|AdSpotlightVideoCell|AdSupplementaryTextCell|AppInstallCallToActionCell|CallToActionCell|MerchandisingUnitCell/;
+  const RAW_NSFW_MARKER_RE =
+    /"isNsfw"\s*:\s*true|"isNsfwMediaBlocked"\s*:\s*true|"isNsfwContentShown"\s*:\s*false/;
+  const RAW_GAMES_MARKER_RE = /ios_devvit_games_bottom_nav|dev_platform/i;
+  const RAW_REC_MARKER_RE = /RecommendationContext|recommendationContext|"recommendations"\s*:\s*\[/;
+
+  function hasAnyRelevantMarker(body, args) {
+    if (RAW_AD_MARKER_RE.test(body)) return true;
+    if (args.unblockNsfw && RAW_NSFW_MARKER_RE.test(body)) return true;
+    if (args.hideGames && RAW_GAMES_MARKER_RE.test(body)) return true;
+    if (args.hideRecommendations && RAW_REC_MARKER_RE.test(body)) return true;
+    return false;
   }
 
   try {
@@ -436,6 +453,11 @@
       return $done({});
     }
 
+    const args = parseArgs(typeof $argument === "undefined" ? "" : $argument);
+    if (!hasAnyRelevantMarker(body, args)) {
+      return $done({});
+    }
+
     let doc;
     try {
       doc = JSON.parse(body);
@@ -443,7 +465,6 @@
       return $done({});
     }
 
-    const args = parseArgs(typeof $argument === "undefined" ? "" : $argument);
     const modified = processPayload(doc, args);
     if (!modified) {
       return $done({});

@@ -31,6 +31,22 @@ function discoverScripts(dir) {
   return out.sort();
 }
 
+const SCRIPT_CACHE = new Map();
+
+function getCompiledScript(scriptCode, filename) {
+  let byCode = SCRIPT_CACHE.get(filename);
+  if (!byCode) {
+    byCode = new Map();
+    SCRIPT_CACHE.set(filename, byCode);
+  }
+  let compiled = byCode.get(scriptCode);
+  if (!compiled) {
+    compiled = new vm.Script(scriptCode, { filename });
+    byCode.set(scriptCode, compiled);
+  }
+  return compiled;
+}
+
 export function runSurgeScript(
   scriptCode,
   {
@@ -50,10 +66,13 @@ export function runSurgeScript(
     let donePayload = null;
     const logs = [];
     const timers = new Set();
+    const immediates = new Set();
 
     const finish = (err, val) => {
       for (const t of timers) clearTimeout(t);
       timers.clear();
+      for (const im of immediates) clearImmediate(im);
+      immediates.clear();
       if (settled) return;
       settled = true;
       if (err) reject(err);
@@ -68,11 +87,11 @@ export function runSurgeScript(
     const $done = (val) => {
       doneCalls += 1;
       donePayload = val;
-      // Allow microtasks to flush briefly in case of duplicate $done bugs, then settle
-      const t = setTimeout(() => {
+      // Flush microtasks in the current turn before settling (zero artificial 5ms sleep)
+      const im = setImmediate(() => {
         finish(null, { doneCalls, result: donePayload, logs, store });
-      }, 5);
-      timers.add(t);
+      });
+      immediates.add(im);
     };
 
     const makeHttpMethod = (method) => (opts, cb) => {
@@ -192,7 +211,7 @@ export function runSurgeScript(
 
     try {
       const ctx = vm.createContext(sandbox);
-      const compiled = new vm.Script(scriptCode, { filename });
+      const compiled = getCompiledScript(scriptCode, filename);
       compiled.runInContext(ctx, { timeout: timeoutMs });
     } catch (err) {
       finish(err);
@@ -209,6 +228,11 @@ const SCRIPT_META = {
   "scripts/apple-news/AppleNewsBilingual.v4.js": {
     mode: "response-binary",
     url: "https://c.apple.news/AgEabc123",
+  },
+  "scripts/bilibili/adblock.json.response.js": {
+    mode: "response",
+    url: "https://app.bilibili.com/x/v2/feed/index?idx=1",
+    argument: 'Storage="Argument"&LogLevel="OFF"',
   },
   "scripts/bilibili/adblock.request.js": {
     mode: "request",
@@ -303,10 +327,6 @@ const SCRIPT_META = {
     mode: "response",
     url: "https://api.weibo.cn/2/search/finder?c=iphone",
   },
-  "scripts/weibo/weibo_launch.js": {
-    mode: "response",
-    url: "https://sdkapp.uve.weibo.com/interface/sdk/sdkad.php",
-  },
   "scripts/weibo/weibo_main.js": {
     mode: "response",
     url: "https://api.weibo.cn/2/statuses/friends_timeline?c=iphone",
@@ -314,10 +334,6 @@ const SCRIPT_META = {
   "scripts/weibo/weibo_vip.js": {
     mode: "response",
     url: "https://new.vip.weibo.cn/aj/appicon/list",
-  },
-  "scripts/weibo/zmq_weibo_main.js": {
-    mode: "response",
-    url: "https://api.weibo.cn/2/!/client/light_skin",
   },
   "scripts/x/x.js": {
     mode: "response",

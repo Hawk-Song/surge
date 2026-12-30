@@ -11,37 +11,36 @@
 
 [Rule]
 DOMAIN,zlink.ugsdk.cn,REJECT,extended-matching,pre-matching
-DOMAIN,mon.toutiaocloud.net,REJECT,extended-matching,pre-matching
+DOMAIN,mon.toutiaocloud.net,REJECT-DROP,extended-matching,pre-matching
 DOMAIN,lf-normal-gr-sourcecdn.bytegecko.com,REJECT,extended-matching,pre-matching
 DOMAIN,lf-webcast-gr-sourcecdn.bytegecko.com,REJECT,extended-matching,pre-matching
 DOMAIN,p3-developer.bytemaimg.com,REJECT,extended-matching,pre-matching
-DOMAIN,webcast-open.douyin.com,REJECT,extended-matching,pre-matching
+# 已移除 webcast-open.douyin.com（与 Douyin.sgmodule 精准 Map Local 冲突）
 DOMAIN,p11-webcast-sign.douyinpic.com,REJECT,extended-matching,pre-matching
 DOMAIN,p3-webcast-sign.douyinpic.com,REJECT,extended-matching,pre-matching
-DOMAIN,log3-applog.fqnovel.com,REJECT,extended-matching,pre-matching
-DOMAIN,log5-applog.fqnovel.com,REJECT,extended-matching,pre-matching
-DOMAIN,mon11-misc-lq.fqnovel.com,REJECT,extended-matching,pre-matching
-DOMAIN,mon11-misc.fqnovel.com,REJECT,extended-matching,pre-matching
-DOMAIN,mon3-misc.fqnovel.com,REJECT,extended-matching,pre-matching
-DOMAIN,rtlog3-applog.fqnovel.com,REJECT,extended-matching,pre-matching
-DOMAIN,rtlog5-applog.fqnovel.com,REJECT,extended-matching,pre-matching
+# 日志与监控遥测改用 REJECT-DROP 避免 App 高频重试耗电
+DOMAIN,log3-applog.fqnovel.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,log5-applog.fqnovel.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,mon11-misc-lq.fqnovel.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,mon11-misc.fqnovel.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,mon3-misc.fqnovel.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,rtlog3-applog.fqnovel.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN,rtlog5-applog.fqnovel.com,REJECT-DROP,extended-matching,pre-matching
 DOMAIN,effect.snssdk.com,REJECT,extended-matching,pre-matching
 DOMAIN,i.snssdk.com,REJECT,extended-matching,pre-matching
 DOMAIN,is-lq.snssdk.com,REJECT,extended-matching,pre-matching
 DOMAIN,is.snssdk.com,REJECT,extended-matching,pre-matching
-DOMAIN,security.snssdk.com,REJECT,extended-matching,pre-matching
+# 已移除 security.snssdk.com / abtest3-misc.zijieapi.com / mssdk.zijieapi.com（与 PrivacyMonitor 风控白名单及字节安全边界冲突）
 DOMAIN,vas.snssdk.com,REJECT,extended-matching,pre-matching
-DOMAIN,mon.toutiaocloud.com,REJECT,extended-matching,pre-matching
-DOMAIN,abtest3-misc.zijieapi.com,REJECT,extended-matching,pre-matching
+DOMAIN,mon.toutiaocloud.com,REJECT-DROP,extended-matching,pre-matching
 DOMAIN,ads3-normal.zijieapi.com,REJECT,extended-matching,pre-matching
 DOMAIN,ads5-normal.zijieapi.com,REJECT,extended-matching,pre-matching
-DOMAIN,feedback-c.zijieapi.com,REJECT,extended-matching,pre-matching
+DOMAIN,feedback-c.zijieapi.com,REJECT-DROP,extended-matching,pre-matching
 DOMAIN,gecko3.zijieapi.com,REJECT,extended-matching,pre-matching
 DOMAIN,gecko5.zijieapi.com,REJECT,extended-matching,pre-matching
 DOMAIN,ma.zijieapi.com,REJECT,extended-matching,pre-matching
 DOMAIN,minigame3-normal.zijieapi.com,REJECT,extended-matching,pre-matching
 DOMAIN,minigame5-normal.zijieapi.com,REJECT,extended-matching,pre-matching
-DOMAIN,mssdk.zijieapi.com,REJECT,extended-matching,pre-matching
 DOMAIN,timon.zijieapi.com,REJECT,extended-matching,pre-matching
 DOMAIN,vcs.zijieapi.com,REJECT,extended-matching,pre-matching
 

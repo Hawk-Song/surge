@@ -45,6 +45,7 @@ FORBIDDEN_UNICODE_CODEPOINTS = {
     0x2068,  # FIRST STRONG ISOLATE
     0x2069,  # POP DIRECTIONAL ISOLATE
 }
+FORBIDDEN_UNICODE_RE = re.compile(r"[\u061C\u200B-\u200F\u202A-\u202E\u2066-\u2069]")
 
 HTML_ERROR_RE = re.compile(
     r"(?:<!doctype\s+html|<html\b|<head\b|<body\b|<script\b|just a moment\.\.\.|attention required!\s*\|\s*cloudflare)",
@@ -64,6 +65,13 @@ MITM_AUTH_LABEL_RE = re.compile(r"(?:^|\.)(?:login|auth|oauth|sso|signin|account
 
 # Surge section header like [MITM], [Script], [General], [Host], etc.
 SECTION_HEADER_RE = re.compile(r"^\s*\[([^\]]+)\]\s*$")
+COMPOUND_SUBTYPE_RE = re.compile(r"\(\s*([A-Z0-9-]+)\s*,", re.IGNORECASE)
+TRAILING_POLICY_RE = re.compile(r"\)\s*,\s*[A-Za-z]")
+COMPOUND_RULE_POLICY_RE = re.compile(r"\)\s*,\s*([A-Za-z0-9_{}-]+)(?:\s*,.*)?$")
+SUSPICIOUS_URL_OR_SCRIPT_RE = re.compile(r"(?:https?://|<script\b)", re.IGNORECASE)
+INTERVAL_RE = re.compile(r"^(?:\d+|\{\{\{[A-Za-z0-9_]+\}\}\})$")
+DATA_TYPE_RE = re.compile(r"\bdata-type\s*=\s*([A-Za-z0-9_-]+)", re.IGNORECASE)
+DATA_QUOTED_RE = re.compile(r'\bdata\s*=\s*"([^"]*)"')
 
 ALLOWED_RULESET_TYPES = {
     "DOMAIN",
@@ -126,34 +134,35 @@ def count_non_comment_lines(text: str) -> int:
     total = 0
     for line in text.splitlines():
         s = line.strip()
-        if not s or s.startswith("#") or s.startswith("//") or s.startswith(";"):
+        if not s or s[0] in ("#", ";") or s.startswith("//"):
             continue
         total += 1
     return total
 
 
-def check_universal(
+def _check_universal_with_meta(
     path: Path,
     resource_type: str,
     allowed_inline_tags: list[str] | None = None,
-) -> tuple[str | None, list[dict[str, str]]]:
+) -> tuple[str | None, list[dict[str, str]], int, str]:
     findings: list[dict[str, str]] = []
     if not path.exists():
         findings.append(
             {"severity": "CRITICAL", "rule": "file-missing", "message": f"File does not exist: {path}"}
         )
-        return None, findings
+        return None, findings, 0, ""
 
     raw = path.read_bytes()
-    if len(raw) == 0:
+    size = len(raw)
+    if size == 0:
         findings.append({"severity": "CRITICAL", "rule": "file-empty", "message": "Downloaded file is empty"})
-        return None, findings
+        return None, findings, 0, ""
 
     if b"\x00" in raw:
         findings.append(
             {"severity": "CRITICAL", "rule": "binary-nul-bytes", "message": "File contains NUL bytes (binary payload)"}
         )
-        return None, findings
+        return None, findings, size, ""
 
     try:
         text = raw.decode("utf-8")
@@ -161,7 +170,9 @@ def check_universal(
         findings.append(
             {"severity": "CRITICAL", "rule": "invalid-utf8", "message": f"Invalid UTF-8 content: {exc}"}
         )
-        return None, findings
+        return None, findings, size, ""
+
+    sha = hashlib.sha256(raw).hexdigest()
 
     # Check HTML/error page masquerading as ruleset/module/script
     head_sample = text[:4096]
@@ -177,20 +188,34 @@ def check_universal(
             }
         )
 
-    # Check Trojan Source / hidden directional & zero-width Unicode characters
-    for idx, ch in enumerate(text):
-        cp = ord(ch)
-        if cp in FORBIDDEN_UNICODE_CODEPOINTS or (cp == 0xFEFF and idx > 0):
-            line_no = text.count("\n", 0, idx) + 1
-            findings.append(
-                {
-                    "severity": "CRITICAL",
-                    "rule": "trojan-source-unicode",
-                    "message": f"Forbidden hidden/bidi Unicode U+{cp:04X} at line {line_no}",
-                }
-            )
-            break
+    # Check Trojan Source / hidden directional & zero-width Unicode characters (C-level regex + BOM scan)
+    m_uni = FORBIDDEN_UNICODE_RE.search(text)
+    bom_idx = text.find("\ufeff", 1)
+    hit_idx = -1
+    if m_uni is not None:
+        hit_idx = m_uni.start()
+    if bom_idx != -1 and (hit_idx == -1 or bom_idx < hit_idx):
+        hit_idx = bom_idx
+    if hit_idx != -1:
+        cp = ord(text[hit_idx])
+        line_no = text.count("\n", 0, hit_idx) + 1
+        findings.append(
+            {
+                "severity": "CRITICAL",
+                "rule": "trojan-source-unicode",
+                "message": f"Forbidden hidden/bidi Unicode U+{cp:04X} at line {line_no}",
+            }
+        )
 
+    return text, findings, size, sha
+
+
+def check_universal(
+    path: Path,
+    resource_type: str,
+    allowed_inline_tags: list[str] | None = None,
+) -> tuple[str | None, list[dict[str, str]]]:
+    text, findings, _, _ = _check_universal_with_meta(path, resource_type, allowed_inline_tags)
     return text, findings
 
 
@@ -198,9 +223,11 @@ def check_line_drop(
     text: str,
     res: dict[str, Any],
     baseline_path: Path | None,
+    active_lines: int | None = None,
 ) -> list[dict[str, str]]:
     findings: list[dict[str, str]] = []
-    active_lines = count_non_comment_lines(text)
+    if active_lines is None:
+        active_lines = count_non_comment_lines(text)
     min_lines = res.get("min_lines")
     if min_lines is not None and active_lines < min_lines:
         findings.append(
@@ -236,7 +263,6 @@ def check_domainset(
     protected_domains: set[str],
     baseline_path: Path | None,
 ) -> tuple[list[dict[str, str]], dict[str, Any]]:
-    findings = check_line_drop(text, res, baseline_path)
     active_lines = 0
     invalid_samples: list[str] = []
     section_hits: list[str] = []
@@ -244,15 +270,15 @@ def check_domainset(
 
     for line_no, raw_line in enumerate(text.splitlines(), 1):
         s = raw_line.strip()
-        if not s or s.startswith("#") or s.startswith("//") or s.startswith(";"):
+        if not s or s[0] in ("#", ";") or s.startswith("//"):
             continue
         active_lines += 1
 
-        if SECTION_HEADER_RE.match(s):
+        if s[0] == "[" and SECTION_HEADER_RE.match(s):
             section_hits.append(f"L{line_no}: {s}")
             continue
 
-        if not DOMAINSET_LINE_RE.match(s) or "://" in s or "," in s:
+        if "," in s or "://" in s or not DOMAINSET_LINE_RE.match(s):
             if len(invalid_samples) < 5:
                 invalid_samples.append(f"L{line_no}: {s[:100]}")
             continue
@@ -262,6 +288,8 @@ def check_domainset(
             protected_hits.append(f"L{line_no}: {s} (major TLD)")
         elif normalized in protected_domains or (s.startswith("*.") and normalized[2:] in protected_domains):
             protected_hits.append(f"L{line_no}: {s}")
+
+    findings = check_line_drop(text, res, baseline_path, active_lines=active_lines)
 
     if section_hits:
         findings.append(
@@ -297,7 +325,6 @@ def check_ruleset(
     protected_domains: set[str],
     baseline_path: Path | None,
 ) -> tuple[list[dict[str, str]], dict[str, Any]]:
-    findings = check_line_drop(text, res, baseline_path)
     active_lines = 0
     invalid_samples: list[str] = []
     forbidden_hits: list[str] = []
@@ -307,11 +334,11 @@ def check_ruleset(
 
     for line_no, raw_line in enumerate(text.splitlines(), 1):
         s = raw_line.strip()
-        if not s or s.startswith("#") or s.startswith("//") or s.startswith(";"):
+        if not s or s[0] in ("#", ";") or s.startswith("//"):
             continue
         active_lines += 1
 
-        if SECTION_HEADER_RE.match(s):
+        if s[0] == "[" and SECTION_HEADER_RE.match(s):
             section_hits.append(f"L{line_no}: {s}")
             continue
 
@@ -335,12 +362,12 @@ def check_ruleset(
 
         if rule_type_up in {"AND", "OR", "NOT"}:
             # Verify sub-rule tokens inside compound rules do not smuggle RULE-SET/SCRIPT
-            sub_types = re.findall(r"\(\s*([A-Z0-9-]+)\s*,", rest_clean, re.IGNORECASE)
+            sub_types = COMPOUND_SUBTYPE_RE.findall(rest_clean)
             bad_subs = [st for st in sub_types if st.upper() not in ALLOWED_COMPOUND_SUBTYPES]
             if bad_subs:
                 forbidden_hits.append(f"L{line_no}: disallowed compound sub-rule {bad_subs} in {s[:100]}")
             # Ensure no trailing policy attached after closing parens
-            if re.search(r"\)\s*,\s*[A-Za-z]", rest_clean):
+            if TRAILING_POLICY_RE.search(rest_clean):
                 policy_inject_hits.append(f"L{line_no}: {s[:100]}")
         elif rule_type_up == "URL-REGEX":
             # URL-REGEX patterns themselves may contain commas (e.g. {1,3}); ensure not an obviously injected script
@@ -357,6 +384,8 @@ def check_ruleset(
                 v_low = value.lower().lstrip(".")
                 if v_low in protected_domains:
                     protected_hits.append(f"L{line_no}: {s}")
+
+    findings = check_line_drop(text, res, baseline_path, active_lines=active_lines)
 
     if section_hits:
         findings.append(
@@ -646,7 +675,7 @@ def check_sgmodule(
             pparams = parse_script_kv(prhs)
             for field in ("title", "content", "icon", "style"):
                 fval = pparams.get(field, "")
-                if fval and re.search(r"(?:https?://|<script\b)", fval, re.IGNORECASE):
+                if fval and SUSPICIOUS_URL_OR_SCRIPT_RE.search(fval):
                     findings.append(
                         {
                             "severity": "CRITICAL",
@@ -655,7 +684,7 @@ def check_sgmodule(
                         }
                     )
             u_int = pparams.get("update-interval", "")
-            if u_int and not re.match(r"^(?:\d+|\{\{\{[A-Za-z0-9_]+\}\}\})$", u_int):
+            if u_int and not INTERVAL_RE.match(u_int):
                 findings.append(
                     {
                         "severity": "HIGH",
@@ -690,9 +719,9 @@ def check_sgmodule(
                 p.upper() for p in policy.get("allowed_rule_policies", ["REJECT", "REJECT-DROP", "REJECT-NO-DROP", "REJECT-TINYGIF"])
             }
             if rt_up in {"AND", "OR", "NOT"}:
-                m_pol = re.search(r"\)\s*,\s*([A-Za-z0-9_{}-]+)(?:\s*,.*)?$", rest.strip())
+                m_pol = COMPOUND_RULE_POLICY_RE.search(rest.strip())
                 pol = m_pol.group(1).upper() if m_pol else ""
-                sub_types = re.findall(r"\(\s*([A-Z0-9-]+)\s*,", rest, re.IGNORECASE)
+                sub_types = COMPOUND_SUBTYPE_RE.findall(rest)
                 bad_subs = [st for st in sub_types if st.upper() not in ALLOWED_COMPOUND_SUBTYPES]
                 if bad_subs:
                     findings.append(
@@ -712,7 +741,7 @@ def check_sgmodule(
                         continue
                     if tok_low.startswith("notification-text="):
                         ntxt = tok_p.split("=", 1)[1]
-                        if re.search(r"(?:https?://|<script\b)", ntxt, re.IGNORECASE):
+                        if SUSPICIOUS_URL_OR_SCRIPT_RE.search(ntxt):
                             findings.append(
                                 {
                                     "severity": "CRITICAL",
@@ -723,7 +752,7 @@ def check_sgmodule(
                         continue
                     if tok_low.startswith("notification-interval="):
                         nint = tok_p.split("=", 1)[1].strip()
-                        if not re.match(r"^(?:\d+|\{\{\{[A-Za-z0-9_]+\}\}\})$", nint):
+                        if not INTERVAL_RE.match(nint):
                             findings.append(
                                 {
                                     "severity": "HIGH",
@@ -854,7 +883,7 @@ def check_sgmodule(
             if not res.get("sync", True) and allowed_br_tags:
                 for tag in allowed_br_tags:
                     expr_checked = expr_checked.replace(tag, "")
-            if re.search(r"(?:https?://|<script\b)", expr_checked, re.IGNORECASE):
+            if SUSPICIOUS_URL_OR_SCRIPT_RE.search(expr_checked):
                 findings.append(
                     {
                         "severity": "CRITICAL",
@@ -881,11 +910,11 @@ def check_sgmodule(
                             "message": f"[Map Local] pattern '{pat}' outside allowlisted domains at L{line_no}",
                         }
                     )
-            dtype_m = re.search(r"\bdata-type\s*=\s*([A-Za-z0-9_-]+)", rhs, re.IGNORECASE)
+            dtype_m = DATA_TYPE_RE.search(rhs)
             dtype = dtype_m.group(1).lower() if dtype_m else ""
             allowed_b64 = set(policy.get("allowed_map_local_base64", []))
             if dtype == "base64" and allowed_b64:
-                data_m = re.search(r'\bdata\s*=\s*"([^"]*)"', rhs)
+                data_m = DATA_QUOTED_RE.search(rhs)
                 b64_val = data_m.group(1) if data_m else ""
                 if b64_val not in allowed_b64:
                     findings.append(
@@ -903,7 +932,7 @@ def check_sgmodule(
                         "message": f"[Map Local] uses disallowed data-type '{dtype}' at L{line_no} (only text/tiny-gif allowed)",
                     }
                 )
-            if re.search(r"(?:https?://|<script\b)", rhs, re.IGNORECASE):
+            if SUSPICIOUS_URL_OR_SCRIPT_RE.search(rhs):
                 findings.append(
                     {
                         "severity": "CRITICAL",
@@ -966,7 +995,70 @@ def check_binary_image(path: Path, res: dict[str, Any]) -> tuple[list[dict[str, 
     elif not (is_png or is_jpeg):
         findings.append({"severity": "CRITICAL", "rule": "image-invalid-magic", "message": "Unrecognized image header (not PNG/JPEG)"})
 
-    return findings, {"bytes": size, "sha256": sha256_file(path), "format": "png" if is_png else "jpeg" if is_jpeg else "unknown"}
+    return findings, {"bytes": size, "sha256": hashlib.sha256(raw).hexdigest(), "format": "png" if is_png else "jpeg" if is_jpeg else "unknown"}
+
+
+def _check_js_size_growth(
+    path: Path,
+    res: dict[str, Any],
+    baseline_path: Path | None,
+    new_size: int | None = None,
+) -> list[dict[str, str]]:
+    policy = res.get("policy", {})
+    findings: list[dict[str, str]] = []
+    max_growth = policy.get("max_growth_bytes")
+    if max_growth is not None and baseline_path and baseline_path.exists():
+        old_size = baseline_path.stat().st_size
+        actual_size = new_size if new_size is not None else path.stat().st_size
+        if actual_size - old_size > max_growth:
+            findings.append(
+                {
+                    "severity": "HIGH",
+                    "rule": "js-sudden-size-growth",
+                    "message": f"JS file grew by {actual_size - old_size} bytes ({old_size} -> {actual_size}, max {max_growth})",
+                }
+            )
+    return findings
+
+
+def audit_js_batch(
+    items: list[tuple[str, Path, dict[str, Any]]],
+) -> dict[str, tuple[list[dict[str, str]], dict[str, Any]]]:
+    """Audit multiple JS files in a single Node.js subprocess using --batch mode."""
+    if not items:
+        return {}
+    req_payload = [
+        {"id": item_id, "path": str(path), "policy": policy}
+        for item_id, path, policy in items
+    ]
+    proc = subprocess.run(
+        ["node", str(JS_AUDIT_SCRIPT), "--batch"],
+        input=json.dumps(req_payload),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        err = {
+            "severity": "CRITICAL",
+            "rule": "js-auditor-error",
+            "message": f"Node JS batch auditor failed (exit {proc.returncode}): {proc.stderr.strip()}",
+        }
+        return {item_id: ([err], {}) for item_id, _, _ in items}
+    try:
+        rows = json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        err = {
+            "severity": "CRITICAL",
+            "rule": "js-auditor-invalid-output",
+            "message": f"Failed to parse JS batch auditor JSON output: {exc}",
+        }
+        return {item_id: ([err], {}) for item_id, _, _ in items}
+
+    out: dict[str, tuple[list[dict[str, str]], dict[str, Any]]] = {}
+    for row in rows:
+        out[row["id"]] = (row.get("findings", []), row.get("stats", {}))
+    return out
 
 
 def check_script_js(
@@ -975,20 +1067,7 @@ def check_script_js(
     baseline_path: Path | None,
 ) -> tuple[list[dict[str, str]], dict[str, Any]]:
     policy = res.get("policy", {})
-    findings: list[dict[str, str]] = []
-
-    max_growth = policy.get("max_growth_bytes")
-    if max_growth is not None and baseline_path and baseline_path.exists():
-        old_size = baseline_path.stat().st_size
-        new_size = path.stat().st_size
-        if new_size - old_size > max_growth:
-            findings.append(
-                {
-                    "severity": "HIGH",
-                    "rule": "js-sudden-size-growth",
-                    "message": f"JS file grew by {new_size - old_size} bytes ({old_size} -> {new_size}, max {max_growth})",
-                }
-            )
+    findings = _check_js_size_growth(path, res, baseline_path)
 
     proc = subprocess.run(
         ["node", str(JS_AUDIT_SCRIPT), str(path), json.dumps(policy)],
@@ -1027,9 +1106,16 @@ def audit_resource(
     target_path: Path,
     manifest: dict[str, Any],
     baseline_path: Path | None = None,
+    *,
+    _protected_domains: set[str] | None = None,
+    _js_batch_result: tuple[list[dict[str, str]], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     res_type = res["type"]
-    protected_domains = {d.lower() for d in manifest.get("protected_domains", [])}
+    protected_domains = (
+        _protected_domains
+        if _protected_domains is not None
+        else {d.lower() for d in manifest.get("protected_domains", [])}
+    )
     mitm_forbidden_keywords = manifest.get("mitm_forbidden_keywords", [])
 
     if res_type == "binary_image":
@@ -1049,12 +1135,12 @@ def audit_resource(
         if res_type == "sgmodule" and not res.get("sync", True)
         else None
     )
-    text, findings = check_universal(target_path, res_type, allowed_universal_tags)
+    text, findings, size, sha = _check_universal_with_meta(target_path, res_type, allowed_universal_tags)
     stats: dict[str, Any] = {}
 
     if text is not None:
-        stats["bytes"] = target_path.stat().st_size
-        stats["sha256"] = sha256_file(target_path)
+        stats["bytes"] = size
+        stats["sha256"] = sha
         if res_type == "domainset":
             f, s = check_domainset(text, res, protected_domains, baseline_path)
             findings.extend(f)
@@ -1068,9 +1154,15 @@ def audit_resource(
             findings.extend(f)
             stats.update(s)
         elif res_type == "script_js":
-            f, s = check_script_js(target_path, res, baseline_path)
-            findings.extend(f)
-            stats.update(s)
+            if _js_batch_result is not None:
+                findings.extend(_check_js_size_growth(target_path, res, baseline_path, new_size=size))
+                bf, bs = _js_batch_result
+                findings.extend(bf)
+                stats.update(bs)
+            else:
+                f, s = check_script_js(target_path, res, baseline_path)
+                findings.extend(f)
+                stats.update(s)
         else:
             findings.append(
                 {"severity": "CRITICAL", "rule": "unknown-resource-type", "message": f"Unknown type: {res_type}"}
@@ -1085,6 +1177,42 @@ def audit_resource(
         "findings": findings,
         "stats": stats,
     }
+
+
+def audit_all_resources(
+    manifest: dict[str, Any],
+    root: Path,
+    baseline_root: Path | None = None,
+    resources: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """Audit a list of manifest resources using a single batched Node JS audit invocation."""
+    res_list = resources if resources is not None else manifest["resources"]
+    protected_domains = {d.lower() for d in manifest.get("protected_domains", [])}
+
+    js_batch_items: list[tuple[str, Path, dict[str, Any]]] = []
+    for res in res_list:
+        if res["type"] == "script_js":
+            target = root / res["local_path"]
+            if target.exists() and target.stat().st_size > 0:
+                js_batch_items.append((res["id"], target, res.get("policy", {})))
+
+    js_results_map = audit_js_batch(js_batch_items) if js_batch_items else {}
+
+    results: list[dict[str, Any]] = []
+    for res in res_list:
+        target = root / res["local_path"]
+        baseline = (baseline_root / res["local_path"]) if baseline_root else None
+        results.append(
+            audit_resource(
+                res,
+                target,
+                manifest,
+                baseline_path=baseline,
+                _protected_domains=protected_domains,
+                _js_batch_result=js_results_map.get(res["id"]),
+            )
+        )
+    return results
 
 
 def render_markdown_report(results: list[dict[str, Any]]) -> str:
@@ -1151,11 +1279,7 @@ def main() -> int:
     args = parser.parse_args()
 
     manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
-    results = []
-    for res in manifest["resources"]:
-        target = args.root / res["local_path"]
-        baseline = (args.baseline_root / res["local_path"]) if args.baseline_root else None
-        results.append(audit_resource(res, target, manifest, baseline_path=baseline))
+    results = audit_all_resources(manifest, args.root, baseline_root=args.baseline_root)
 
     report_md = render_markdown_report(results)
     if args.markdown_out:

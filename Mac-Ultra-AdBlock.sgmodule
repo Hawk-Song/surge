@@ -8,12 +8,12 @@
 # > 若有域名被本扩展误杀，请优先将白名单写在此处，或在菜单栏将「🔥 强力拦截」切换为 DIRECT）
 # DOMAIN-SUFFIX,example.com,DIRECT
 
-# > Sukka 额外扩展广告与追踪域名集（数十万条，深度补充欧美+全球广告）
-DOMAIN-SET,https://raw.githubusercontent.com/Hawk-Song/surge/main/rules/sukka/domainset/reject_extra.conf,🔥 强力拦截,extended-matching
-# > Sukka 钓鱼与恶意诈骗网站拦截库
-DOMAIN-SET,https://raw.githubusercontent.com/Hawk-Song/surge/main/rules/sukka/domainset/reject_phishing.conf,🔒 隐私防追踪,extended-matching
-# > blackmatrix7 完整版广告域名集
-DOMAIN-SET,https://raw.githubusercontent.com/Hawk-Song/surge/main/rules/blackmatrix7/Advertising_Domain.list,🔥 强力拦截,extended-matching
+# > Sukka 钓鱼与恶意诈骗网站拦截库（已相对 iOS 基础规则与 P2P/白名单去重，置顶确保优先走 REJECT-DROP）
+DOMAIN-SET,https://raw.githubusercontent.com/Hawk-Song/surge/main/rules/derived/mac_reject_phishing.conf,🔒 隐私防追踪,extended-matching
+# > Sukka 额外扩展广告与追踪域名集（已相对 iOS 基础规则与钓鱼库跨表去重，深度补充欧美+全球广告）
+DOMAIN-SET,https://raw.githubusercontent.com/Hawk-Song/surge/main/rules/derived/mac_reject_extra.conf,🔥 强力拦截,extended-matching
+# > blackmatrix7 完整版广告域名集（已相对上述全部规则跨表去重，消除重复 Trie 内存占用）
+DOMAIN-SET,https://raw.githubusercontent.com/Hawk-Song/surge/main/rules/derived/mac_advertising.conf,🔥 强力拦截,extended-matching
 
 # > 【可选 · 极限 URL 正则拦截】
 # > 取消下行注释可进一步拦截 URL 路径级广告，但必须同时安装并启用

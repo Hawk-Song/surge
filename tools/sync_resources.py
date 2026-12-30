@@ -19,6 +19,8 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
+import io
 import json
 import re
 import shutil
@@ -38,6 +40,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import security_audit  # noqa: E402
 
 USER_AGENT = "curl/8.5.0"
+MAX_ICON_DIM = 256
+MAX_DOWNLOAD_WORKERS = 8
 
 MINIMAL_LOCAL_ENV_SHIM = """// Minimal local-only Env shim (replaces unused Chavy Env boilerplate containing require/network/cookie code)
 function Env(name) {
@@ -264,31 +268,55 @@ def download_with_retry(url: str, dest: Path, retries: int = 3, timeout: int = 3
     raise RuntimeError(f"Failed to download {url} after {retries} attempts: {last_err}")
 
 
-def apply_rewrites(path: Path, rewrites: list[dict[str, str]]) -> None:
-    if not rewrites:
+def maybe_compress_icon(path: Path, max_dim: int = MAX_ICON_DIM) -> None:
+    """Downscale oversized downloaded PNG/JPEG module icons to <= max_dim px if Pillow is available."""
+    try:
+        from PIL import Image  # type: ignore[import-not-found]
+    except ImportError:
         return
-    text = path.read_text(encoding="utf-8")
+    try:
+        raw = path.read_bytes()
+        with Image.open(io.BytesIO(raw)) as img:
+            w, h = img.size
+            if max(w, h) <= max_dim:
+                return
+            fmt = (img.format or "").upper()
+            if fmt not in ("PNG", "JPEG"):
+                return
+            img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+            buf = io.BytesIO()
+            if fmt == "PNG":
+                img.save(buf, format="PNG", optimize=True)
+            else:
+                if img.mode not in ("RGB", "L"):
+                    img = img.convert("RGB")
+                img.save(buf, format="JPEG", quality=85, optimize=True)
+            out_bytes = buf.getvalue()
+            if len(out_bytes) < len(raw):
+                path.write_bytes(out_bytes)
+    except Exception:
+        return
+
+
+def _apply_rewrites_text(text: str, name: str, rewrites: list[dict[str, str]]) -> str:
     for rw in rewrites:
         src = rw["from"]
         dst = rw["to"]
         if src not in text:
             raise ValueError(
-                f"Expected rewrite pattern {src!r} not found in {path.name} "
+                f"Expected rewrite pattern {src!r} not found in {name} "
                 f"(upstream may have changed script URL!)"
             )
         text = text.replace(src, dst)
-    path.write_text(text, encoding="utf-8")
+    return text
 
 
-def apply_sanitizers(path: Path, sanitizers: list[str]) -> None:
-    if not sanitizers:
-        return
-    text = path.read_text(encoding="utf-8")
+def _apply_sanitizers_text(text: str, filename: str, sanitizers: list[str]) -> str:
     for name in sanitizers:
         if name == "strip_chavy_env":
             m = re.search(r"function\s+Env\s*\(\s*t\s*,\s*e\s*\)\s*\{", text)
             if not m:
-                raise ValueError(f"strip_chavy_env: Chavy function Env(t,e) not found in {path.name}")
+                raise ValueError(f"strip_chavy_env: Chavy function Env(t,e) not found in {filename}")
             # Find the exact closing brace matching `function Env(t,e){` (never drops trailing code!)
             start = m.start()
             i = m.end() - 1
@@ -315,17 +343,17 @@ def apply_sanitizers(path: Path, sanitizers: list[str]) -> None:
                             break
                 i += 1
             if end_pos == -1:
-                raise ValueError(f"strip_chavy_env: Unbalanced braces in Env() of {path.name}")
+                raise ValueError(f"strip_chavy_env: Unbalanced braces in Env() of {filename}")
             env_block = text[start:end_pos]
             if "box.dat" not in env_block or "isQuanX()" not in env_block:
-                raise ValueError(f"strip_chavy_env: Env() block does not match expected Chavy signature in {path.name}")
+                raise ValueError(f"strip_chavy_env: Env() block does not match expected Chavy signature in {filename}")
             if not re.search(r"\}\s*\(\s*t\s*,\s*e\s*\)\s*;?\s*\}\s*$", env_block):
-                raise ValueError(f"strip_chavy_env: Env() block has unexpected ending in {path.name}")
+                raise ValueError(f"strip_chavy_env: Env() block has unexpected ending in {filename}")
             text = text[:start] + MINIMAL_LOCAL_ENV_SHIM + text[end_pos:]
         elif name == "replace_weibo_eval_dispatch":
             pattern = re.compile(r"(?:let|var|const)\s+func\s*=\s*eval\(\s*method\s*\)\s*;")
             if not pattern.search(text):
-                raise ValueError(f"replace_weibo_eval_dispatch: Expected eval(method) dispatch not found in {path.name}")
+                raise ValueError(f"replace_weibo_eval_dispatch: Expected eval(method) dispatch not found in {filename}")
             text = pattern.sub(WEIBO_SAFE_DISPATCH_REPLACEMENT, text, count=1)
         elif name == "modernize_sgmodule_surge6":
             text = _modernize_sgmodule_surge6(text)
@@ -336,7 +364,240 @@ def apply_sanitizers(path: Path, sanitizers: list[str]) -> None:
                 text = FAILOPEN_GUARD_PREFIX + text + FAILOPEN_GUARD_SUFFIX
         else:
             raise ValueError(f"Unknown sanitizer: {name}")
+    return text
+
+
+def apply_rewrites(path: Path, rewrites: list[dict[str, str]]) -> None:
+    if not rewrites:
+        return
+    text = _apply_rewrites_text(path.read_text(encoding="utf-8"), path.name, rewrites)
     path.write_text(text, encoding="utf-8")
+
+
+def apply_sanitizers(path: Path, sanitizers: list[str]) -> None:
+    if not sanitizers:
+        return
+    text = _apply_sanitizers_text(path.read_text(encoding="utf-8"), path.name, sanitizers)
+    path.write_text(text, encoding="utf-8")
+
+
+def apply_transforms_in_memory(path: Path, rewrites: list[dict[str, str]], sanitizers: list[str]) -> None:
+    """Apply rewrites and sanitizers in a single read/write cycle."""
+    if not rewrites and not sanitizers:
+        return
+    text = path.read_text(encoding="utf-8")
+    if rewrites:
+        text = _apply_rewrites_text(text, path.name, rewrites)
+    if sanitizers:
+        text = _apply_sanitizers_text(text, path.name, sanitizers)
+    path.write_text(text, encoding="utf-8")
+
+
+def _load_domainset_entries(path: Path) -> list[str]:
+    if not path.exists():
+        return []
+    entries: list[str] = []
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        s = line.strip()
+        if not s or s[0] in ("#", ";") or s.startswith("//"):
+            continue
+        entries.append(s)
+    return entries
+
+
+def _is_domain_covered(entry: str, exact_set: set[str], suffix_set: set[str]) -> bool:
+    """Check whether a Surge DOMAIN-SET entry is already covered by exact or leading-dot suffix rules."""
+    low = entry.lower()
+    is_suffix = low.startswith(".")
+    dom = low[1:] if is_suffix else low
+    if dom in suffix_set:
+        return True
+    if not is_suffix and dom in exact_set:
+        return True
+    # Walk parent labels to check suffix coverage
+    idx = dom.find(".")
+    while idx != -1:
+        parent = dom[idx + 1 :]
+        if parent in suffix_set:
+            return True
+        idx = dom.find(".", idx + 1)
+    return False
+
+
+def _add_domain_coverage(entry: str, exact_set: set[str], suffix_set: set[str]) -> None:
+    low = entry.lower()
+    if low.startswith("."):
+        suffix_set.add(low[1:])
+    else:
+        exact_set.add(low)
+
+
+def _load_ruleset_domains(path: Path) -> tuple[set[str], set[str]]:
+    exact: set[str] = set()
+    suffix: set[str] = set()
+    if not path.exists():
+        return exact, suffix
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        s = line.strip()
+        if not s or s[0] in ("#", ";") or s.startswith("//") or "," not in s:
+            continue
+        rtype, rest = s.split(",", 1)
+        rt = rtype.strip().upper()
+        val = rest.split(",", 1)[0].strip().lower().lstrip(".")
+        if not val:
+            continue
+        if rt == "DOMAIN":
+            exact.add(val)
+        elif rt == "DOMAIN-SUFFIX":
+            suffix.add(val)
+    return exact, suffix
+
+
+def build_derived_domainsets(root: Path) -> list[str]:
+    """Build cross-deduplicated derived DOMAIN-SET files under root/rules/derived/."""
+    derived_dir = root / "rules" / "derived"
+    derived_dir.mkdir(parents=True, exist_ok=True)
+
+    # Whitelisted domains are never included in derived reject lists
+    wl_exact, wl_suffix = _load_ruleset_domains(root / "rules" / "local" / "whitelist.conf")
+
+    ios_exact: set[str] = set()
+    ios_suffix: set[str] = set()
+    for e in _load_domainset_entries(root / "rules" / "sukka" / "domainset" / "reject.conf"):
+        _add_domain_coverage(e, ios_exact, ios_suffix)
+
+    def dedup_and_write(
+        src_rel: str,
+        dst_rel: str,
+        header: str,
+        cov_exact: set[str],
+        cov_suffix: set[str],
+    ) -> str:
+        kept: list[str] = []
+        local_exact: set[str] = set()
+        local_suffix: set[str] = set()
+        for entry in _load_domainset_entries(root / src_rel):
+            if _is_domain_covered(entry, wl_exact, wl_suffix):
+                continue
+            if _is_domain_covered(entry, cov_exact, cov_suffix):
+                continue
+            if _is_domain_covered(entry, local_exact, local_suffix):
+                continue
+            kept.append(entry)
+            _add_domain_coverage(entry, local_exact, local_suffix)
+        cov_exact.update(local_exact)
+        cov_suffix.update(local_suffix)
+        out_path = root / dst_rel
+        content = (
+            f"# {header}\n"
+            f"# Auto-generated by tools/sync_resources.py (entries: {len(kept)})\n"
+            + "\n".join(kept)
+            + ("\n" if kept else "")
+        )
+        out_path.write_text(content, encoding="utf-8")
+        return dst_rel
+
+    built: list[str] = []
+    built.append(
+        dedup_and_write(
+            "rules/anti-ad/surge2.txt",
+            "rules/derived/ios_anti_ad.conf",
+            "Derived anti-AD domainset (deduplicated against sukka/domainset/reject.conf)",
+            ios_exact,
+            ios_suffix,
+        )
+    )
+    built.append(
+        dedup_and_write(
+            "rules/blackmatrix7/Privacy_Domain.list",
+            "rules/derived/ios_privacy.conf",
+            "Derived blackmatrix7 Privacy domainset (deduplicated against sukka/reject + anti-ad)",
+            ios_exact,
+            ios_suffix,
+        )
+    )
+
+    mac_exact = set(ios_exact)
+    mac_suffix = set(ios_suffix)
+    nd_exact, nd_suffix = _load_ruleset_domains(root / "rules" / "sukka" / "non_ip" / "reject-no-drop.conf")
+    mac_exact.update(nd_exact)
+    mac_suffix.update(nd_suffix)
+
+    built.append(
+        dedup_and_write(
+            "rules/sukka/domainset/reject_phishing.conf",
+            "rules/derived/mac_reject_phishing.conf",
+            "Derived Sukka phishing domainset (deduplicated against iOS domainsets & reject-no-drop)",
+            mac_exact,
+            mac_suffix,
+        )
+    )
+    built.append(
+        dedup_and_write(
+            "rules/sukka/domainset/reject_extra.conf",
+            "rules/derived/mac_reject_extra.conf",
+            "Derived Sukka reject_extra domainset (deduplicated against iOS domainsets, phishing & reject-no-drop)",
+            mac_exact,
+            mac_suffix,
+        )
+    )
+    built.append(
+        dedup_and_write(
+            "rules/blackmatrix7/Advertising_Domain.list",
+            "rules/derived/mac_advertising.conf",
+            "Derived blackmatrix7 Advertising domainset (deduplicated against all prior domainsets & reject-no-drop)",
+            mac_exact,
+            mac_suffix,
+        )
+    )
+    return built
+
+
+def _stage_one_resource(
+    res: dict[str, Any],
+    stage_root: Path,
+) -> tuple[str | None, dict[str, Any] | None]:
+    """Download/copy and transform one resource. Returns (download_error, rewrite_finding)."""
+    staged_path = stage_root / res["local_path"]
+    if not res.get("sync", True):
+        if res.get("upstream") == "derived":
+            return None, None
+        local_src = REPO_ROOT / res["local_path"]
+        if not local_src.exists():
+            return f"{res['local_path']} (local): missing local-owned file", None
+        staged_path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(local_src, staged_path)
+        return None, None
+
+    try:
+        download_with_retry(res["upstream"], staged_path)
+    except Exception as exc:
+        return f"{res['local_path']} ({res['upstream']}): {exc}", None
+
+    if res.get("type") == "binary_image":
+        maybe_compress_icon(staged_path)
+
+    rewrites = res.get("rewrites", [])
+    sanitizers = res.get("sanitizers", [])
+    try:
+        apply_transforms_in_memory(staged_path, rewrites, sanitizers)
+    except ValueError as exc:
+        return None, {
+            "id": res["id"],
+            "type": res["type"],
+            "local_path": res["local_path"],
+            "upstream": res["upstream"],
+            "passed": False,
+            "findings": [
+                {
+                    "severity": "CRITICAL",
+                    "rule": "transform-or-rewrite-failed",
+                    "message": str(exc),
+                }
+            ],
+            "stats": {"bytes": staged_path.stat().st_size},
+        }
+    return None, None
 
 
 def main() -> int:
@@ -349,7 +610,19 @@ def main() -> int:
         action="store_true",
         help="Download and audit in staging dir without modifying repository files",
     )
+    parser.add_argument(
+        "--build-derived-only",
+        action="store_true",
+        help="Regenerate rules/derived/*.conf locally from current repo rulesets without downloading",
+    )
     args = parser.parse_args()
+
+    if args.build_derived_only:
+        built = build_derived_domainsets(REPO_ROOT)
+        print(f"Built {len(built)} derived domainset(s):")
+        for p in built:
+            print(f"  - {p}")
+        return 0
 
     manifest: dict[str, Any] = json.loads(args.manifest.read_text(encoding="utf-8"))
     resources: list[dict[str, Any]] = manifest["resources"]
@@ -359,54 +632,26 @@ def main() -> int:
         download_errors: list[str] = []
         rewrite_findings: list[dict[str, Any]] = []
 
+        # Copy local whitelist into staging root so derived domainset builder excludes whitelisted domains
+        local_wl = REPO_ROOT / "rules" / "local" / "whitelist.conf"
+        if local_wl.exists():
+            dst_wl = stage_root / "rules" / "local" / "whitelist.conf"
+            dst_wl.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(local_wl, dst_wl)
+
         synced_count = sum(1 for r in resources if r.get("sync", True))
         local_count = len(resources) - synced_count
         print(
-            f"Downloading {synced_count} upstream resources (+ auditing {local_count} local-owned resources)..."
+            f"Downloading {synced_count} upstream resources in parallel (+ auditing {local_count} local/derived resources)..."
         )
-        for res in resources:
-            staged_path = stage_root / res["local_path"]
-            if not res.get("sync", True):
-                local_src = REPO_ROOT / res["local_path"]
-                if not local_src.exists():
-                    download_errors.append(f"{res['local_path']} (local): missing local-owned file")
-                    continue
-                staged_path.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(local_src, staged_path)
-                continue
-
-            try:
-                download_with_retry(res["upstream"], staged_path)
-            except Exception as exc:
-                download_errors.append(f"{res['local_path']} ({res['upstream']}): {exc}")
-                continue
-
-            # Apply configured URL rewrites and security sanitizers before auditing
-            rewrites = res.get("rewrites", [])
-            sanitizers = res.get("sanitizers", [])
-            try:
-                if rewrites:
-                    apply_rewrites(staged_path, rewrites)
-                if sanitizers:
-                    apply_sanitizers(staged_path, sanitizers)
-            except ValueError as exc:
-                rewrite_findings.append(
-                    {
-                        "id": res["id"],
-                        "type": res["type"],
-                        "local_path": res["local_path"],
-                        "upstream": res["upstream"],
-                        "passed": False,
-                        "findings": [
-                            {
-                                "severity": "CRITICAL",
-                                "rule": "transform-or-rewrite-failed",
-                                "message": str(exc),
-                            }
-                        ],
-                        "stats": {"bytes": staged_path.stat().st_size},
-                    }
-                )
+        with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_DOWNLOAD_WORKERS) as pool:
+            futures = [pool.submit(_stage_one_resource, res, stage_root) for res in resources]
+            for fut in futures:
+                dl_err, rw_finding = fut.result()
+                if dl_err:
+                    download_errors.append(dl_err)
+                if rw_finding:
+                    rewrite_findings.append(rw_finding)
 
         if download_errors:
             msg_lines = [
@@ -421,23 +666,22 @@ def main() -> int:
                 args.report_md.write_text(report_md, encoding="utf-8")
             return 3
 
-        print("Running multi-layer security & backdoor audit on all staged resources...")
-        results: list[dict[str, Any]] = []
-        rewrite_failed_ids = {r["id"] for r in rewrite_findings}
-        for res in resources:
-            staged_path = stage_root / res["local_path"]
-            baseline_path = REPO_ROOT / res["local_path"]
-            res_result = security_audit.audit_resource(
-                res,
-                staged_path,
-                manifest,
-                baseline_path=baseline_path if baseline_path.exists() else None,
-            )
-            if res["id"] in rewrite_failed_ids:
-                extra = next(r for r in rewrite_findings if r["id"] == res["id"])
+        # Build cross-deduplicated derived domainsets inside staging before running security audit
+        derived_paths = set(build_derived_domainsets(stage_root))
+
+        print("Running multi-layer security & backdoor audit on all staged resources (batched JS AST)...")
+        results = security_audit.audit_all_resources(
+            manifest,
+            stage_root,
+            baseline_root=REPO_ROOT,
+            resources=resources,
+        )
+        rewrite_by_id = {r["id"]: r for r in rewrite_findings}
+        for res_result in results:
+            extra = rewrite_by_id.get(res_result["id"])
+            if extra is not None:
                 res_result["findings"] = extra["findings"] + res_result["findings"]
                 res_result["passed"] = False
-            results.append(res_result)
 
         report_md = security_audit.render_markdown_report(results)
         if args.report_md:
@@ -458,16 +702,19 @@ def main() -> int:
             return 0
 
         changed: list[str] = []
-        for res in resources:
-            if not res.get("sync", True):
-                continue
-            staged_path = stage_root / res["local_path"]
-            dest_path = REPO_ROOT / res["local_path"]
+        promote_paths = [res["local_path"] for res in resources if res.get("sync", True)]
+        for dp in sorted(derived_paths):
+            if dp not in promote_paths:
+                promote_paths.append(dp)
+
+        for rel_path in promote_paths:
+            staged_path = stage_root / rel_path
+            dest_path = REPO_ROOT / rel_path
             dest_path.parent.mkdir(parents=True, exist_ok=True)
             new_bytes = staged_path.read_bytes()
             if not dest_path.exists() or dest_path.read_bytes() != new_bytes:
                 shutil.copy2(staged_path, dest_path)
-                changed.append(res["local_path"])
+                changed.append(rel_path)
 
         if changed:
             print(f"Promoted {len(changed)} updated resource(s):")

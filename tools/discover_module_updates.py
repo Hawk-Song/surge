@@ -15,6 +15,7 @@ Security guarantees:
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import datetime as dt
 import json
 import os
@@ -54,12 +55,6 @@ SERVERLESS_HINTS = (
     "trycloudflare.com",
 )
 
-# Extract normalized path segments like /note/widgets, /system_service/config, /api/httpdns
-API_TOKEN_RE = re.compile(
-    r"/(?:api/sns/v(?:\d+|\\d\+)|api/v(?:\d+|\\d\+)|api|youtubei/v\d+|v(?:\d+|\\d\+))?"
-    r"(/[a-z][a-z0-9_-]{1,30}(?:/[a-z][a-z0-9_-]{1,30}){0,3})",
-    re.IGNORECASE,
-)
 JS_ROUTE_STRING_RE = re.compile(
     r"""["'`](/[a-z0-9_.-]+(?:/[a-z0-9_.-]+){1,4})\??["'`]""",
     re.IGNORECASE,
@@ -78,6 +73,37 @@ IGNORE_ENDPOINT_TOKENS = {
     "/format/jpg",
     "/format/webp",
     "/frame/0",
+}
+
+ZERO_TRUST_JS_POLICY = {
+    "max_bytes": 500000,
+    "allowed_urls": [],
+    "allowed_domains": [],
+    "max_api_counts": {
+        "$httpClient": 0,
+        "$task.fetch": 0,
+        "$persistentStore": 20,
+        "$prefs": 20,
+        "$notification": 5,
+        "$notify": 5,
+        "$environment": 10,
+        "$httpAPI": 0,
+        "fromCharCode": 0,
+        "fetch_call_outside_method_def": 0,
+        "redirect_done_url": 0,
+    },
+}
+
+HARD_BACKDOOR_RULES = {
+    "js-forbidden-api",
+    "js-obfuscation",
+    "js-encoded-payload",
+    "js-sensitive-credential",
+    "js-httpapi-mutation",
+    "js-split-url-concat",
+    "js-redirect-done",
+    "js-syntax-error",
+    "js-audit-error",
 }
 
 
@@ -296,10 +322,10 @@ def pre_audit_sgmodule(
         issues.append({"severity": "CRITICAL", "rule": "binary-nul-bytes", "message": "Contains NUL bytes"})
     if security_audit.HTML_ERROR_RE.search(text[:4096]):
         issues.append({"severity": "CRITICAL", "rule": "html-error-page", "message": "Looks like HTML/error page"})
-    for ch in text:
-        if ord(ch) in security_audit.FORBIDDEN_UNICODE_CODEPOINTS:
-            issues.append({"severity": "CRITICAL", "rule": "trojan-source-unicode", "message": f"Hidden bidi/zero-width U+{ord(ch):04X}"})
-            break
+    m_uni = security_audit.FORBIDDEN_UNICODE_RE.search(text)
+    if m_uni is not None:
+        cp = ord(m_uni.group(0))
+        issues.append({"severity": "CRITICAL", "rule": "trojan-source-unicode", "message": f"Hidden bidi/zero-width U+{cp:04X}"})
 
     current_section: str | None = None
     for line_no, raw_line in enumerate(text.splitlines(), 1):
@@ -346,7 +372,7 @@ def pre_audit_sgmodule(
 
         elif current_section == "Map Local":
             parts = s.split(None, 1)
-            if len(parts) == 2 and re.search(r"(?:https?://|<script\b)", parts[1], re.IGNORECASE):
+            if len(parts) == 2 and security_audit.SUSPICIOUS_URL_OR_SCRIPT_RE.search(parts[1]):
                 issues.append({"severity": "CRITICAL", "rule": "map-local-remote", "message": f"[Map Local] references remote URL/<script> at L{line_no}"})
 
         elif current_section == "Rule" and "," in s:
@@ -371,64 +397,12 @@ def pre_audit_sgmodule(
     return {"status": status, "issues": issues, "warnings": warnings}
 
 
-def pre_audit_js_file(js_path: Path) -> dict[str, Any]:
-    """Run parse-only js_ast_audit.mjs on a candidate JS file without executing it."""
-    zero_trust_policy = {
-        "max_bytes": 500000,
-        "allowed_urls": [],
-        "allowed_domains": [],
-        "max_api_counts": {
-            "$httpClient": 0,
-            "$task.fetch": 0,
-            "$persistentStore": 20,
-            "$prefs": 20,
-            "$notification": 5,
-            "$notify": 5,
-            "$environment": 10,
-            "$httpAPI": 0,
-            "fromCharCode": 0,
-            "fetch_call_outside_method_def": 0,
-            "redirect_done_url": 0,
-        },
-    }
-
-    def run_ast(target: Path) -> dict[str, Any]:
-        proc = subprocess.run(
-            ["node", str(JS_AUDIT_SCRIPT), str(target), json.dumps(zero_trust_policy)],
-            capture_output=True,
-            text=True,
-            timeout=25,
-            check=False,
-        )
-        try:
-            return json.loads(proc.stdout)
-        except Exception as exc:
-            return {
-                "findings": [{"severity": "CRITICAL", "rule": "js-audit-error", "message": f"AST audit failed: {exc}"}],
-                "stats": {"urls": [], "domains": [], "ips": [], "api_counts": {}},
-            }
-
-    raw_report = run_ast(js_path)
-    raw_findings = raw_report.get("findings", [])
-    stats = raw_report.get("stats", {})
-
-    # Check if stripping standard Chavy Env() boilerplate resolves all findings
-    stripped_clean = False
-    if raw_findings:
-        text = js_path.read_text(encoding="utf-8", errors="replace")
-        if "function Env(" in text and "box.dat" in text:
-            with tempfile.TemporaryDirectory(prefix="xhs-strip-") as tmp:
-                copied = Path(tmp) / js_path.name
-                copied.write_text(text, encoding="utf-8")
-                try:
-                    sync_resources.apply_sanitizers(copied, ["strip_chavy_env"])
-                    stripped_report = run_ast(copied)
-                    if not stripped_report.get("findings"):
-                        stripped_clean = True
-                        stats = stripped_report.get("stats", stats)
-                except Exception:
-                    pass
-
+def _classify_js_audit(
+    js_path: Path,
+    raw_findings: list[dict[str, Any]],
+    stats: dict[str, Any],
+    stripped_clean: bool = False,
+) -> dict[str, Any]:
     urls = stats.get("urls", [])
     domains = stats.get("domains", [])
     serverless_hits = sorted(
@@ -438,19 +412,7 @@ def pre_audit_js_file(js_path: Path) -> dict[str, Any]:
             if any(hint in u.lower() for hint in SERVERLESS_HINTS)
         }
     )
-
-    hard_backdoor_rules = {
-        "js-forbidden-api",
-        "js-obfuscation",
-        "js-encoded-payload",
-        "js-sensitive-credential",
-        "js-httpapi-mutation",
-        "js-split-url-concat",
-        "js-redirect-done",
-        "js-syntax-error",
-        "js-audit-error",
-    }
-    hard_findings = [f for f in raw_findings if f.get("rule") in hard_backdoor_rules]
+    hard_findings = [f for f in raw_findings if f.get("rule") in HARD_BACKDOOR_RULES]
 
     if not raw_findings:
         status = "CLEAN"
@@ -479,6 +441,56 @@ def pre_audit_js_file(js_path: Path) -> dict[str, Any]:
     }
 
 
+def pre_audit_js_batch(js_paths: list[Path]) -> list[dict[str, Any]]:
+    """Run parse-only js_ast_audit.mjs in --batch mode for multiple candidate JS files."""
+    if not js_paths:
+        return []
+    batch_items = [(str(i), p, ZERO_TRUST_JS_POLICY) for i, p in enumerate(js_paths)]
+    raw_map = security_audit.audit_js_batch(batch_items)
+
+    # Second-pass batch for any files that had findings and contain Chavy Env()
+    strip_candidates: list[tuple[int, Path, str]] = []
+    for idx, p in enumerate(js_paths):
+        findings, _ = raw_map.get(str(idx), ([], {}))
+        if findings:
+            text = p.read_text(encoding="utf-8", errors="replace")
+            if "function Env(" in text and "box.dat" in text:
+                strip_candidates.append((idx, p, text))
+
+    stripped_clean_map: dict[int, dict[str, Any]] = {}
+    if strip_candidates:
+        with tempfile.TemporaryDirectory(prefix="xhs-strip-batch-") as tmp:
+            tmp_dir = Path(tmp)
+            strip_items: list[tuple[str, Path, dict[str, Any]]] = []
+            for idx, p, text in strip_candidates:
+                copied = tmp_dir / f"{idx}_{p.name}"
+                copied.write_text(text, encoding="utf-8")
+                try:
+                    sync_resources.apply_sanitizers(copied, ["strip_chavy_env"])
+                    strip_items.append((str(idx), copied, ZERO_TRUST_JS_POLICY))
+                except Exception:
+                    pass
+            if strip_items:
+                s_map = security_audit.audit_js_batch(strip_items)
+                for idx_s, (sf, ss) in s_map.items():
+                    if not sf:
+                        stripped_clean_map[int(idx_s)] = ss
+
+    out: list[dict[str, Any]] = []
+    for idx, p in enumerate(js_paths):
+        raw_findings, stats = raw_map.get(str(idx), ([], {}))
+        stripped_clean = idx in stripped_clean_map
+        if stripped_clean:
+            stats = stripped_clean_map[idx] or stats
+        out.append(_classify_js_audit(p, raw_findings, stats, stripped_clean=stripped_clean))
+    return out
+
+
+def pre_audit_js_file(js_path: Path) -> dict[str, Any]:
+    """Run parse-only js_ast_audit.mjs on a single candidate JS file without executing it."""
+    return pre_audit_js_batch([js_path])[0]
+
+
 def compute_candidate_diff(
     local_mod_features: dict[str, Any],
     local_js_endpoints: set[str],
@@ -498,9 +510,11 @@ def compute_candidate_diff(
     cand_mitm = set(cand_mod_features.get("mitm_hosts", [])) if cand_mod_features else set()
     cand_endpoints = (set(cand_mod_features.get("endpoints", [])) if cand_mod_features else set()) | cand_js_endpoints
 
-    # If local module has a DOMAIN-WILDCARD like ads-*.xhscdn.com, don't flag covered DOMAINs as new
-    local_wildcards = [
-        r.split(":", 1)[1] for r in local_rules if r.startswith("DOMAIN-WILDCARD:")
+    # Precompile local DOMAIN-WILDCARD regexes once outside the candidate loop
+    local_wildcard_res = [
+        re.compile("^" + re.escape(r.split(":", 1)[1]).replace(r"\*", "[^.]+") + "$")
+        for r in local_rules
+        if r.startswith("DOMAIN-WILDCARD:")
     ]
 
     def is_covered_by_local_rule(rule_entry: str) -> bool:
@@ -510,9 +524,8 @@ def compute_candidate_diff(
             return False
         rtype, val = rule_entry.split(":", 1)
         if rtype == "DOMAIN":
-            for wc in local_wildcards:
-                wc_re = "^" + re.escape(wc).replace(r"\*", "[^.]+") + "$"
-                if re.match(wc_re, val):
+            for wc_re in local_wildcard_res:
+                if wc_re.match(val):
                     return True
         return False
 
@@ -539,12 +552,26 @@ def compute_candidate_diff(
 
 
 class GitHubClient:
-    """GitHub REST API helper using GITHUB_TOKEN/GH_TOKEN env or `gh api` CLI."""
+    """GitHub REST API helper using GITHUB_TOKEN/GH_TOKEN env, cached `gh auth token`, or `gh api` fallback."""
 
     def __init__(self) -> None:
         self.token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or ""
         self.has_gh = shutil.which("gh") is not None
         self.rate_limited = False
+        if not self.token and self.has_gh:
+            try:
+                res = subprocess.run(
+                    ["gh", "auth", "token"],
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
+                    check=False,
+                )
+                tok = res.stdout.strip()
+                if res.returncode == 0 and tok:
+                    self.token = tok
+            except Exception:
+                pass
 
     def api_get_json(self, path: str) -> Any | None:
         if self.token:
@@ -654,6 +681,8 @@ def inspect_module(
     recent_days: int,
     include_search: bool,
     tmp_dir: Path,
+    *,
+    sleep_after_search: bool = True,
 ) -> dict[str, Any]:
     mod_id = mod_cfg["id"]
     local_mod_path = REPO_ROOT / mod_cfg["local_module"]
@@ -675,15 +704,12 @@ def inspect_module(
     now_utc = dt.datetime.now(dt.timezone.utc)
     recent_cutoff = now_utc - dt.timedelta(days=recent_days)
 
-    watched_results: list[dict[str, Any]] = []
-    known_repos: set[str] = set()
-    module_actionable = False
+    sources = mod_cfg.get("watch_sources", [])
+    known_repos = {src["repo"].lower() for src in sources}
 
-    for src in mod_cfg.get("watch_sources", []):
+    def fetch_source(src_idx: int, src: dict[str, Any]) -> dict[str, Any]:
         repo = src["repo"]
         branch = src["branch"]
-        known_repos.add(repo.lower())
-
         mod_path = src.get("module_path", "")
         script_paths = src.get("script_paths", [])
 
@@ -705,12 +731,11 @@ def inspect_module(
 
         updated_after_local = bool(latest_dt and local_dt and latest_dt > local_dt)
         is_recent = bool(latest_dt and latest_dt >= recent_cutoff)
-
-        # Download & analyze when updated after local, recently active, or high-priority local module
         should_inspect_content = updated_after_local or is_recent or mod_cfg.get("owned_locally", False)
+
         cand_mod_features: dict[str, Any] | None = None
         mod_audit: dict[str, Any] | None = None
-        js_audits: list[dict[str, Any]] = []
+        staged_js: list[tuple[str, Path]] = []
         cand_js_endpoints: set[str] = set()
 
         if should_inspect_content:
@@ -723,26 +748,65 @@ def inspect_module(
                 cand_js_text = gh.fetch_raw_text(repo, branch, sp)
                 if cand_js_text:
                     cand_js_endpoints.update(extract_js_endpoints(cand_js_text))
-                    js_file = tmp_dir / f"{mod_id}_{repo.replace('/', '_')}_{idx}.js"
+                    js_file = tmp_dir / f"{mod_id}_{src_idx}_{repo.replace('/', '_')}_{idx}.js"
                     js_file.write_text(cand_js_text, encoding="utf-8")
-                    audit = pre_audit_js_file(js_file)
-                    audit["path"] = sp
-                    js_audits.append(audit)
+                    staged_js.append((sp, js_file))
+
+        return {
+            "src": src,
+            "mod_commit": mod_commit,
+            "script_commits": script_commits,
+            "latest_date_iso": latest_date_iso,
+            "updated_after_local": updated_after_local,
+            "is_recent": is_recent,
+            "should_inspect_content": should_inspect_content,
+            "cand_mod_features": cand_mod_features,
+            "mod_audit": mod_audit,
+            "staged_js": staged_js,
+            "cand_js_endpoints": cand_js_endpoints,
+        }
+
+    # Fetch all watched sources concurrently
+    fetched_sources: list[dict[str, Any]] = []
+    if sources:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(sources))) as pool:
+            futs = [pool.submit(fetch_source, idx, src) for idx, src in enumerate(sources)]
+            fetched_sources = [f.result() for f in futs]
+
+    # Run a single batched Node JS AST audit across all candidate scripts for this module
+    all_js_paths: list[Path] = []
+    for fs_item in fetched_sources:
+        for _, p in fs_item["staged_js"]:
+            all_js_paths.append(p)
+    all_js_audits = pre_audit_js_batch(all_js_paths)
+    js_cursor = 0
+
+    watched_results: list[dict[str, Any]] = []
+    module_actionable = False
+
+    for fs_item in fetched_sources:
+        src = fs_item["src"]
+        js_audits: list[dict[str, Any]] = []
+        for sp, _ in fs_item["staged_js"]:
+            audit = all_js_audits[js_cursor]
+            js_cursor += 1
+            audit["path"] = sp
+            js_audits.append(audit)
 
         diff = (
             compute_candidate_diff(
                 local_mod_features,
                 local_js_endpoints,
-                cand_mod_features,
-                cand_js_endpoints,
+                fs_item["cand_mod_features"],
+                fs_item["cand_js_endpoints"],
                 ignored_rules=ignored_rules,
                 ignored_endpoints=ignored_endpoints,
             )
-            if should_inspect_content
+            if fs_item["should_inspect_content"]
             else {"new_rule_domains": [], "new_mitm_hosts": [], "new_api_endpoints": [], "has_novel_signals": False}
         )
 
-        # Summarize combined security status for this source
+        mod_audit = fs_item["mod_audit"]
         js_statuses = [a["status"] for a in js_audits]
         if (mod_audit and mod_audit["status"] == "HIGH_RISK") or "HIGH_RISK" in js_statuses:
             sec_status = "HIGH_RISK"
@@ -760,9 +824,7 @@ def inspect_module(
         is_primary_synced = (not mod_cfg.get("owned_locally", False)) and ("当前主上游" in src.get("label", ""))
         src_actionable = False
         if sec_status != "HIGH_RISK":
-            if updated_after_local:
-                # For local-owned modules, any commit newer than our last merge deserves review;
-                # for primary synced upstreams, only flag if novel signals haven't been synced yet.
+            if fs_item["updated_after_local"]:
                 if mod_cfg.get("owned_locally", False) or not is_primary_synced or diff["has_novel_signals"]:
                     src_actionable = True
 
@@ -772,16 +834,16 @@ def inspect_module(
         watched_results.append(
             {
                 "label": src["label"],
-                "repo": repo,
-                "branch": branch,
-                "module_path": mod_path,
-                "script_paths": script_paths,
+                "repo": src["repo"],
+                "branch": src["branch"],
+                "module_path": src.get("module_path", ""),
+                "script_paths": src.get("script_paths", []),
                 "notes": src.get("notes", ""),
-                "latest_commit_date": latest_date_iso,
-                "module_commit": mod_commit,
-                "script_commits": {k: v for k, v in script_commits.items() if v},
-                "updated_after_local": updated_after_local,
-                "is_recent": is_recent,
+                "latest_commit_date": fs_item["latest_date_iso"],
+                "module_commit": fs_item["mod_commit"],
+                "script_commits": {k: v for k, v in fs_item["script_commits"].items() if v},
+                "updated_after_local": fs_item["updated_after_local"],
+                "is_recent": fs_item["is_recent"],
                 "security_status": sec_status,
                 "module_audit": mod_audit,
                 "js_audits": js_audits,
@@ -853,8 +915,9 @@ def inspect_module(
                     discovered_candidates.append(cand_entry)
                 if len(discovered_candidates) >= 4:
                     break
-            # Respect GitHub code search rate limit (10 req/min -> <= 1 req per 6.2s)
-            time.sleep(6.2)
+            # Respect GitHub code search rate limit (10 req/min -> <= 1 req per 6.2s), skip trailing sleep
+            if sleep_after_search:
+                time.sleep(6.2)
 
     return {
         "id": mod_id,
@@ -979,7 +1042,8 @@ def main() -> int:
     results: list[dict[str, Any]] = []
     with tempfile.TemporaryDirectory(prefix="surge-discover-") as tmp:
         tmp_dir = Path(tmp)
-        for mod_cfg in modules_cfg:
+        total_mods = len(modules_cfg)
+        for mod_idx, mod_cfg in enumerate(modules_cfg):
             results.append(
                 inspect_module(
                     mod_cfg=mod_cfg,
@@ -989,6 +1053,7 @@ def main() -> int:
                     recent_days=args.recent_days,
                     include_search=not args.no_search,
                     tmp_dir=tmp_dir,
+                    sleep_after_search=(mod_idx + 1 < total_mods),
                 )
             )
 

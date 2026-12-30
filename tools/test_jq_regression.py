@@ -100,7 +100,7 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
     def test_04_baidu_netdisk_jq_and_regexes(self) -> None:
         mod = load_module("modules/app/BaiduNetdisk.sgmodule")
         jq_entries = smoke.extract_jq_entries(mod)
-        self.assertEqual(len(jq_entries), 9)
+        self.assertEqual(len(jq_entries), 7)
 
         # 4a. kingkongdistrict JQ
         kk_pat, kk_expr = jq_entries[0][1], jq_entries[0][2]
@@ -151,47 +151,43 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
         tl_out = run_jq(tl_expr, {"errno": 0, "result": {"score": 10, "list": [{"id": 1}, {"id": 2}]}})
         self.assertEqual(tl_out, {"errno": 0, "result": {"score": 10, "list": []}})
 
-        # 4d. gamecenter JQ (pan + diskapi): preserves outer errno envelope & data type ({} vs [])
+        # 4d. gamecenter JQ (merged pan|diskapi): preserves outer errno envelope & data type ({} vs [])
         gc_pat, gc_expr = jq_entries[3][1], jq_entries[3][2]
-        gc_disk_pat, gc_disk_expr = jq_entries[4][1], jq_entries[4][2]
         for u in (
             "https://pan.baidu.com/act/v2/gamecenter/gamematerial?clienttype=1",
             "https://pan.baidu.com/act/v2/gamecenter/recommend?clienttype=1",
             "https://pan.baidu.com/act/v2/gamecenter/gametaskinfo?clienttype=1",
             "https://pan.baidu.com/act/v2/gamecenter/historyplay?clienttype=1",
+            "https://diskapi.baidu.com/act/v2/gamecenter/gamematerial?clienttype=1",
         ):
             self.assertRegex(u, gc_pat)
-        self.assertRegex("https://diskapi.baidu.com/act/v2/gamecenter/gamematerial?clienttype=1", gc_disk_pat)
-        for expr in (gc_expr, gc_disk_expr):
-            self.assertEqual(
-                run_jq(expr, {"errno": 0, "request_id": 123, "data": {"gamefly_175566": {"title": "玩寻道领下载券"}}}),
-                {"errno": 0, "request_id": 123, "data": {}},
-            )
-            self.assertEqual(
-                run_jq(expr, {"errno": 0, "request_id": 124, "data": [{"game_id": 1}, {"game_id": 2}]}),
-                {"errno": 0, "request_id": 124, "data": []},
-            )
-            self.assertEqual(run_jq(expr, {"errno": 0, "data": None}), {"errno": 0, "data": None})
+        self.assertEqual(
+            run_jq(gc_expr, {"errno": 0, "request_id": 123, "data": {"gamefly_175566": {"title": "玩寻道领下载券"}}}),
+            {"errno": 0, "request_id": 123, "data": {}},
+        )
+        self.assertEqual(
+            run_jq(gc_expr, {"errno": 0, "request_id": 124, "data": [{"game_id": 1}, {"game_id": 2}]}),
+            {"errno": 0, "request_id": 124, "data": []},
+        )
+        self.assertEqual(run_jq(gc_expr, {"errno": 0, "data": None}), {"errno": 0, "data": None})
 
-        # 4e. membership/user usercard & gamecenter JQ (pan + diskapi): NEVER touches method=query
-        uc_pat, uc_expr = jq_entries[5][1], jq_entries[5][2]
-        uc_disk_pat, uc_disk_expr = jq_entries[6][1], jq_entries[6][2]
+        # 4e. membership/user usercard & gamecenter JQ (merged pan|diskapi): NEVER touches method=query
+        uc_pat, uc_expr = jq_entries[4][1], jq_entries[4][2]
         self.assertRegex("https://pan.baidu.com/rest/2.0/membership/user?method=usercard&clienttype=1", uc_pat)
         self.assertRegex("https://pan.baidu.com/rest/2.0/membership/user?app_id=250528&method=usercard&version=13.40.5", uc_pat)
         self.assertRegex("https://pan.baidu.com/rest/2.0/membership/user?method=gamecenter", uc_pat)
         self.assertNotRegex("https://pan.baidu.com/rest/2.0/membership/user?method=query&clienttype=1", uc_pat)
         self.assertNotRegex("https://pan.baidu.com/rest/2.0/membership/user?method=usercard_extra", uc_pat)
-        self.assertRegex("https://diskapi.baidu.com/rest/2.0/membership/user?method=usercard&clienttype=1", uc_disk_pat)
-        self.assertNotRegex("https://diskapi.baidu.com/rest/2.0/membership/user?method=query&clienttype=1", uc_disk_pat)
-        for expr in (uc_expr, uc_disk_expr):
-            self.assertEqual(
-                run_jq(expr, {"errno": 0, "data": {"banner": "直升SVIP10，领专属福利"}}),
-                {"errno": 0, "data": {}},
-            )
+        self.assertRegex("https://diskapi.baidu.com/rest/2.0/membership/user?method=usercard&clienttype=1", uc_pat)
+        self.assertNotRegex("https://diskapi.baidu.com/rest/2.0/membership/user?method=query&clienttype=1", uc_pat)
+        self.assertEqual(
+            run_jq(uc_expr, {"errno": 0, "data": {"banner": "直升SVIP10，领专属福利"}}),
+            {"errno": 0, "data": {}},
+        )
 
         # 4f. coins/center/notice & api/notice/list JQ
-        cn_pat, cn_expr = jq_entries[7][1], jq_entries[7][2]
-        nl_pat, nl_expr = jq_entries[8][1], jq_entries[8][2]
+        cn_pat, cn_expr = jq_entries[5][1], jq_entries[5][2]
+        nl_pat, nl_expr = jq_entries[6][1], jq_entries[6][2]
         self.assertRegex("https://pan.baidu.com/coins/center/notice?clienttype=1", cn_pat)
         self.assertEqual(run_jq(cn_expr, {"errno": 0, "data": {"tip": "领下载券"}}), {"errno": 0, "data": {}})
         self.assertRegex("https://pan.baidu.com/api/notice/list?clienttype=1", nl_pat)
@@ -526,23 +522,25 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
             self.assertFalse(www_re.search(u), f"www rule falsely matched non-HTML {u}")
             self.assertFalse(zl_re.search(u), f"zhuanlan rule falsely matched non-HTML {u}")
 
-        # Simulate Surge consecutive JS/PCRE $1/$2 regex replacement via Node.js RegExp
+        # Simulate Surge consecutive JS/PCRE $1/$2 regex replacement via a single Node.js invocation
         node_sim = """
         const fs = require('fs');
-        const { pairs, cases } = JSON.parse(fs.readFileSync(0, 'utf8'));
-        const applyOnce = (body) => {
+        const { pairSets, cases } = JSON.parse(fs.readFileSync(0, 'utf8'));
+        const applyOnce = (pairs, body) => {
           let out = body;
           for (const [pat, repl] of pairs) {
             out = out.replace(new RegExp(pat, 'g'), repl);
           }
           return out;
         };
-        const results = cases.map((c) => {
-          const once = applyOnce(c.input);
-          const twice = applyOnce(once);
-          return { name: c.name, once, twice };
-        });
-        process.stdout.write(JSON.stringify(results));
+        const out = pairSets.map((pairs) =>
+          cases.map((c) => {
+            const once = applyOnce(pairs, c.input);
+            const twice = applyOnce(pairs, once);
+            return { name: c.name, once, twice };
+          })
+        );
+        process.stdout.write(JSON.stringify(out));
         """
         cases = [
             {
@@ -581,15 +579,14 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
                 "expected": '{"data":[{"id":1,"viewport":"test"}]}',
             },
         ]
-        for rule_pairs in (www_pairs, zl_pairs):
-            proc = subprocess.run(
-                ["node", "-e", node_sim],
-                input=json.dumps({"pairs": rule_pairs, "cases": cases}),
-                text=True,
-                capture_output=True,
-                check=True,
-            )
-            results = json.loads(proc.stdout)
+        proc = subprocess.run(
+            ["node", "-e", node_sim],
+            input=json.dumps({"pairSets": [www_pairs, zl_pairs], "cases": cases}),
+            text=True,
+            capture_output=True,
+            check=True,
+        )
+        for results in json.loads(proc.stdout):
             for case, res in zip(cases, results):
                 self.assertEqual(res["once"], case["expected"], f"Case {case['name']} failed")
                 self.assertEqual(res["twice"], res["once"], f"Case {case['name']} is not idempotent")
@@ -691,10 +688,7 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
     def test_11_bilibili_web_mobile_regex_boundaries(self) -> None:
         mod = load_module("modules/web/BiliBiliWebMobile.sgmodule")
         self.assertEqual(set(mod["sections"].keys()), {"Rule", "Script", "MITM"})
-        p_www = get_script_pattern(mod, "bili-web-mobile-www")
-        p_search = get_script_pattern(mod, "bili-web-mobile-search")
-        p_space = get_script_pattern(mod, "bili-web-mobile-space")
-        p_dyn = get_script_pattern(mod, "bili-web-mobile-dynamic")
+        p_web = get_script_pattern(mod, "bili-web-mobile")
 
         for u in (
             "https://www.bilibili.com/",
@@ -702,12 +696,11 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
             "https://www.bilibili.com/video/BV1Z3UAzGEmz/",
             "https://www.bilibili.com/en/video/BV1Z3UAzGEmz/?spm_id_from=333.1007",
             "https://www.bilibili.com/v/popular/all",
+            "https://search.bilibili.com/all?keyword=test",
+            "https://space.bilibili.com/3546823618726359/video",
+            "https://t.bilibili.com/",
         ):
-            self.assertTrue(p_www.search(u), f"bili-web-mobile-www missed {u}")
-
-        self.assertTrue(p_search.search("https://search.bilibili.com/all?keyword=test"))
-        self.assertTrue(p_space.search("https://space.bilibili.com/3546823618726359/video"))
-        self.assertTrue(p_dyn.search("https://t.bilibili.com/"))
+            self.assertTrue(p_web.search(u), f"bili-web-mobile missed {u}")
 
         # Must NOT match API paths, static assets, or app/api subdomains handled by BiliBili.ADBlock/Enhanced
         for u in (
@@ -720,10 +713,7 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
             "https://api.bilibili.com/x/web-interface/wbi/index/top/feed/rcmd?ps=10",
             "https://app.bilibili.com/x/v2/feed/index?idx=1",
         ):
-            self.assertFalse(p_www.search(u), f"bili-web-mobile-www overlapped {u}")
-            self.assertFalse(p_search.search(u), f"bili-web-mobile-search overlapped {u}")
-            self.assertFalse(p_space.search(u), f"bili-web-mobile-space overlapped {u}")
-            self.assertFalse(p_dyn.search(u), f"bili-web-mobile-dynamic overlapped {u}")
+            self.assertFalse(p_web.search(u), f"bili-web-mobile overlapped {u}")
 
     # ------------------------------------------------------------------
     # 12. Cloudflare WARP Enhanced Private Relay profile & generator
@@ -767,21 +757,21 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
             "DOMAIN-SUFFIX,notebooklm.google.com,DIRECT,extended-matching",
         ):
             self.assertIn(google_direct_rule, conf_text)
-        # YouTube QUIC block on youtubei.googleapis.com MUST stay BEFORE Section 4.5 googleapis.com DIRECT
-        idx_yt_quic = conf_text.index(
-            "AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN-SUFFIX,youtubei.googleapis.com,extended-matching)),🚫 屏蔽QUIC"
+        # Merged QUIC block covering youtubei.googleapis.com & xhscdn.com MUST stay BEFORE Section 4.5 googleapis.com DIRECT
+        quic_line = next(
+            (l for l in conf_text.splitlines() if l.startswith("AND,((PROTOCOL,UDP),(DEST-PORT,443),") and ",🚫 屏蔽QUIC" in l),
+            "",
         )
-        self.assertLess(idx_yt_quic, idx_google_api)
+        self.assertIn("(DOMAIN-SUFFIX,youtubei.googleapis.com,extended-matching)", quic_line)
+        self.assertIn("(DOMAIN-SUFFIX,xhscdn.com,extended-matching)", quic_line)
+        self.assertLess(conf_text.index(quic_line), idx_google_api)
         self.assertIn("DOMAIN-SUFFIX,xiaohongshu.com,DIRECT,extended-matching", conf_text)
-        self.assertIn(
-            "AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN-SUFFIX,xhscdn.com,extended-matching)),🚫 屏蔽QUIC",
-            conf_text,
-        )
         xhs_mod = (REPO_ROOT / "modules/app/Xiaohongshu.sgmodule").read_text(encoding="utf-8")
-        self.assertIn(
-            "AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN-SUFFIX,xhscdn.com,extended-matching)),REJECT-NO-DROP",
-            xhs_mod,
+        xhs_quic = next(
+            (l for l in xhs_mod.splitlines() if l.startswith("AND,((PROTOCOL,UDP),(DEST-PORT,443),") and ",REJECT-NO-DROP" in l),
+            "",
         )
+        self.assertIn("(DOMAIN-SUFFIX,xhscdn.com,extended-matching)", xhs_quic)
 
         # Public profile MUST ONLY use the all-0x01 dummy placeholder (never a real private key)
         dummy_key = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="

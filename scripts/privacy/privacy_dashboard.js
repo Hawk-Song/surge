@@ -119,6 +119,9 @@
 
   const HTTP_PREFIX_RE = /^https?:\/\//i;
   const REJECT_POLICY_RE = /\bREJECT(?:-[A-Z]+)?\b/i;
+  const RULE_REJECT_RE = /\bREJECT\b/i;
+  const DIRECT_POLICY_RE = /\bDIRECT\b/i;
+  const TRAILING_DOTS_RE = /\.+$/;
 
   function pad2(n) {
     return n < 10 ? "0" + n : String(n);
@@ -200,26 +203,30 @@
     if (atIdx !== -1) authority = authority.slice(atIdx + 1);
 
     // Handle IPv6 bracket notation [::1]:443
-    if (authority.startsWith("[")) {
+    if (authority.charCodeAt(0) === 91) {
       const closeIdx = authority.indexOf("]");
       const host = closeIdx !== -1 ? authority.slice(1, closeIdx).toLowerCase() : authority.toLowerCase();
       return { host, path };
     }
 
     const colonIdx = authority.indexOf(":");
-    const host = (colonIdx !== -1 ? authority.slice(0, colonIdx) : authority).toLowerCase().replace(/\.+$/, "");
+    let host = (colonIdx !== -1 ? authority.slice(0, colonIdx) : authority).toLowerCase();
+    if (host.length > 0 && host.charCodeAt(host.length - 1) === 46) {
+      host = host.replace(TRAILING_DOTS_RE, "");
+    }
     return { host, path };
   }
 
   function isRejectedRequest(req) {
     if (!req || typeof req !== "object") return false;
     if (req.rejected === true) return true;
-    const pol = String(req.policyName || req.policy || "");
-    if (REJECT_POLICY_RE.test(pol)) return true;
-    const status = String(req.status || "");
-    if (status === "Rejected") return true;
-    const rule = String(req.rule || "");
-    if (/\bREJECT\b/i.test(rule) && !/\bDIRECT\b/i.test(pol)) return true;
+    const pol = req.policyName || req.policy || "";
+    if (pol === "DIRECT") return req.status === "Rejected";
+    const polStr = String(pol);
+    if (polStr && REJECT_POLICY_RE.test(polStr)) return true;
+    if (req.status === "Rejected") return true;
+    const rule = req.rule;
+    if (rule && RULE_REJECT_RE.test(String(rule)) && !DIRECT_POLICY_RE.test(polStr)) return true;
     return false;
   }
 
@@ -254,6 +261,28 @@
     return null;
   }
 
+  function topKEntries(map, k) {
+    const top = [];
+    for (const [host, count] of map) {
+      let pos = top.length;
+      if (pos < k) {
+        top.push([host, count]);
+      } else if (count > top[k - 1][1]) {
+        top[k - 1] = [host, count];
+        pos = k - 1;
+      } else {
+        continue;
+      }
+      while (pos > 0 && top[pos][1] > top[pos - 1][1]) {
+        const tmp = top[pos - 1];
+        top[pos - 1] = top[pos];
+        top[pos] = tmp;
+        pos--;
+      }
+    }
+    return top;
+  }
+
   function analyzeRequests(rawData, cfg) {
     const reqs =
       rawData && Array.isArray(rawData.requests)
@@ -276,7 +305,7 @@
     const blockedHosts = new Map();
     const leakedHosts = new Map();
     const hostCache = new Map();
-    let hasLbsLeak = false;
+    let leakedLbsCount = 0;
     let hasRiskOrTelemetryLeak = false;
 
     for (let i = 0; i < reqs.length; i++) {
@@ -292,16 +321,17 @@
         directCount++;
         const hit = classifyDirectRequest(host, path, cfg.ignoreSet, hostCache);
         if (hit) {
-          if (hit.tier === 1) hasLbsLeak = true;
-          else hasRiskOrTelemetryLeak = true;
+          if (hit.tier !== 1) hasRiskOrTelemetryLeak = true;
           const prev = leakedHosts.get(host);
           if (prev) {
             prev.count++;
             if (hit.tier < prev.tier) {
+              if (hit.tier === 1 && prev.tier !== 1) leakedLbsCount++;
               prev.tier = hit.tier;
               prev.tag = hit.tag;
             }
           } else {
+            if (hit.tier === 1) leakedLbsCount++;
             leakedHosts.set(host, { host, count: 1, tier: hit.tier, tag: hit.tag });
           }
         }
@@ -312,8 +342,6 @@
       if (a.tier !== b.tier) return a.tier - b.tier;
       return b.count - a.count;
     });
-
-    const sortedBlocked = Array.from(blockedHosts.entries()).sort((a, b) => b[1] - a[1]);
 
     const lines = [];
     lines.push("近 " + reqs.length + " 条：已拦 " + blockedCount + " | 直连 " + directCount);
@@ -332,11 +360,12 @@
       lines.push("✅ 未发现定位 / 风控 / 埋点直连漏网");
     }
 
-    if (sortedBlocked.length > 0) {
-      const topN = Math.min(Math.min(3, cfg.maxItems), sortedBlocked.length);
+    if (blockedHosts.size > 0) {
+      const topLimit = Math.min(3, cfg.maxItems);
+      const topBlocked = topKEntries(blockedHosts, topLimit);
       const topParts = [];
-      for (let i = 0; i < topN; i++) {
-        topParts.push(sortedBlocked[i][0] + "(" + sortedBlocked[i][1] + ")");
+      for (let i = 0; i < topBlocked.length; i++) {
+        topParts.push(topBlocked[i][0] + "(" + topBlocked[i][1] + ")");
       }
       lines.push("🛡️ 拦截 Top：" + topParts.join(", "));
     }
@@ -345,7 +374,7 @@
 
     let title = "隐私审计 · 运行正常";
     let style = "good";
-    if (hasLbsLeak) {
+    if (leakedLbsCount > 0) {
       title = "隐私审计 · 发现定位外连";
       style = "error";
     } else if (hasRiskOrTelemetryLeak) {
@@ -362,7 +391,7 @@
         blocked: blockedCount,
         direct: directCount,
         leakedHosts: sortedLeaks.length,
-        leakedLbs: sortedLeaks.filter((x) => x.tier === 1).length,
+        leakedLbs: leakedLbsCount,
       },
     };
   }

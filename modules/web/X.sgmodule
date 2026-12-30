@@ -32,11 +32,8 @@ AND,((PROTOCOL,UDP),(DEST-PORT,443),(OR,((DOMAIN,x.com,extended-matching),(DOMAI
 ^https?:\/\/(?:mobile\.)?(?:x\.com|twitter\.com)\/i\/api\/1\.1\/(?:promoted_content\/log\.json|jot\/(?:client_event\.json|ces\/p2|error_log\.json)|graphql\/(?:user_flow|error_log)\.json)(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json"
 
 [Script]
-# GraphQL 时间线、推文详情回复、搜索、探索、主页、列表与社群深度净化
-x-graphql-ads = type=http-response, pattern=^https?:\/\/(?:mobile\.)?(?:x\.com|twitter\.com)\/i\/api\/graphql\/[\w-]+\/(?:\w*Timeline\w*|TweetDetail|TweetResultByRestId|ExplorePage|GenericTimelineById|UserTweets\w*|UserMedia|UserHighlightsTweets|Likes|Bookmarks|ImmersiveMedia|TopicLandingPage|SidebarUserRecommendations|ProfileSpotlightsQuery|Notifications\w*)(?:\?|$), script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/x/x.js, requires-body=true, max-size=5242880, timeout=15, argument="removeUpsell={{{removeUpsell}}}&removeRecommendations={{{removeRecommendations}}}&removeAdCarousels={{{removeAdCarousels}}}&unlockSensitiveMedia={{{unlockSensitiveMedia}}}&debugLog={{{debugLog}}}"
-
-# REST v1.1 / v2 趋势、时间线、视频前贴片（VMAP）配置与直播活动净化
-x-rest-ads = type=http-response, pattern=^https?:\/\/(?:mobile\.)?(?:x\.com|twitter\.com)\/i\/api\/(?:1\.1|2)\/(?:timeline\/|guide\.json|search\/adaptive\.json|conversation\/|notifications\/|videos\/tweet\/config\/|live_event\/), script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/x/x.js, requires-body=true, max-size=5242880, timeout=15, argument="removeUpsell={{{removeUpsell}}}&removeRecommendations={{{removeRecommendations}}}&removeAdCarousels={{{removeAdCarousels}}}&unlockSensitiveMedia={{{unlockSensitiveMedia}}}&debugLog={{{debugLog}}}"
+# 合并 GraphQL 与 REST v1.1/v2 净化规则为 1 条，减少每次 HTTP 响应正则评估并收紧 max-size=3MB
+x-ads = type=http-response, pattern=^https?:\/\/(?:mobile\.)?(?:x\.com|twitter\.com)\/i\/api\/(?:graphql\/[\w-]+\/(?:\w*Timeline\w*|TweetDetail|TweetResultByRestId|ExplorePage|GenericTimelineById|UserTweets\w*|UserMedia|UserHighlightsTweets|Likes|Bookmarks|ImmersiveMedia|TopicLandingPage|SidebarUserRecommendations|ProfileSpotlightsQuery|Notifications\w*)(?:\?|$)|(?:1\.1|2)\/(?:timeline\/|guide\.json|search\/adaptive\.json|conversation\/|notifications\/|videos\/tweet\/config\/|live_event\/)), script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/x/x.js, requires-body=true, max-size=3145728, timeout=15, argument="removeUpsell={{{removeUpsell}}}&removeRecommendations={{{removeRecommendations}}}&removeAdCarousels={{{removeAdCarousels}}}&unlockSensitiveMedia={{{unlockSensitiveMedia}}}&debugLog={{{debugLog}}}"
 
 [MITM]
 # 仅解密 X / Twitter 网页端域名，切勿加入 api.x.com / api.twitter.com（原生 X iOS App 启用了 SSL Pinning 证书锁定）

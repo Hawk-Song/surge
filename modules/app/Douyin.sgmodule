@@ -13,12 +13,7 @@
 # 1. 精准 QUIC 回落（仅限 MITM 目标主机，REJECT-NO-DROP 毫秒级回退 TCP）
 #    绝不对整个 amemv.com / snssdk.com / 视频 CDN 禁用 QUIC，保障评论与视频秒开
 # ==============================================================================
-AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN-WILDCARD,aggr*-normal-*.amemv.com,extended-matching)),REJECT-NO-DROP
-AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN,aweme.snssdk.com,extended-matching)),REJECT-NO-DROP
-AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN,webcast-open.douyin.com,extended-matching)),REJECT-NO-DROP
-AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN,www.iesdouyin.com,extended-matching)),REJECT-NO-DROP
-AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN,m.douyin.com,extended-matching)),REJECT-NO-DROP
-AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN,www.douyin.com,extended-matching)),REJECT-NO-DROP
+AND,((PROTOCOL,UDP),(DEST-PORT,443),(OR,((DOMAIN-WILDCARD,aggr*-normal-*.amemv.com,extended-matching),(DOMAIN,aweme.snssdk.com,extended-matching),(DOMAIN,webcast-open.douyin.com,extended-matching),(DOMAIN,www.iesdouyin.com,extended-matching),(DOMAIN,m.douyin.com,extended-matching),(DOMAIN,www.douyin.com,extended-matching)))),REJECT-NO-DROP
 
 # ==============================================================================
 # 2. 开屏广告直连 IP（仅 6443 端口）与 PCDN 拦截（来源：可莉）
@@ -120,12 +115,11 @@ DOMAIN-SUFFIX,logbk.amemv.com,REJECT-DROP,extended-matching,pre-matching
 DOMAIN-WILDCARD,log-*.snssdk.com,REJECT-DROP,extended-matching,pre-matching
 DOMAIN-WILDCARD,mon-*.snssdk.com,REJECT-DROP,extended-matching,pre-matching
 DOMAIN-SUFFIX,analytics.snssdk.com,REJECT-DROP,extended-matching,pre-matching
-DOMAIN-SUFFIX,bds.snssdk.com,REJECT-DROP,extended-matching,pre-matching
+# bds.snssdk.com / mcs.snssdk.com 交由 PrivacyMonitor.sgmodule 风险策略统一管理（默认 DIRECT，避免影响登录风控/验证码）
 DOMAIN-SUFFIX,log.snssdk.com,REJECT-DROP,extended-matching,pre-matching
 DOMAIN-SUFFIX,extlog.snssdk.com,REJECT-DROP,extended-matching,pre-matching
 DOMAIN-SUFFIX,applog.snssdk.com,REJECT-DROP,extended-matching,pre-matching
 DOMAIN-SUFFIX,sdfp.snssdk.com,REJECT-DROP,extended-matching,pre-matching
-DOMAIN-SUFFIX,mcs.snssdk.com,REJECT-DROP,extended-matching,pre-matching
 DOMAIN-SUFFIX,mon.snssdk.com,REJECT-DROP,extended-matching,pre-matching
 DOMAIN-SUFFIX,apm.snssdk.com,REJECT-DROP,extended-matching,pre-matching
 DOMAIN-SUFFIX,xlog.snssdk.com,REJECT-DROP,extended-matching,pre-matching
@@ -144,30 +138,27 @@ DOMAIN-SUFFIX,dm.bytedance.com,REJECT-DROP,extended-matching,pre-matching
 DOMAIN-SUFFIX,xlog-va.byteoversea.com,REJECT-DROP,extended-matching,pre-matching
 
 [Header Rewrite]
-# 禁止推荐流接口协商 zstd / 自定义压缩字典，确保脚本可无损解析 Protobuf / JSON 响应体
-http-request ^https?:\/\/(?:aweme\.snssdk\.com|aggr\d*-normal-[^\/]+\.amemv\.com)\/aweme\/v\d+\/feed(?:\/|\?|$) header-replace Accept-Encoding identity
+# 禁止推荐流接口协商 zstd / 自定义压缩字典（改用 gzip 保留 ~75% 传输压缩，Surge 自动解压后送脚本）
+http-request ^https?:\/\/(?:aweme\.snssdk\.com|aggr\d*-normal-[^\/]+\.amemv\.com)\/aweme\/v\d+\/feed(?:\/|\?|$) header-replace Accept-Encoding gzip
 
 [Map Local]
 # 开屏、广告下发、商业化挂件、活动配置与开放直播广告接口（本地返回空 JSON，零脚本开销）
-^https?:\/\/aggr\d*-normal-[^\/]+\.amemv\.com\/api\/ad\/splash\/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
-^https?:\/\/aggr\d*-normal-[^\/]+\.amemv\.com\/aweme\/v\d+\/(?:splash|ad\/|commercialize\/|promote\/|pendant\/|luckycat\/) data-type=text data="{}" status-code=200 header="Content-Type:application/json"
-^https?:\/\/aweme\.snssdk\.com\/(?:api|motor)\/ad\/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
-^https?:\/\/aweme\.snssdk\.com\/aweme\/v\d+\/(?:splash|ad\/|commercialize\/|promote\/|pendant\/|luckycat\/) data-type=text data="{}" status-code=200 header="Content-Type:application/json"
-^https?:\/\/aweme\.snssdk\.com\/motor\/operation\/activity\/display\/config\/V2\/ data-type=text data="{}" status-code=200 header="Content-Type:application/json"
+^https?:\/\/aggr\d*-normal-[^\/]+\.amemv\.com\/(?:api\/ad\/splash\/|aweme\/v\d+\/(?:splash|ad\/|commercialize\/|promote\/|pendant\/|luckycat\/)) data-type=text data="{}" status-code=200 header="Content-Type:application/json"
+^https?:\/\/aweme\.snssdk\.com\/(?:(?:api|motor)\/ad\/|aweme\/v\d+\/(?:splash|ad\/|commercialize\/|promote\/|pendant\/|luckycat\/)|motor\/operation\/activity\/display\/config\/V2\/) data-type=text data="{}" status-code=200 header="Content-Type:application/json"
 ^https?:\/\/webcast-open\.douyin\.com\/webcast\/openapi\/feed\/(?:\?|$) data-type=text data="{}" status-code=200 header="Content-Type:application/json"
 
 [Script]
 # 推荐流双格式净化（Protobuf 二进制 + JSON 大整数保护：去广告/小游戏/拍同款/可选去直播/去左下角挂件/无水印解锁）
 douyin-feed = type=http-response, pattern=^https?:\/\/(?:aweme\.snssdk\.com|aggr\d*-normal-[^\/]+\.amemv\.com)\/aweme\/v\d+\/feed(?:\/|\?|$), script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/douyin/douyin.js, requires-body=true, binary-body-mode=true, max-size=5242880, timeout=15, argument="stripAnchors={{{stripAnchors}}}&removeWatermark={{{removeWatermark}}}&webWatermarkBar={{{webWatermarkBar}}}&cleanUI={{{cleanUI}}}&blockGame={{{blockGame}}}&blockSameShot={{{blockSameShot}}}&blockLive={{{blockLive}}}"
 
-# 推荐聚合与业务 JSON 接口（关注/同城/搜索/作品/详情/广告候选池：去广告、去挂件与无水印解锁）
-douyin-aggr = type=http-response, pattern=^https?:\/\/(?:aweme\.snssdk\.com|aggr\d*-normal-[^\/]+\.amemv\.com)\/(?:aweme\/(?:v\d+\/(?!feed(?:\/|\?|$))|(?!v\d+\/|homepage\/))|api\/ad\/), script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/douyin/douyin.js, requires-body=true, max-size=5242880, timeout=15, argument="stripAnchors={{{stripAnchors}}}&removeWatermark={{{removeWatermark}}}&webWatermarkBar={{{webWatermarkBar}}}&cleanUI={{{cleanUI}}}&blockGame={{{blockGame}}}&blockSameShot={{{blockSameShot}}}&blockLive={{{blockLive}}}"
+# 推荐聚合与业务 JSON 接口（显式白名单：关注/同城/熟悉/分类/搜索/作品/详情/合集/推荐/广告候选池，避开评论/点赞/IM/主页等无关接口）
+douyin-aggr = type=http-response, pattern=^https?:\/\/(?:aweme\.snssdk\.com|aggr\d*-normal-[^\/]+\.amemv\.com)\/(?:aweme\/v\d+\/(?:follow\/feed|nearby\/feed|familiar\/feed|category\/|general\/search|search\/item|aweme\/(?:post|detail|favorite|multi\/detail)|mix\/aweme|discover\/|hot\/search|recommend\/|tab\/)|api\/ad\/(?!splash\/)), script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/douyin/douyin.js, requires-body=true, max-size=4194304, timeout=15, argument="stripAnchors={{{stripAnchors}}}&removeWatermark={{{removeWatermark}}}&webWatermarkBar={{{webWatermarkBar}}}&cleanUI={{{cleanUI}}}&blockGame={{{blockGame}}}&blockSameShot={{{blockSameShot}}}&blockLive={{{blockLive}}}"
 
-# 侧边栏、首页顶部标签与底栏节日皮肤净化（来自可莉方案，按 cleanUI 参数可控）
-douyin-ui = type=http-response, pattern=^https?:\/\/aweme\.snssdk\.com\/(?:aweme\/homepage\/(?:sidebar_data|render)|tfe\/api\/request_combine\/v1|service\/settings\/v3)(?:\/|\?|$), script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/douyin/douyin.js, requires-body=true, max-size=4194304, timeout=15, argument="stripAnchors={{{stripAnchors}}}&removeWatermark={{{removeWatermark}}}&webWatermarkBar={{{webWatermarkBar}}}&cleanUI={{{cleanUI}}}&blockGame={{{blockGame}}}&blockSameShot={{{blockSameShot}}}&blockLive={{{blockLive}}}"
+# 侧边栏、首页顶部标签与底栏节日皮肤净化（来自可莉方案，按 cleanUI 参数门控）
+douyin-ui = type=http-response, pattern=^https?:\/\/aweme\.snssdk\.com\/(?:aweme\/homepage\/(?:sidebar_data|render)|tfe\/api\/request_combine\/v1|service\/settings\/v3)(?:\/|\?|$), script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/douyin/douyin.js, requires-body=true, max-size=4194304, timeout=15, argument="stripAnchors={{{stripAnchors}}}&removeWatermark={{{removeWatermark}}}&webWatermarkBar={{{webWatermarkBar}}}&cleanUI={{{cleanUI}}}&blockGame={{{blockGame}}}&blockSameShot={{{blockSameShot}}}&blockLive={{{blockLive}}}" #!REQUIREMENT "'{{{cleanUI}}}' == 'true'"
 
-# 网页版与分享落地页无水印原画直存栏（纯 HTML/CSS，无内联脚本注入，零 App 风险）
-douyin-web = type=http-response, pattern=^https?:\/\/(?:www\.iesdouyin|m\.douyin|www\.douyin)\.com\/(?:share\/(?:video|note|slides)|video|note)\/, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/douyin/douyin.js, requires-body=true, max-size=2097152, timeout=10, argument="stripAnchors={{{stripAnchors}}}&removeWatermark={{{removeWatermark}}}&webWatermarkBar={{{webWatermarkBar}}}&cleanUI={{{cleanUI}}}&blockGame={{{blockGame}}}&blockSameShot={{{blockSameShot}}}&blockLive={{{blockLive}}}"
+# 网页版与分享落地页无水印原画直存栏（纯 HTML/CSS，无内联脚本注入，按 webWatermarkBar 参数门控）
+douyin-web = type=http-response, pattern=^https?:\/\/(?:www\.iesdouyin|m\.douyin|www\.douyin)\.com\/(?:share\/(?:video|note|slides)|video|note)\/, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/douyin/douyin.js, requires-body=true, max-size=2097152, timeout=10, argument="stripAnchors={{{stripAnchors}}}&removeWatermark={{{removeWatermark}}}&webWatermarkBar={{{webWatermarkBar}}}&cleanUI={{{cleanUI}}}&blockGame={{{blockGame}}}&blockSameShot={{{blockSameShot}}}&blockLive={{{blockLive}}}" #!REQUIREMENT "'{{{webWatermarkBar}}}' == 'true'"
 
 [MITM]
 # 严守 2026 真机 SSL Pinning 边界：仅解密无证书锁定的 aggr* 推荐聚合主机、aweme.snssdk.com、webcast-open 及网页分享端

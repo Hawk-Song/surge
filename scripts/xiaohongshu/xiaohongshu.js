@@ -166,17 +166,21 @@
   function selectBestStream(h265List, h264List) {
     const pick = (list) => {
       if (!Array.isArray(list) || list.length === 0) return null;
-      const valid = list.filter((s) => isPlainObject(s) && typeof s.master_url === "string" && s.master_url.length > 0);
-      if (valid.length === 0) return null;
-      valid.sort((a, b) => {
-        const resA = (Number(a.width) || 0) * (Number(a.height) || 0);
-        const resB = (Number(b.width) || 0) * (Number(b.height) || 0);
-        if (resB !== resA) return resB - resA;
-        const brA = Number(a.avg_bitrate || a.video_bitrate) || 0;
-        const brB = Number(b.avg_bitrate || b.video_bitrate) || 0;
-        return brB - brA;
-      });
-      return valid[0];
+      let best = null;
+      let bestRes = -1;
+      let bestBr = -1;
+      for (let i = 0; i < list.length; i++) {
+        const s = list[i];
+        if (!isPlainObject(s) || typeof s.master_url !== "string" || s.master_url.length === 0) continue;
+        const res = (Number(s.width) || 0) * (Number(s.height) || 0);
+        const br = Number(s.avg_bitrate || s.video_bitrate) || 0;
+        if (!best || res > bestRes || (res === bestRes && br > bestBr)) {
+          best = s;
+          bestRes = res;
+          bestBr = br;
+        }
+      }
+      return best;
     };
     return pick(h265List) || pick(h264List);
   }
@@ -203,7 +207,8 @@
   function unlockFunctionSwitch(item) {
     if (!Array.isArray(item?.function_switch)) return false;
     let changed = false;
-    for (const sw of item.function_switch) {
+    for (let i = 0; i < item.function_switch.length; i++) {
+      const sw = item.function_switch[i];
       if (isPlainObject(sw) && sw.enable === false) {
         sw.enable = true;
         if ("reason" in sw) delete sw.reason;
@@ -230,7 +235,9 @@
   function unlockCopyPermission(item) {
     const options = item?.note_text_press_options;
     if (!Array.isArray(options)) return false;
-    if (options.some((o) => o?.key === "copy")) return false;
+    for (let i = 0; i < options.length; i++) {
+      if (options[i]?.key === "copy") return false;
+    }
     options.push({ key: "copy", extra: "" });
     return true;
   }
@@ -239,6 +246,19 @@
   const IMG_2K_RE = /imageView2\/2\/([wh])\/(\d+)\/format/g;
   const HEX24_RE = /^[a-f0-9]{24}$/i;
   const TIME_PREFIX_RE = /^\(\d{2}(?:\d{2})?-\d{2}(?:-\d{2}| \d{2}:\d{2})\) /;
+  const CNY_SIDEBAR_RE = /^sidebar_config_cny_/i;
+  const SPLASH_DROP_KEYS = ["splash", "loading_img"];
+  const CONFIG_DROP_KEYS = ["app_theme", "loading_img", "splash", "store"];
+  const UI_SECTION_KEYS = ["sideConfigHomepage", "sideConfigPersonalPage"];
+  const WIDGET_KEYS = [
+    "cooperate_binds",
+    "generic",
+    "note_next_step",
+    "widget_list",
+    "widgets_nbb",
+    "widgets_ncb",
+    "widgets_ndb",
+  ];
 
   function pad2(n) {
     return n < 10 ? "0" + n : String(n);
@@ -288,29 +308,6 @@
     return changed;
   }
 
-  function removeRedId(node) {
-    if (!node || typeof node !== "object") return false;
-    let changed = false;
-    if (Array.isArray(node)) {
-      for (let i = 0; i < node.length; i++) {
-        const item = node[i];
-        if (item && typeof item === "object" && removeRedId(item)) changed = true;
-      }
-      return changed;
-    }
-    if (node.red_id !== undefined) {
-      delete node.red_id;
-      changed = true;
-    }
-    for (const key in node) {
-      const val = node[key];
-      if (val && typeof val === "object") {
-        if (removeRedId(val)) changed = true;
-      }
-    }
-    return changed;
-  }
-
   function fixCommentFlags(comment) {
     if (!isPlainObject(comment)) return false;
     let changed = false;
@@ -347,16 +344,21 @@
     return added;
   }
 
-  // 递归收割评论区实况照片与评论视频的最高清无水印流（适配 9.55+）
-  function harvestCommentMedia(node, cache) {
-    if (!node || typeof node !== "object") return false;
-    let added = false;
+  // 单遍递归：移除 red_id 同时收割评论区实况照片与评论视频最高清无水印流（适配 9.55+）
+  // 跳过已处理的 stream 子树，避免对同一 stream 重复执行 3 次 selectBestStream
+  function cleanAndHarvestComments(node, cache, state) {
+    if (!node || typeof node !== "object") return;
     if (Array.isArray(node)) {
       for (let i = 0; i < node.length; i++) {
         const item = node[i];
-        if (item && typeof item === "object" && harvestCommentMedia(item, cache)) added = true;
+        if (item && typeof item === "object") cleanAndHarvestComments(item, cache, state);
       }
-      return added;
+      return;
+    }
+
+    if (node.red_id !== undefined) {
+      delete node.red_id;
+      state.modified = true;
     }
 
     let vi = node.video_info;
@@ -368,37 +370,39 @@
       }
     }
 
+    let harvestedStream = false;
     if (vi && typeof vi === "object" && isPlainObject(vi.stream)) {
       const best = selectBestStream(vi.stream.h265, vi.stream.h264);
-      if (best && best.master_url && recordHarvestedIds(node, vi, vi, best.master_url, cache)) added = true;
+      if (best && best.master_url && recordHarvestedIds(node, vi, vi, best.master_url, cache)) state.harvested = true;
     }
     if (node.live_photo && node.live_photo.media && isPlainObject(node.live_photo.media.stream)) {
       const box = node.live_photo.media;
       const best = selectBestStream(box.stream.h265, box.stream.h264);
-      if (best && best.master_url && recordHarvestedIds(node, vi, box, best.master_url, cache)) added = true;
+      if (best && best.master_url && recordHarvestedIds(node, vi, box, best.master_url, cache)) state.harvested = true;
     }
     if (node.video_info_v2 && node.video_info_v2.media && isPlainObject(node.video_info_v2.media.stream)) {
       const box = node.video_info_v2.media;
       const best = selectBestStream(box.stream.h265, box.stream.h264);
-      if (best && best.master_url && recordHarvestedIds(node, vi, box, best.master_url, cache)) added = true;
+      if (best && best.master_url && recordHarvestedIds(node, vi, box, best.master_url, cache)) state.harvested = true;
     }
     if (node.media && isPlainObject(node.media.stream)) {
       const box = node.media;
       const best = selectBestStream(box.stream.h265, box.stream.h264);
-      if (best && best.master_url && recordHarvestedIds(node, vi, box, best.master_url, cache)) added = true;
+      if (best && best.master_url && recordHarvestedIds(node, vi, box, best.master_url, cache)) state.harvested = true;
     }
     if (isPlainObject(node.stream) && (node.stream.h265 || node.stream.h264)) {
       const best = selectBestStream(node.stream.h265, node.stream.h264);
-      if (best && best.master_url && recordHarvestedIds(node, vi, node, best.master_url, cache)) added = true;
+      if (best && best.master_url && recordHarvestedIds(node, vi, node, best.master_url, cache)) state.harvested = true;
+      harvestedStream = true;
     }
 
     for (const key in node) {
+      if (harvestedStream && key === "stream") continue;
       const val = node[key];
       if (val && typeof val === "object") {
-        if (harvestCommentMedia(val, cache)) added = true;
+        cleanAndHarvestComments(val, cache, state);
       }
     }
-    return added;
   }
 
   function swapCommentDownloadUrls(node, cache) {
@@ -495,6 +499,42 @@
 
   function processResponse(url, body, rawArg) {
     if (typeof body !== "string" || body.length === 0) return null;
+    const args = parseArgs(rawArg);
+
+    // Match route before JSON.parse so disabled-watermark routes or non-matching URLs skip parsing
+    let route = 0;
+    if (url.includes("/search/banner_list")) route = 1;
+    else if (url.includes("/search/hot_list")) route = 2;
+    else if (url.includes("/search/hint")) route = 3;
+    else if (url.includes("/search/trending")) route = 4;
+    else if (url.includes("/search/notes")) route = 5;
+    else if (url.includes("/system_service/splash_config")) route = 6;
+    else if (url.includes("/system_service/splash")) route = 7;
+    else if (url.includes("/system_service/config")) route = 8;
+    else if (url.includes("/system/service/ui/config")) route = 9;
+    else if (url.includes("/note/widgets")) route = 10;
+    else if (url.includes("/homefeed")) route = 11;
+    else if (url.includes("/user/followings/followfeed")) route = 12;
+    else if (url.includes("/followfeed")) route = 13;
+    else if (url.includes("/recommend/user/follow_recommend")) route = 14;
+    else if (url.includes("/note/imagefeed") || url.includes("/note/feed")) route = 15;
+    else if (url.includes("/note/live_photo/save")) {
+      if (!args.removeWatermark) return null;
+      route = 16;
+    } else if (url.includes("/note/videofeed")) route = 17;
+    else if (url.includes("/note/video/save")) {
+      if (!args.removeWatermark) return null;
+      route = 18;
+    } else if (url.includes("/note/comment/list") || url.includes("/note/comment/sub_comments")) {
+      if (!args.removeWatermark) return null;
+      route = 19;
+    } else if (url.includes("/interaction/comment/video/download")) {
+      if (!args.removeWatermark) return null;
+      route = 20;
+    } else {
+      return null;
+    }
+
     let obj;
     try {
       obj = JSON.parse(body);
@@ -503,26 +543,25 @@
     }
     if (!isPlainObject(obj)) return null;
 
-    const args = parseArgs(rawArg);
     let modified = false;
 
     // 1. 搜索页净化
-    if (url.includes("/search/banner_list")) {
+    if (route === 1) {
       if (isPlainObject(obj.data) && Object.keys(obj.data).length > 0) {
         obj.data = {};
         modified = true;
       }
-    } else if (url.includes("/search/hot_list")) {
+    } else if (route === 2) {
       if (Array.isArray(obj.data?.items) && obj.data.items.length > 0) {
         obj.data.items = [];
         modified = true;
       }
-    } else if (url.includes("/search/hint")) {
+    } else if (route === 3) {
       if (Array.isArray(obj.data?.hint_words) && obj.data.hint_words.length > 0) {
         obj.data.hint_words = [];
         modified = true;
       }
-    } else if (url.includes("/search/trending")) {
+    } else if (route === 4) {
       if (isPlainObject(obj.data)) {
         if (Array.isArray(obj.data.queries) && obj.data.queries.length > 0) {
           obj.data.queries = [];
@@ -533,7 +572,7 @@
           modified = true;
         }
       }
-    } else if (url.includes("/search/notes")) {
+    } else if (route === 5) {
       if (Array.isArray(obj.data?.items)) {
         const before = obj.data.items.length;
         obj.data.items = obj.data.items.filter(
@@ -544,7 +583,7 @@
     }
 
     // 2. 开屏广告、系统配置与节日 UI 净化
-    else if (url.includes("/system_service/splash_config")) {
+    else if (route === 6) {
       if (Array.isArray(obj.data?.ads_groups) && obj.data.ads_groups.length > 0) {
         for (const group of obj.data.ads_groups) {
           if (!isPlainObject(group)) continue;
@@ -561,29 +600,29 @@
         modified = true;
       }
       if (isPlainObject(obj.data)) {
-        for (const k of ["splash", "loading_img"]) {
+        for (const k of SPLASH_DROP_KEYS) {
           if (hasOwn(obj.data, k)) {
             delete obj.data[k];
             modified = true;
           }
         }
       }
-    } else if (url.includes("/system_service/splash")) {
+    } else if (route === 7) {
       if (isPlainObject(obj.data)) {
         if (Array.isArray(obj.data.ads_groups) && obj.data.ads_groups.length > 0) {
           obj.data.ads_groups = [];
           modified = true;
         }
-        for (const k of ["splash", "loading_img"]) {
+        for (const k of SPLASH_DROP_KEYS) {
           if (hasOwn(obj.data, k)) {
             delete obj.data[k];
             modified = true;
           }
         }
       }
-    } else if (url.includes("/system_service/config")) {
+    } else if (route === 8) {
       if (isPlainObject(obj.data)) {
-        for (const k of ["app_theme", "loading_img", "splash", "store"]) {
+        for (const k of CONFIG_DROP_KEYS) {
           if (hasOwn(obj.data, k)) {
             delete obj.data[k];
             modified = true;
@@ -594,12 +633,12 @@
           modified = true;
         }
       }
-    } else if (url.includes("/system/service/ui/config")) {
-      for (const sectionKey of ["sideConfigHomepage", "sideConfigPersonalPage"]) {
+    } else if (route === 9) {
+      for (const sectionKey of UI_SECTION_KEYS) {
         const comp = obj.data?.[sectionKey]?.componentConfig;
         if (!isPlainObject(comp)) continue;
-        for (const k of Object.keys(comp)) {
-          if (/^sidebar_config_cny_/i.test(k) && isPlainObject(comp[k]) && Object.keys(comp[k]).length > 0) {
+        for (const k in comp) {
+          if (CNY_SIDEBAR_RE.test(k) && isPlainObject(comp[k]) && Object.keys(comp[k]).length > 0) {
             comp[k] = {};
             modified = true;
           }
@@ -608,18 +647,9 @@
     }
 
     // 3. 详情页商业挂件净化
-    else if (url.includes("/note/widgets")) {
+    else if (route === 10) {
       if (isPlainObject(obj.data)) {
-        const widgetKeys = [
-          "cooperate_binds",
-          "generic",
-          "note_next_step",
-          "widget_list",
-          "widgets_nbb",
-          "widgets_ncb",
-          "widgets_ndb",
-        ];
-        for (const k of widgetKeys) {
+        for (const k of WIDGET_KEYS) {
           if (hasOwn(obj.data, k)) {
             delete obj.data[k];
             modified = true;
@@ -629,36 +659,28 @@
     }
 
     // 4. 首页信息流与关注流净化
-    else if (url.includes("/homefeed")) {
+    else if (route === 11) {
       if (Array.isArray(obj.data)) {
+        const list = obj.data;
         const nowDate = args.showFeedTime ? new Date() : null;
         const nowYear = nowDate ? nowDate.getFullYear() : 0;
         const maxValidTs = nowDate ? Math.floor(nowDate.getTime() / 1000) + 604800 : 0;
-        const kept = [];
-        for (let i = 0; i < obj.data.length; i++) {
-          const item = obj.data[i];
+        let kept = null;
+        for (let i = 0; i < list.length; i++) {
+          const item = list[i];
           if (!isPlainObject(item)) {
-            kept.push(item);
+            if (kept) kept.push(item);
             continue;
           }
-          if (item.model_type === "live_v2") {
+          if (
+            item.model_type === "live_v2" ||
+            isAdItem(item) ||
+            (item.card_icon !== undefined && item.card_icon !== null && item.card_icon !== false && item.card_icon !== "") ||
+            (Array.isArray(item.note_attributes) && item.note_attributes.includes("goods")) ||
+            item.has_related_goods === true
+          ) {
             modified = true;
-            continue;
-          }
-          if (isAdItem(item)) {
-            modified = true;
-            continue;
-          }
-          if (item.card_icon !== undefined && item.card_icon !== null && item.card_icon !== false && item.card_icon !== "") {
-            modified = true;
-            continue;
-          }
-          if (Array.isArray(item.note_attributes) && item.note_attributes.includes("goods")) {
-            modified = true;
-            continue;
-          }
-          if (item.has_related_goods === true) {
-            modified = true;
+            if (!kept) kept = list.slice(0, i);
             continue;
           }
           if (item.related_ques !== undefined) {
@@ -668,11 +690,11 @@
           if (nowDate && prependFeedTime(item, nowDate, nowYear, maxValidTs)) {
             modified = true;
           }
-          kept.push(item);
+          if (kept) kept.push(item);
         }
-        obj.data = kept;
+        if (kept) obj.data = kept;
       }
-    } else if (url.includes("/user/followings/followfeed")) {
+    } else if (route === 12) {
       if (Array.isArray(obj.data?.items)) {
         const before = obj.data.items.length;
         obj.data.items = obj.data.items.filter(
@@ -680,7 +702,7 @@
         );
         if (obj.data.items.length !== before) modified = true;
       }
-    } else if (url.includes("/followfeed")) {
+    } else if (route === 13) {
       if (Array.isArray(obj.data?.items)) {
         const before = obj.data.items.length;
         obj.data.items = obj.data.items.filter(
@@ -688,7 +710,7 @@
         );
         if (obj.data.items.length !== before) modified = true;
       }
-    } else if (url.includes("/recommend/user/follow_recommend")) {
+    } else if (route === 14) {
       if (
         obj.data?.title === "你可能感兴趣的人" &&
         Array.isArray(obj.data?.rec_users) &&
@@ -700,7 +722,7 @@
     }
 
     // 5. 笔记图文详情（去水印、解锁保存/复制、画质增强、实况原流缓存）
-    else if (url.includes("/note/imagefeed") || url.includes("/note/feed")) {
+    else if (route === 15) {
       const blocks = Array.isArray(obj.data) ? obj.data : isPlainObject(obj.data) ? [obj.data] : [];
       const harvestedLive = [];
 
@@ -748,66 +770,90 @@
       if (args.removeWatermark && harvestedLive.length > 0) {
         const stored = readStore(STORE_LIVE_PHOTO);
         const map = isPlainObject(stored?.map) ? stored.map : {};
-        for (const entry of harvestedLive) {
-          map[entry.file_id] = entry;
+        let storeDirty = !stored || !Array.isArray(stored.last) || stored.last.length !== harvestedLive.length;
+        for (let i = 0; i < harvestedLive.length; i++) {
+          const entry = harvestedLive[i];
+          const prevEntry = map[entry.file_id];
+          if (!prevEntry || prevEntry.url !== entry.url || prevEntry.video_id !== entry.video_id) {
+            map[entry.file_id] = entry;
+            storeDirty = true;
+          }
+          if (entry.video_id) {
+            const vidKey = "vid:" + entry.video_id;
+            const prevVid = map[vidKey];
+            if (!prevVid || prevVid.url !== entry.url) {
+              map[vidKey] = entry;
+              storeDirty = true;
+            }
+          }
+          if (!storeDirty && stored.last[i]?.file_id !== entry.file_id) {
+            storeDirty = true;
+          }
         }
-        writeStore(STORE_LIVE_PHOTO, {
-          map: capMap(map, 150),
-          last: harvestedLive,
-        });
+        if (storeDirty) {
+          writeStore(STORE_LIVE_PHOTO, {
+            map: capMap(map, 200),
+            last: harvestedLive,
+          });
+        }
       }
     }
 
     // 6. 笔记实况照片保存（无水印原流替换）
-    else if (url.includes("/note/live_photo/save")) {
-      if (args.removeWatermark) {
-        const stored = readStore(STORE_LIVE_PHOTO);
-        const map = isPlainObject(stored?.map) ? stored.map : null;
-        const lastList = Array.isArray(stored?.last) ? stored.last : [];
+    else if (route === 16) {
+      const stored = readStore(STORE_LIVE_PHOTO);
+      const map = isPlainObject(stored?.map) ? stored.map : null;
+      const lastList = Array.isArray(stored?.last) ? stored.last : [];
 
-        if (Array.isArray(obj.data?.datas) && obj.data.datas.length > 0) {
-          if (map) {
-            for (const item of obj.data.datas) {
-              if (!isPlainObject(item)) continue;
-              let hit = item.file_id ? map[String(item.file_id)] : null;
-              if (!hit && item.video_id) {
+      if (Array.isArray(obj.data?.datas) && obj.data.datas.length > 0) {
+        if (map) {
+          for (const item of obj.data.datas) {
+            if (!isPlainObject(item)) continue;
+            let hit = item.file_id ? map[String(item.file_id)] : null;
+            if (!hit && item.video_id) {
+              hit = map["vid:" + String(item.video_id)] || null;
+              if (!hit) {
+                const vidStr = String(item.video_id);
                 for (const key in map) {
-                  if (map[key]?.video_id === String(item.video_id)) {
+                  if (map[key]?.video_id === vidStr) {
                     hit = map[key];
                     break;
                   }
                 }
               }
-              if (hit?.url && item.url !== hit.url) {
-                item.url = hit.url;
-                modified = true;
-              }
+            }
+            if (hit?.url && item.url !== hit.url) {
+              item.url = hit.url;
+              modified = true;
             }
           }
-        } else if (lastList.length > 0) {
-          obj = {
-            code: 0,
-            success: true,
-            msg: "success",
-            data: { datas: lastList },
-          };
-          modified = true;
         }
+      } else if (lastList.length > 0) {
+        obj = {
+          code: 0,
+          success: true,
+          msg: "success",
+          data: { datas: lastList },
+        };
+        modified = true;
       }
     }
 
     // 7. 视频流去广告、解锁下载与原流缓存（兼容 v3 / v4 及后续版本）
-    else if (url.includes("/note/videofeed")) {
+    else if (route === 17) {
       if (Array.isArray(obj.data)) {
-        const kept = [];
+        const list = obj.data;
+        let kept = null;
         const harvestedVideos = [];
-        for (const item of obj.data) {
+        for (let i = 0; i < list.length; i++) {
+          const item = list[i];
           if (!isPlainObject(item)) {
-            kept.push(item);
+            if (kept) kept.push(item);
             continue;
           }
           if (isAdItem(item) || (item.model_type && item.model_type !== "note")) {
             modified = true;
+            if (!kept) kept = list.slice(0, i);
             continue;
           }
           if (args.removeWatermark) {
@@ -823,24 +869,29 @@
               harvestedVideos.push([String(item.id), best.master_url]);
             }
           }
-          kept.push(item);
+          if (kept) kept.push(item);
         }
-        obj.data = kept;
+        if (kept) obj.data = kept;
 
         if (args.removeWatermark && harvestedVideos.length > 0) {
           const prev = readStore(STORE_VIDEO_FEED);
           const map = isPlainObject(prev) ? prev : {};
-          for (const [id, streamUrl] of harvestedVideos) {
-            map[id] = streamUrl;
+          let storeDirty = false;
+          for (let i = 0; i < harvestedVideos.length; i++) {
+            const [id, streamUrl] = harvestedVideos[i];
+            if (map[id] !== streamUrl) {
+              map[id] = streamUrl;
+              storeDirty = true;
+            }
           }
-          writeStore(STORE_VIDEO_FEED, capMap(map, 150));
+          if (storeDirty) writeStore(STORE_VIDEO_FEED, capMap(map, 150));
         }
       }
     }
 
     // 8. 笔记视频保存（无水印原流替换 + 解除禁止保存）
-    else if (url.includes("/note/video/save")) {
-      if (args.removeWatermark && isPlainObject(obj.data)) {
+    else if (route === 18) {
+      if (isPlainObject(obj.data)) {
         const videoMap = readStore(STORE_VIDEO_FEED);
         if (isPlainObject(videoMap) && obj.data.note_id) {
           const hit = videoMap[String(obj.data.note_id)];
@@ -858,10 +909,13 @@
       }
     }
 
-    // 9. 评论区与子评论（移除水印标识、解锁表情包保存、递归收割实况/视频原流）
-    else if (url.includes("/note/comment/list") || url.includes("/note/comment/sub_comments")) {
-      if (args.removeWatermark && obj.data) {
-        if (removeRedId(obj.data)) modified = true;
+    // 9. 评论区与子评论（单遍移除水印标识 + 递归收割实况/视频原流 + 解锁表情包保存）
+    else if (route === 19) {
+      if (obj.data) {
+        const fresh = {};
+        const state = { modified: false, harvested: false };
+        cleanAndHarvestComments(obj.data, fresh, state);
+        if (state.modified) modified = true;
 
         const comments = Array.isArray(obj.data.comments) ? obj.data.comments : [];
         for (let i = 0; i < comments.length; i++) {
@@ -874,21 +928,24 @@
           }
         }
 
-        const fresh = {};
-        if (harvestCommentMedia(obj.data, fresh)) {
+        if (state.harvested) {
           const prev = readStore(STORE_COMMENT_MEDIA);
           const cache = isPlainObject(prev) ? prev : {};
+          let storeDirty = false;
           for (const k in fresh) {
-            cache[k] = fresh[k];
+            if (cache[k] !== fresh[k]) {
+              cache[k] = fresh[k];
+              storeDirty = true;
+            }
           }
-          writeStore(STORE_COMMENT_MEDIA, capMap(cache, 300));
+          if (storeDirty) writeStore(STORE_COMMENT_MEDIA, capMap(cache, 300));
         }
       }
     }
 
     // 10. 评论区实况照片与视频下载（统一缓存换流，修复 9.55+ 及 else-if 缺陷）
-    else if (url.includes("/interaction/comment/video/download")) {
-      if (args.removeWatermark && obj.data) {
+    else if (route === 20) {
+      if (obj.data) {
         const cache = readStore(STORE_COMMENT_MEDIA);
         if (isPlainObject(cache) && swapCommentDownloadUrls(obj.data, cache)) {
           modified = true;

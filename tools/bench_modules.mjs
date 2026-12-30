@@ -139,6 +139,45 @@ const HOT_URLS = [
   "https://api.weibo.cn/2/statuses/friends_timeline?c=iphone",
 ];
 
+function median(arr) {
+  arr.sort((a, b) => a - b);
+  return arr[arr.length >> 1];
+}
+
+function extractExtraRegexFiles() {
+  const extra = [];
+  const mainConf = path.join(REPO_ROOT, "Surge-AdBlock-US.conf");
+  if (fs.existsSync(mainConf)) {
+    const lines = fs.readFileSync(mainConf, "utf8").split(/\r?\n/);
+    let section = null;
+    for (let i = 0; i < lines.length; i++) {
+      const s = lines[i].trim();
+      if (!s || s.startsWith("#") || s.startsWith("//") || s.startsWith(";")) continue;
+      const sm = s.match(/^\[([^\]]+)\]$/);
+      if (sm) {
+        section = sm[1].trim();
+        continue;
+      }
+      if (section === "Rule" && s.toUpperCase().startsWith("URL-REGEX,")) {
+        const rest = s.slice(10).trim();
+        const m = rest.match(/^"([^"]+)"\s*,/);
+        extra.push({ rel: "Surge-AdBlock-US.conf", section, line: i + 1, pattern: m ? m[1] : rest.split(",")[0].trim() });
+      }
+    }
+  }
+  const sukkaUrlRe = path.join(REPO_ROOT, "rules/sukka/non_ip/reject-url-regex.conf");
+  if (fs.existsSync(sukkaUrlRe)) {
+    const lines = fs.readFileSync(sukkaUrlRe, "utf8").split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const s = lines[i].trim();
+      if (!s || s.startsWith("#") || !s.toUpperCase().startsWith("URL-REGEX,")) continue;
+      const pat = s.slice(10).trim();
+      if (pat) extra.push({ rel: "rules/sukka/non_ip/reject-url-regex.conf", section: "Rule", line: i + 1, pattern: pat });
+    }
+  }
+  return extra;
+}
+
 function benchRegexes() {
   const modules = discoverSgmodules();
   const perModule = [];
@@ -147,13 +186,14 @@ function benchRegexes() {
   let globalWorstInfo = null;
   const slowRegexes = [];
 
-  for (const modPath of modules) {
-    const rel = path.relative(REPO_ROOT, modPath).replaceAll(path.sep, "/");
-    const items = extractModuleRegexes(modPath);
-    const compiled = items.map((it) => ({ ...it, re: new RegExp(it.pattern) }));
+  const evalCompiledList = (rel, compiled) => {
     totalRegexes += compiled.length;
 
-    // 1. Hot-path sweep: 200 passes * 10 URLs = 2,000 URL evaluations against all module regexes
+    // 1. Hot-path sweep: warmup + 200 passes * 10 URLs = 2,000 URL evaluations against all regexes
+    for (let u = 0; u < HOT_URLS.length; u++) {
+      const url = HOT_URLS[u];
+      for (let r = 0; r < compiled.length; r++) compiled[r].re.test(url);
+    }
     const t0 = performance.now();
     for (let rep = 0; rep < 200; rep++) {
       for (let u = 0; u < HOT_URLS.length; u++) {
@@ -165,14 +205,21 @@ function benchRegexes() {
     }
     const hotMs = performance.now() - t0;
 
-    // 2. Adversarial backtracking probe (single worst-case call per regex)
+    // 2. Adversarial backtracking probe (warmup + median of 5 runs to eliminate cold-JIT jitter)
     let modWorstMs = 0;
     let modWorstLine = null;
+    const samples = new Array(5);
     for (const item of compiled) {
       for (const adv of ADVERSARIAL_URLS) {
-        const a0 = performance.now();
+        // Warmup regex engine on this pattern/input pair
         item.re.test(adv);
-        const dt = performance.now() - a0;
+        item.re.test(adv);
+        for (let k = 0; k < 5; k++) {
+          const a0 = performance.now();
+          item.re.test(adv);
+          samples[k] = performance.now() - a0;
+        }
+        const dt = median(samples);
         if (dt > modWorstMs) {
           modWorstMs = dt;
           modWorstLine = item.line;
@@ -194,6 +241,28 @@ function benchRegexes() {
       worstAdvMs: Number(modWorstMs.toFixed(4)),
       worstAdvLine: modWorstLine,
     });
+  };
+
+  for (const modPath of modules) {
+    const rel = path.relative(REPO_ROOT, modPath).replaceAll(path.sep, "/");
+    const items = extractModuleRegexes(modPath);
+    const compiled = items.map((it) => ({ ...it, re: new RegExp(it.pattern) }));
+    evalCompiledList(rel, compiled);
+  }
+
+  // Also check URL-REGEX rules in Surge-AdBlock-US.conf and sukka/non_ip/reject-url-regex.conf
+  const extraByFile = new Map();
+  for (const item of extractExtraRegexFiles()) {
+    try {
+      const re = new RegExp(item.pattern);
+      if (!extraByFile.has(item.rel)) extraByFile.set(item.rel, []);
+      extraByFile.get(item.rel).push({ ...item, re });
+    } catch {
+      // Skip PCRE-only patterns (e.g. inline (?i) in upstream Sukka ruleset)
+    }
+  }
+  for (const [rel, compiled] of extraByFile.entries()) {
+    evalCompiledList(rel, compiled);
   }
 
   return { totalModules: modules.length, totalRegexes, globalWorstMs: Number(globalWorstMs.toFixed(4)), globalWorstInfo, slowRegexes, perModule };
@@ -515,7 +584,53 @@ function benchScripts() {
     })),
   });
 
-  // 6. Synced / third-party bundle benchmarks (spot check key modules)
+  // 6. BiliBili lightweight JSON vs full bundle & WebMobile
+  const biliFeed = JSON.stringify({
+    code: 0,
+    data: {
+      items: Array.from({ length: 40 }, (_, i) => ({
+        card_type: i % 5 === 0 ? "cm_v2" : "small_cover_v2",
+        card_goto: i % 5 === 0 ? "ad_av" : "av",
+        title: `B站视频 ${i}`,
+      })),
+    },
+  });
+  results.push({
+    case: "bilibili/adblock.json.response.js (40 feed items)",
+    ...measureScript("scripts/bilibili/adblock.json.response.js", 60, () => ({
+      request: { url: "https://app.bilibili.com/x/v2/feed/index?idx=1", method: "GET", headers: {} },
+      response: { status: 200, headers: { "content-type": "application/json" }, body: biliFeed },
+      argument: 'Storage="Argument"&LogLevel="OFF"',
+    })),
+  });
+
+  const biliHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=1280"></head><body>${"<div>item</div>".repeat(300)}</body></html>`;
+  results.push({
+    case: "bilibili/web_mobile.js (HTML inject)",
+    ...measureScript("scripts/bilibili/web_mobile.js", 80, () => ({
+      request: { url: "https://www.bilibili.com/en", method: "GET", headers: {} },
+      response: { status: 200, headers: { "content-type": "text/html; charset=utf-8" }, body: biliHtml },
+      argument: "hideBanner=true&feedColumns=2&sameTabInPwa=true&hideAdsAndClutter=true",
+    })),
+  });
+
+  // 7. Apple News fast-skip (non-ANF image/JSON) & YouTube UMP lazy-AES passthrough
+  results.push({
+    case: "apple-news/AppleNewsBilingual.v4.js (non-ANF image skip)",
+    ...measureScript("scripts/apple-news/AppleNewsBilingual.v4.js", 60, () => ({
+      request: { url: "https://c.apple.news/AgEtest123", method: "GET", headers: {} },
+      response: { status: 200, headers: { "content-type": "image/jpeg" }, body: new Uint8Array([0xff, 0xd8, 0xff, 0xe0]) },
+    })),
+  });
+  results.push({
+    case: "youtube/ump.js (lazy-AES empty skip)",
+    ...measureScript("scripts/youtube/ump.js", 40, () => ({
+      request: { url: "https://rr1---sn-test.googlevideo.com/initplayback?cpn=abc&rn=1", method: "GET", headers: {} },
+      response: { status: 200, headers: {}, body: new Uint8Array(0) },
+    })),
+  });
+
+  // 8. Synced / third-party & debug benchmarks
   results.push({
     case: "youtube/request.js (ad_break)",
     ...measureScript("scripts/youtube/request.js", 60, () => ({
@@ -552,6 +667,15 @@ function benchScripts() {
     ...measureScript("scripts/1688/1688.js", 40, () => ({
       request: { url: "https://acs.m.taobao.com/gw/mtop.alibaba.cbu.app.homepage.startup/1.0/", method: "GET", headers: {} },
       response: { status: 200, headers: {}, body: s1688Body },
+    })),
+  });
+
+  results.push({
+    case: `debug/ad_locator.js (clean ${Math.round(redditCleanBody.length / 1024)}KB skip)`,
+    ...measureScript("scripts/debug/ad_locator.js", 60, () => ({
+      request: { url: "https://debug.example.invalid/v1/feed", method: "GET", headers: {} },
+      response: { status: 200, headers: { "content-type": "application/json" }, body: redditCleanBody },
+      argument: "keywords=广告,推广,赞助&maxHits=10&logUnmatched=false",
     })),
   });
 
@@ -636,8 +760,8 @@ function main() {
   const jq = benchJq();
   const report = { timestamp: new Date().toISOString(), regex, scripts, jq };
 
-  console.log(`=== 1. Regex Evaluation & ReDoS Audit (All ${regex.totalModules} Modules) ===`);
-  console.log(`Modules: ${regex.totalModules} | Total regexes: ${regex.totalRegexes} | Global worst adversarial match: ${regex.globalWorstMs} ms`);
+  console.log(`=== 1. Regex Evaluation & ReDoS Audit (All ${regex.totalModules} Modules + Config/Ruleset URL-REGEX) ===`);
+  console.log(`Modules: ${regex.totalModules} | Total regexes: ${regex.totalRegexes} | Global worst adversarial match (median/5): ${regex.globalWorstMs} ms`);
   if (regex.globalWorstInfo) {
     console.log(`  Worst: ${regex.globalWorstInfo.module}:L${regex.globalWorstInfo.line} (${regex.globalWorstInfo.ms.toFixed(4)} ms) :: ${regex.globalWorstInfo.pattern}`);
   }
@@ -645,7 +769,7 @@ function main() {
   for (const s of regex.slowRegexes.slice(0, 15)) {
     console.log(`    - ${s.module}:L${s.line}: ${s.ms} ms :: ${s.pattern}`);
   }
-  console.log("\n  Top 6 modules by 2,000-URL hot sweep time:");
+  console.log("\n  Top 6 files by 2,000-URL hot sweep time:");
   for (const m of [...regex.perModule].sort((a, b) => b.hot2000UrlsMs - a.hot2000UrlsMs).slice(0, 6)) {
     console.log(`    - ${m.module} (${m.regexCount} regexes): hot=${m.hot2000UrlsMs} ms, worstAdv=${m.worstAdvMs} ms`);
   }

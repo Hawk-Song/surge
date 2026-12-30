@@ -184,6 +184,51 @@
       "max_drop_ratio": 0.35
     },
     {
+      "id": "derived-ios-anti-ad",
+      "type": "domainset",
+      "sync": false,
+      "upstream": "derived",
+      "local_path": "rules/derived/ios_anti_ad.conf",
+      "min_lines": 20000,
+      "max_drop_ratio": 0.45
+    },
+    {
+      "id": "derived-ios-privacy",
+      "type": "domainset",
+      "sync": false,
+      "upstream": "derived",
+      "local_path": "rules/derived/ios_privacy.conf",
+      "min_lines": 100,
+      "max_drop_ratio": 0.5
+    },
+    {
+      "id": "derived-mac-reject-phishing",
+      "type": "domainset",
+      "sync": false,
+      "upstream": "derived",
+      "local_path": "rules/derived/mac_reject_phishing.conf",
+      "min_lines": 20000,
+      "max_drop_ratio": 0.45
+    },
+    {
+      "id": "derived-mac-reject-extra",
+      "type": "domainset",
+      "sync": false,
+      "upstream": "derived",
+      "local_path": "rules/derived/mac_reject_extra.conf",
+      "min_lines": 50000,
+      "max_drop_ratio": 0.45
+    },
+    {
+      "id": "derived-mac-advertising",
+      "type": "domainset",
+      "sync": false,
+      "upstream": "derived",
+      "local_path": "rules/derived/mac_advertising.conf",
+      "min_lines": 30000,
+      "max_drop_ratio": 0.45
+    },
+    {
       "id": "sukka-mitm-hostnames",
       "type": "sgmodule",
       "upstream": "https://ruleset.skk.moe/Modules/sukka_mitm_hostnames.sgmodule",
@@ -207,6 +252,7 @@
           "Rule",
           "URL Rewrite",
           "Header Rewrite",
+          "Map Local",
           "Script",
           "MITM"
         ],
@@ -321,8 +367,8 @@
     {
       "id": "youtube-ump-js",
       "type": "script_js",
-      "sync": true,
-      "upstream": "https://raw.githubusercontent.com/gholts/surge/main/scripts/youtube/ump.js",
+      "sync": false,
+      "upstream": "local",
       "local_path": "scripts/youtube/ump.js",
       "policy": {
         "max_bytes": 300000,
@@ -363,18 +409,9 @@
     {
       "id": "apple-news-bilingual-module",
       "type": "sgmodule",
-      "sync": true,
-      "upstream": "https://raw.githubusercontent.com/Hey-sayiwanna/Surge-Modules/main/AppleNews/AppleNewsBilingual.sgmodule",
+      "sync": false,
+      "upstream": "local",
       "local_path": "modules/app/AppleNewsBilingual.sgmodule",
-      "rewrites": [
-        {
-          "from": "https://raw.githubusercontent.com/Hey-sayiwanna/Surge-Modules/main/AppleNews/AppleNewsBilingual.v4.js",
-          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/apple-news/AppleNewsBilingual.v4.js"
-        }
-      ],
-      "sanitizers": [
-        "modernize_sgmodule_surge6"
-      ],
       "policy": {
         "allowed_sections": [
           "Rule",
@@ -399,8 +436,8 @@
     {
       "id": "apple-news-bilingual-js",
       "type": "script_js",
-      "sync": true,
-      "upstream": "https://raw.githubusercontent.com/Hey-sayiwanna/Surge-Modules/main/AppleNews/AppleNewsBilingual.v4.js",
+      "sync": false,
+      "upstream": "local",
       "local_path": "scripts/apple-news/AppleNewsBilingual.v4.js",
       "policy": {
         "max_bytes": 200000,
@@ -418,8 +455,8 @@
         "max_api_counts": {
           "$httpClient": 3,
           "$task.fetch": 2,
-          "$persistentStore": 6,
-          "$prefs": 6,
+          "$persistentStore": 8,
+          "$prefs": 8,
           "$notification": 0,
           "$notify": 0,
           "$environment": 0,
@@ -433,22 +470,9 @@
     {
       "id": "1688-module",
       "type": "sgmodule",
-      "sync": true,
-      "upstream": "https://raw.githubusercontent.com/xingjiu29/1688/refs/heads/main/1688.sgmodule",
+      "sync": false,
+      "upstream": "local",
       "local_path": "modules/app/1688.sgmodule",
-      "rewrites": [
-        {
-          "from": "https://raw.githubusercontent.com/xingjiu29/1688/refs/heads/main/1688.js",
-          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/1688/1688.js"
-        },
-        {
-          "from": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/19/68/a0/1968a03a-9968-6dc9-28e0-b647a836e81b/AppIcon-0-0-1x_U007emarketing-0-6-0-sRGB-85-220.png/512x512bb.jpg",
-          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/1688.jpg"
-        }
-      ],
-      "sanitizers": [
-        "modernize_sgmodule_surge6"
-      ],
       "policy": {
         "allowed_sections": [
           "Rule",
@@ -459,7 +483,7 @@
         ],
         "require_mitm_append": true,
         "allowed_mitm_hostnames": [
-          "*.gds.alibabadns.com",
+          "acs.m.taobao.com.gds.alibabadns.com",
           "acs.m.taobao.com",
           "amdc.m.taobao.com"
         ],
@@ -480,8 +504,8 @@
     {
       "id": "1688-js",
       "type": "script_js",
-      "sync": true,
-      "upstream": "https://raw.githubusercontent.com/xingjiu29/1688/refs/heads/main/1688.js",
+      "sync": false,
+      "upstream": "local",
       "local_path": "scripts/1688/1688.js",
       "policy": {
         "max_bytes": 120000,
@@ -517,22 +541,9 @@
     {
       "id": "zhihu-module",
       "type": "sgmodule",
-      "sync": true,
-      "upstream": "https://raw.githubusercontent.com/xingjiu29/Zhihu/refs/heads/main/Zhihu.sgmodule",
+      "sync": false,
+      "upstream": "local",
       "local_path": "modules/app/Zhihu.sgmodule",
-      "rewrites": [
-        {
-          "from": "https://raw.githubusercontent.com/xingjiu29/Zhihu/refs/heads/main/Zhihu.js",
-          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/zhihu/Zhihu.js"
-        },
-        {
-          "from": "https://raw.githubusercontent.com/xingjiu29/Zhihu/main/Zhihu.png",
-          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Zhihu.png"
-        }
-      ],
-      "sanitizers": [
-        "modernize_sgmodule_surge6"
-      ],
       "policy": {
         "allowed_sections": [
           "Rule",
@@ -565,8 +576,8 @@
     {
       "id": "zhihu-js",
       "type": "script_js",
-      "sync": true,
-      "upstream": "https://raw.githubusercontent.com/xingjiu29/Zhihu/refs/heads/main/Zhihu.js",
+      "sync": false,
+      "upstream": "local",
       "local_path": "scripts/zhihu/Zhihu.js",
       "policy": {
         "max_bytes": 180000,
@@ -605,7 +616,7 @@
       "local_path": "assets/icons/Zhihu.png",
       "policy": {
         "format": "png",
-        "max_bytes": 5500000
+        "max_bytes": 500000
       }
     },
     {
@@ -708,15 +719,9 @@
     {
       "id": "fanqie-novel-module",
       "type": "sgmodule",
-      "sync": true,
-      "upstream": "https://raw.githubusercontent.com/QingRex/LoonKissSurge/refs/heads/main/Surge/Beta/番茄小说去广告.beta.sgmodule",
+      "sync": false,
+      "upstream": "local",
       "local_path": "modules/app/FanqieNovel.sgmodule",
-      "rewrites": [
-        {
-          "from": "https://raw.githubusercontent.com/luestr/IconResource/main/App_icon/120px/DragonRead.png",
-          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/DragonRead.png"
-        }
-      ],
       "policy": {
         "allowed_sections": [
           "Rule"
@@ -767,6 +772,7 @@
         "allowed_pattern_domains": [
           "pan.baidu.com",
           "diskapi.baidu.com",
+          "(?:pan|diskapi).baidu.com",
           "afd.baidu.com",
           "ndstatic.cdn.bcebos.com",
           "staticsns.cdn.bcebos.com",
@@ -789,42 +795,9 @@
     {
       "id": "weibo-module",
       "type": "sgmodule",
-      "sync": true,
-      "upstream": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Surge/module/split/partW/WeiBo.sgmodule",
+      "sync": false,
+      "upstream": "local",
       "local_path": "modules/app/Weibo.sgmodule",
-      "rewrites": [
-        {
-          "from": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/icons/apps/Weibo-00.png",
-          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Weibo.png"
-        },
-        {
-          "from": "https://github.com/fmz200/wool_scripts/raw/main/Surge/module/split/partW/WeiBo.sgmodule",
-          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Weibo.sgmodule"
-        },
-        {
-          "from": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Scripts/weibo/weibo_ads.js",
-          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js"
-        },
-        {
-          "from": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Scripts/weibo/weibo_main.js",
-          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_main.js"
-        },
-        {
-          "from": "https://github.com/fmz200/wool_scripts/raw/main/Scripts/weibo/weibo_vip.js",
-          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_vip.js"
-        },
-        {
-          "from": "https://raw.githubusercontent.com/zmqcherish/proxy-script/main/weibo_launch.js",
-          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_launch.js"
-        },
-        {
-          "from": "https://raw.githubusercontent.com/zmqcherish/proxy-script/main/weibo_main.js",
-          "to": "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/zmq_weibo_main.js"
-        }
-      ],
-      "sanitizers": [
-        "modernize_sgmodule_surge6"
-      ],
       "policy": {
         "allowed_sections": [
           "Rule",
@@ -836,9 +809,18 @@
         ],
         "require_mitm_append": true,
         "allowed_mitm_hostnames": [
-          "*.weibo.cn",
-          "*.weibo.com",
-          "weibo.com"
+          "api.weibo.cn",
+          "mapi.weibo.cn",
+          "api.weibo.com",
+          "mapi.weibo.com",
+          "api-cloudim.api.weibo.com",
+          "weibointl.api.weibo.cn",
+          "weibointl.api.weibo.com",
+          "bootrealtime.uve.weibo.com",
+          "card.weibo.com",
+          "weibo.com",
+          "new.vip.weibo.cn",
+          "new.vip.weibo.com"
         ],
         "allowed_script_types": [
           "http-response"
@@ -846,9 +828,7 @@
         "allowed_script_paths": [
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_ads.js",
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_main.js",
-          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_vip.js",
-          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_launch.js",
-          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/zmq_weibo_main.js"
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/weibo/weibo_vip.js"
         ],
         "allowed_icon_urls": [
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Weibo.png"
@@ -863,12 +843,9 @@
     {
       "id": "weibo-ads-js",
       "type": "script_js",
-      "sync": true,
-      "upstream": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Scripts/weibo/weibo_ads.js",
+      "sync": false,
+      "upstream": "local",
       "local_path": "scripts/weibo/weibo_ads.js",
-      "sanitizers": [
-        "harden_json_response_failopen"
-      ],
       "policy": {
         "max_bytes": 60000,
         "max_growth_bytes": 30000,
@@ -892,14 +869,9 @@
     {
       "id": "weibo-main-js",
       "type": "script_js",
-      "sync": true,
-      "upstream": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Scripts/weibo/weibo_main.js",
+      "sync": false,
+      "upstream": "local",
       "local_path": "scripts/weibo/weibo_main.js",
-      "sanitizers": [
-        "strip_chavy_env",
-        "replace_weibo_eval_dispatch",
-        "harden_json_response_failopen"
-      ],
       "policy": {
         "max_bytes": 80000,
         "max_growth_bytes": 40000,
@@ -927,12 +899,9 @@
     {
       "id": "weibo-vip-js",
       "type": "script_js",
-      "sync": true,
-      "upstream": "https://raw.githubusercontent.com/fmz200/wool_scripts/main/Scripts/weibo/weibo_vip.js",
+      "sync": false,
+      "upstream": "local",
       "local_path": "scripts/weibo/weibo_vip.js",
-      "sanitizers": [
-        "harden_json_response_failopen"
-      ],
       "policy": {
         "max_bytes": 10000,
         "max_growth_bytes": 5000,
@@ -948,67 +917,6 @@
           "$task.fetch": 0,
           "$persistentStore": 0,
           "$prefs": 0,
-          "$notification": 0,
-          "$notify": 0,
-          "$environment": 0,
-          "$httpAPI": 0,
-          "fromCharCode": 0,
-          "fetch_call_outside_method_def": 0,
-          "redirect_done_url": 0
-        }
-      }
-    },
-    {
-      "id": "weibo-launch-js",
-      "type": "script_js",
-      "sync": true,
-      "upstream": "https://raw.githubusercontent.com/zmqcherish/proxy-script/main/weibo_launch.js",
-      "local_path": "scripts/weibo/weibo_launch.js",
-      "policy": {
-        "max_bytes": 15000,
-        "max_growth_bytes": 10000,
-        "allowed_urls": [],
-        "allowed_domains": [],
-        "max_api_counts": {
-          "$httpClient": 0,
-          "$task.fetch": 0,
-          "$persistentStore": 0,
-          "$prefs": 0,
-          "$notification": 0,
-          "$notify": 0,
-          "$environment": 0,
-          "$httpAPI": 0,
-          "fromCharCode": 0,
-          "fetch_call_outside_method_def": 0,
-          "redirect_done_url": 0
-        }
-      }
-    },
-    {
-      "id": "zmq-weibo-main-js",
-      "type": "script_js",
-      "sync": true,
-      "upstream": "https://raw.githubusercontent.com/zmqcherish/proxy-script/main/weibo_main.js",
-      "local_path": "scripts/weibo/zmq_weibo_main.js",
-      "sanitizers": [
-        "strip_chavy_env",
-        "replace_weibo_eval_dispatch",
-        "harden_json_response_failopen"
-      ],
-      "policy": {
-        "max_bytes": 80000,
-        "max_growth_bytes": 40000,
-        "allowed_urls": [
-          "https://h5.sinaimg.cn/upload/1007/25/2018/05/03/timeline_icon_ad_delete.png"
-        ],
-        "allowed_domains": [
-          "h5.sinaimg.cn"
-        ],
-        "max_api_counts": {
-          "$httpClient": 0,
-          "$task.fetch": 0,
-          "$persistentStore": 4,
-          "$prefs": 4,
           "$notification": 0,
           "$notify": 0,
           "$environment": 0,
@@ -1304,7 +1212,8 @@
         ],
         "allowed_script_paths": [
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/bilibili/adblock.request.js",
-          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/bilibili/adblock.response.js"
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/bilibili/adblock.response.js",
+          "https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/bilibili/adblock.json.response.js"
         ],
         "allowed_icon_urls": [
           "https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/BiliBili.ADBlock.png"
@@ -1314,6 +1223,50 @@
           "qianwen.com",
           "solar-engine.com"
         ]
+      }
+    },
+    {
+      "id": "bilibili-adblock-json-response-js",
+      "type": "script_js",
+      "sync": false,
+      "upstream": "local",
+      "local_path": "scripts/bilibili/adblock.json.response.js",
+      "policy": {
+        "max_bytes": 40000,
+        "max_growth_bytes": 16000,
+        "allowed_urls": [
+          "https://www.bilibili.com",
+          "http://proxy-tf-all-ws.bilivideo.com/"
+        ],
+        "allowed_domains": [
+          "akamaized.net",
+          "api.biliapi.net",
+          "api.bilibili.com",
+          "api.live.biliapi.net",
+          "api.live.bilibili.com",
+          "app.biliapi.com",
+          "app.biliapi.net",
+          "app.bilibili.com",
+          "bilivideo.cn",
+          "bilivideo.com",
+          "bilivideo.net",
+          "cm.bilibili.com",
+          "mountaintoys.cn",
+          "www.bilibili.com"
+        ],
+        "max_api_counts": {
+          "$httpClient": 3,
+          "$task.fetch": 0,
+          "$persistentStore": 6,
+          "$prefs": 2,
+          "$notification": 0,
+          "$notify": 0,
+          "$environment": 0,
+          "$httpAPI": 0,
+          "fromCharCode": 0,
+          "fetch_call_outside_method_def": 0,
+          "redirect_done_url": 0
+        }
       }
     },
     {
@@ -2621,7 +2574,8 @@
           "www.bilibili.com",
           "search.bilibili.com",
           "space.bilibili.com",
-          "t.bilibili.com"
+          "t.bilibili.com",
+          "(?:www|search|space|t).bilibili.com"
         ]
       }
     },

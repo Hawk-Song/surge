@@ -700,10 +700,12 @@ ${filters(["综合排序", "销量", "最新"])}
       const image = document.createElement("img");
       image.alt = "";
       image.loading = "lazy";
+      image.decoding = "async";
       image.onerror = () => image.replaceWith(fallback);
       image.src = url;
       container.appendChild(image);
     }
+    const itemMap = new Map();
     function mark(button) {
       const id = Number(button.dataset.id);
       button.setAttribute("aria-current", id === currentId);
@@ -758,6 +760,12 @@ ${filters(["综合排序", "销量", "最新"])}
     byId("modes").querySelectorAll("button").forEach(button => {
       button.onclick = () => { if (!saving) { pendingMode = button.dataset.mode; showModes(["light", "dark"]); } };
     });
+    grid.onclick = event => {
+      const btn = event.target && event.target.closest ? event.target.closest("button.item") : null;
+      if (!btn || !grid.contains(btn)) return;
+      const item = itemMap.get(Number(btn.dataset.id));
+      if (item) choose(item);
+    };
     reset.disabled = !currentId;
     reset.onclick = () => choose({ item_id: 0, name: "默认皮肤" });
     cancel.onclick = () => choose(null);
@@ -788,7 +796,7 @@ ${filters(["综合排序", "销量", "最新"])}
         if (saved) choose(null);
       }
     };
-    function render(item) {
+    function buildCard(item) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "item";
@@ -796,10 +804,11 @@ ${filters(["综合排序", "销量", "最新"])}
       button.innerHTML = '<span class="cover"></span><span class="caption"><span class="clip"></span></span>';
       cover(button.firstElementChild, item.cover);
       button.querySelector(".clip").textContent = item.name;
-      button.onclick = () => choose(item);
       mark(button);
-      grid.appendChild(button);
+      return button;
     }
+    const tailEl = byId("tail");
+    let tailVisible = false;
     async function load() {
       const state = query;
       if (state.loading || state.done) return;
@@ -815,16 +824,19 @@ ${filters(["综合排序", "销量", "最新"])}
         if (state !== query) return;
         if (!result.ok || !Array.isArray(result.items)) throw new Error();
         const before = state.ids.size;
+        const frag = document.createDocumentFragment();
         for (const item of result.items) {
           item.item_id = Number(item.item_id);
           if (!item.item_id || state.ids.has(item.item_id)) continue;
           state.ids.add(item.item_id);
-          render(item);
+          itemMap.set(item.item_id, item);
+          frag.appendChild(buildCard(item));
         }
+        if (frag.childNodes.length) grid.appendChild(frag);
         if (state.keyword) { state.page++; state.done = state.ids.size === before; }
         else { state.anchors.add(state.anchor); state.anchor = result.anchor_id; state.done = !result.has_more || !state.anchor || state.anchors.has(state.anchor); }
         statusText.textContent = state.done ? (state.ids.size ? "已经到底了" : state.keyword ? "没有找到相关套装" : "暂无套装") : "";
-        requestAnimationFrame(checkBottom);
+        if (tailVisible && !state.done) requestAnimationFrame(load);
       } catch {
         if (state !== query) return;
         statusText.textContent = "加载失败";
@@ -834,10 +846,11 @@ ${filters(["综合排序", "销量", "最新"])}
       }
     }
     function checkBottom() {
-      if (!query.loading && !query.done && retry.hidden && byId("tail").getBoundingClientRect().top < window.innerHeight + 200) load();
+      if (!query.loading && !query.done && retry.hidden && tailEl.getBoundingClientRect().top < window.innerHeight + 200) load();
     }
     function restart(value, group, order) {
       query = { keyword: value, group, sort: order, page: 1, anchor: "", anchors: new Set(), ids: new Set(), loading: false, done: false };
+      itemMap.clear();
       grid.textContent = "";
       for (const button of categories.children) button.setAttribute("aria-pressed", !value && button.value === group);
       for (const button of sort.children) button.setAttribute("aria-pressed", !value && button.value === order);
@@ -862,8 +875,16 @@ ${filters(["综合排序", "销量", "最新"])}
       }
     }
     retry.onclick = load;
-    window.addEventListener("scroll", checkBottom, { passive: true });
-    window.addEventListener("resize", checkBottom);
+    if (typeof IntersectionObserver === "function") {
+      const io = new IntersectionObserver(entries => {
+        tailVisible = entries.some(e => e.isIntersecting);
+        if (tailVisible && !query.loading && !query.done && retry.hidden) load();
+      }, { rootMargin: "200px" });
+      io.observe(tailEl);
+    } else {
+      window.addEventListener("scroll", checkBottom, { passive: true });
+      window.addEventListener("resize", checkBottom);
+    }
     restart("", "0", "0");
   </script>
 </body>

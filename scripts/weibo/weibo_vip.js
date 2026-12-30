@@ -32,17 +32,20 @@
  * ^https?://new\.vip\.weibo\.cn/aj/appicon/list url script-response-body https://github.com/fmz200/wool_scripts/raw/main/Scripts/weibo/weibo_vip.js
  */
 
-let body = $response.body;
-let obj = JSON.parse(body);
-
-if (obj.data?.list) {
-  obj.data.list.forEach(function (item) {
-    item.cardType = "2";
-    item.tag = "";
-  });
+const obj = JSON.parse($response.body);
+const list = obj && obj.data && obj.data.list;
+if (!Array.isArray(list) || list.length === 0) {
+  $done({});
+} else {
+  let changed = false;
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i];
+    if (!item || typeof item !== "object") continue;
+    if (item.cardType !== "2") { item.cardType = "2"; changed = true; }
+    if (item.tag !== "") { item.tag = ""; changed = true; }
+  }
+  $done(changed ? { body: JSON.stringify(obj) } : {});
 }
-
-$done({body: JSON.stringify(obj)});
 
   } catch (_) {
     if (typeof $done === "function") $done({});

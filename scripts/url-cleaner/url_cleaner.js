@@ -15,223 +15,126 @@
 (() => {
   "use strict";
 
-  const GLOBAL_TRACKING_EXACT = new Set([
-    "utm_source",
-    "utm_medium",
-    "utm_campaign",
-    "utm_term",
-    "utm_content",
-    "utm_id",
-    "utm_cid",
-    "utm_reader",
-    "utm_name",
-    "utm_social",
-    "utm_social-type",
-    "fbclid",
-    "gclid",
-    "gclsrc",
-    "dclid",
-    "gbraid",
-    "wbraid",
-    "msclkid",
-    "yclid",
-    "mc_cid",
-    "mc_eid",
-    "igshid",
-    "igsh",
-    "_hsenc",
-    "_hsmi",
-    "hsctatracking",
-    "mkt_tok",
-    "vero_id",
-    "oly_anon_id",
-    "oly_enc_id",
-    "rb_clickid",
-    "s_cid",
-    "twclid",
-    "ttclid",
-    "li_fat_id",
-    "spm",
-    "scm",
-  ]);
+  let _globalTrackingSet = null;
+  function getGlobalTrackingSet() {
+    if (!_globalTrackingSet) {
+      _globalTrackingSet = new Set([
+        "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
+        "utm_id", "utm_cid", "utm_reader", "utm_name", "utm_social", "utm_social-type",
+        "fbclid", "gclid", "gclsrc", "dclid", "gbraid", "wbraid", "msclkid", "yclid",
+        "mc_cid", "mc_eid", "igshid", "igsh", "_hsenc", "_hsmi", "hsctatracking",
+        "mkt_tok", "vero_id", "oly_anon_id", "oly_enc_id", "rb_clickid", "s_cid",
+        "twclid", "ttclid", "li_fat_id", "spm", "scm",
+      ]);
+    }
+    return _globalTrackingSet;
+  }
 
-  // Pre-indexed O(1) map of interstitial redirect endpoints -> rule
-  const INTERSTITIAL_BY_HOST = new Map([
-    ["link.zhihu.com", { pathPrefix: "/", params: ["target"] }],
-    ["link.juejin.cn", { pathPrefix: "/", params: ["target"] }],
-    ["link.csdn.net", { pathPrefix: "/", params: ["target"] }],
-    ["www.jianshu.com", { pathPrefix: "/go-wild", params: ["url"] }],
-    ["www.douban.com", { pathPrefix: "/link2/", params: ["url"] }],
-    ["sspai.com", { pathPrefix: "/link", params: ["target"] }],
-    ["www.oschina.net", { pathPrefix: "/action/GoToLink", params: ["url"] }],
-    ["www.yuque.com", { pathPrefix: "/r/goto", params: ["url"] }],
-    ["gitee.com", { pathPrefix: "/link", params: ["target"] }],
-    ["weibo.cn", { pathPrefix: "/sinaurl", params: ["u", "toasturl", "url"] }],
-    ["c.pc.qq.com", { pathPrefix: "/", params: ["pfurl", "url"] }],
-    ["docs.qq.com", { pathPrefix: "/scenario/link.html", params: ["url", "u"] }],
-    [
-      "weixin110.qq.com",
-      { pathPrefix: "/cgi-bin/mmspamsupport-bin/newredirectconfirmcgi", params: ["url"] },
-    ],
-    ["www.youtube.com", { pathPrefix: "/redirect", params: ["q"] }],
-    ["out.reddit.com", { pathPrefix: "/", params: ["url"] }],
-    ["steamcommunity.com", { pathPrefix: "/linkfilter/", params: ["u", "url"] }],
-    ["l.facebook.com", { pathPrefix: "/l.php", params: ["u"] }],
-    ["lm.facebook.com", { pathPrefix: "/l.php", params: ["u"] }],
-    ["l.instagram.com", { pathPrefix: "/", params: ["u"] }],
-  ]);
+  // O(1) plain-object lookup of interstitial redirect endpoints -> rule (zero Map allocation per cold run)
+  const INTERSTITIAL_BY_HOST = {
+    "link.zhihu.com": { pathPrefix: "/", params: ["target"] },
+    "link.juejin.cn": { pathPrefix: "/", params: ["target"] },
+    "link.csdn.net": { pathPrefix: "/", params: ["target"] },
+    "www.jianshu.com": { pathPrefix: "/go-wild", params: ["url"] },
+    "www.douban.com": { pathPrefix: "/link2/", params: ["url"] },
+    "sspai.com": { pathPrefix: "/link", params: ["target"] },
+    "www.oschina.net": { pathPrefix: "/action/GoToLink", params: ["url"] },
+    "www.yuque.com": { pathPrefix: "/r/goto", params: ["url"] },
+    "gitee.com": { pathPrefix: "/link", params: ["target"] },
+    "weibo.cn": { pathPrefix: "/sinaurl", params: ["u", "toasturl", "url"] },
+    "c.pc.qq.com": { pathPrefix: "/", params: ["pfurl", "url"] },
+    "docs.qq.com": { pathPrefix: "/scenario/link.html", params: ["url", "u"] },
+    "weixin110.qq.com": {
+      pathPrefix: "/cgi-bin/mmspamsupport-bin/newredirectconfirmcgi",
+      params: ["url"],
+    },
+    "www.youtube.com": { pathPrefix: "/redirect", params: ["q"] },
+    "out.reddit.com": { pathPrefix: "/", params: ["url"] },
+    "steamcommunity.com": { pathPrefix: "/linkfilter/", params: ["u", "url"] },
+    "l.facebook.com": { pathPrefix: "/l.php", params: ["u"] },
+    "lm.facebook.com": { pathPrefix: "/l.php", params: ["u"] },
+    "l.instagram.com": { pathPrefix: "/", params: ["u"] },
+  };
 
-  // Shared pre-built Sets per host family (zero Set allocation per request)
-  const BILIBILI_SET = new Set([
-    "spm_id_from",
-    "from_source",
-    "msource",
-    "bsource",
-    "seid",
-    "vd_source",
-    "share_source",
-    "share_medium",
-    "share_plat",
-    "share_session_id",
-    "share_tag",
-    "share_times",
-    "share_from",
-    "bbid",
-    "ts",
-    "unique_k",
-    "buvid",
-    "up_id",
-    "plat_id",
-    "is_story_h5",
-    "from_spmid",
-    "live_from",
-    "vt",
-    "refer_from",
-    "bilifrom",
-    "extra_h5_info",
-    "sourcefrom",
-    "trackid",
-  ]);
-  const YOUTUBE_SET = new Set([
-    "si",
-    "pp",
-    "feature",
-    "attr_tag",
-    "embeds_referring_euri",
-    "source_ve_path",
-  ]);
-  const X_SET = new Set(["s", "t", "ref_src", "ref_url", "cxt", "cn"]);
-  const ZHIHU_SET = new Set([
-    "utm_psn",
-    "utm_oi",
-    "utm_division",
-    "share_code",
-    "hybrid_search_source",
-    "hybrid_search_extra",
-    "search_source",
-    "hb_pro",
-    "s_r",
-    "writerid",
-  ]);
-  const REDDIT_SET = new Set([
-    "share_id",
-    "rdt",
-    "ref",
-    "ref_source",
-    "ref_campaign",
-    "correlation_id",
-    "chainedposts",
-  ]);
-
-  // Host-specific high-confidence tracking parameters (strictly preserving functional & cashback/token params)
-  const HOST_TRACKING_SETS = new Map([
-    ["www.bilibili.com", BILIBILI_SET],
-    ["m.bilibili.com", BILIBILI_SET],
-    ["www.youtube.com", YOUTUBE_SET],
-    ["m.youtube.com", YOUTUBE_SET],
-    ["youtu.be", new Set(["si", "feature"])],
-    ["x.com", X_SET],
-    ["mobile.x.com", X_SET],
-    ["twitter.com", X_SET],
-    ["www.zhihu.com", ZHIHU_SET],
-    ["zhuanlan.zhihu.com", ZHIHU_SET],
-    // Preserve xsec_token and xsec_source on Xiaohongshu (required to open shared notes!)
-    [
-      "www.xiaohongshu.com",
-      new Set([
-        "xhsshare",
-        "appuid",
-        "apptime",
-        "share_id",
-        "share_channel",
-        "share_from_user_hidden",
-        "author_share",
-        "shareredid",
-      ]),
-    ],
-    // Preserve th, psc, k, node, rh, page and affiliate/cashback params (tag, ascsubtag, linkCode) on Amazon
-    [
-      "www.amazon.com",
-      new Set([
-        "qid",
-        "sr",
-        "sprefix",
-        "crid",
-        "dib",
-        "dib_tag",
-        "pd_rd_w",
-        "pd_rd_r",
-        "pd_rd_wg",
-        "pf_rd_p",
-        "pf_rd_r",
-        "pf_rd_s",
-        "pf_rd_t",
-        "pf_rd_i",
-        "pf_rd_m",
-        "content-id",
-        "ref_",
-        "hvadid",
-        "hvdev",
-        "hvlocphy",
-        "hvnetw",
-        "hvqmt",
-        "hvrand",
-        "hvtargid",
-        "hydadcr",
-        "mcid",
-      ]),
-    ],
-    ["www.reddit.com", REDDIT_SET],
-    ["old.reddit.com", REDDIT_SET],
-    ["www.instagram.com", new Set(["igsh", "igshid"])],
-    [
-      "www.tiktok.com",
-      new Set([
-        "is_from_webapp",
-        "sender_device",
-        "sender_web_id",
-        "web_id",
-        "_r",
-        "_t",
-        "checksum",
-        "sec_uid",
-        "sec_user_id",
-        "share_app_id",
-        "share_author_id",
-        "share_item_id",
-        "share_link_id",
-        "sharer_language",
-        "social_sharing",
-        "tt_from",
-        "u_code",
-        "ug_btm",
-        "user_id",
-      ]),
-    ],
-    ["open.spotify.com", new Set(["si", "nd", "dlsi"])],
-    ["medium.com", new Set(["source", "gi"])],
-    ["substack.com", new Set(["r", "triedredirect", "isfreemail"])],
-  ]);
+  // Lazily construct ONLY the tracking Set for the requested host (avoids building 13 Sets per Surge invocation)
+  const _hostSetCache = Object.create(null);
+  function getHostTrackingSet(host) {
+    if (host in _hostSetCache) return _hostSetCache[host];
+    let s = null;
+    switch (host) {
+      case "www.bilibili.com":
+      case "m.bilibili.com":
+        s = new Set([
+          "spm_id_from", "from_source", "msource", "bsource", "seid", "vd_source",
+          "share_source", "share_medium", "share_plat", "share_session_id", "share_tag",
+          "share_times", "share_from", "bbid", "ts", "unique_k", "buvid", "up_id",
+          "plat_id", "is_story_h5", "from_spmid", "live_from", "vt", "refer_from",
+          "bilifrom", "extra_h5_info", "sourcefrom", "trackid",
+        ]);
+        break;
+      case "www.youtube.com":
+      case "m.youtube.com":
+        s = new Set(["si", "pp", "feature", "attr_tag", "embeds_referring_euri", "source_ve_path"]);
+        break;
+      case "youtu.be":
+        s = new Set(["si", "feature"]);
+        break;
+      case "x.com":
+      case "mobile.x.com":
+      case "twitter.com":
+        s = new Set(["s", "t", "ref_src", "ref_url", "cxt", "cn"]);
+        break;
+      case "www.zhihu.com":
+      case "zhuanlan.zhihu.com":
+        s = new Set([
+          "utm_psn", "utm_oi", "utm_division", "share_code", "hybrid_search_source",
+          "hybrid_search_extra", "search_source", "hb_pro", "s_r", "writerid",
+        ]);
+        break;
+      case "www.xiaohongshu.com":
+        // Preserve xsec_token and xsec_source on Xiaohongshu (required to open shared notes!)
+        s = new Set([
+          "xhsshare", "appuid", "apptime", "share_id", "share_channel",
+          "share_from_user_hidden", "author_share", "shareredid",
+        ]);
+        break;
+      case "www.amazon.com":
+        // Preserve th, psc, k, node, rh, page and affiliate/cashback params (tag, ascsubtag, linkCode) on Amazon
+        s = new Set([
+          "qid", "sr", "sprefix", "crid", "dib", "dib_tag", "pd_rd_w", "pd_rd_r",
+          "pd_rd_wg", "pf_rd_p", "pf_rd_r", "pf_rd_s", "pf_rd_t", "pf_rd_i", "pf_rd_m",
+          "content-id", "ref_", "hvadid", "hvdev", "hvlocphy", "hvnetw", "hvqmt",
+          "hvrand", "hvtargid", "hydadcr", "mcid",
+        ]);
+        break;
+      case "www.reddit.com":
+      case "old.reddit.com":
+        s = new Set(["share_id", "rdt", "ref", "ref_source", "ref_campaign", "correlation_id", "chainedposts"]);
+        break;
+      case "www.instagram.com":
+        s = new Set(["igsh", "igshid"]);
+        break;
+      case "www.tiktok.com":
+        s = new Set([
+          "is_from_webapp", "sender_device", "sender_web_id", "web_id", "_r", "_t",
+          "checksum", "sec_uid", "sec_user_id", "share_app_id", "share_author_id",
+          "share_item_id", "share_link_id", "sharer_language", "social_sharing",
+          "tt_from", "u_code", "ug_btm", "user_id",
+        ]);
+        break;
+      case "open.spotify.com":
+        s = new Set(["si", "nd", "dlsi"]);
+        break;
+      case "medium.com":
+        s = new Set(["source", "gi"]);
+        break;
+      case "substack.com":
+        s = new Set(["r", "triedredirect", "isfreemail"]);
+        break;
+    }
+    _hostSetCache[host] = s;
+    return s;
+  }
 
   const SENSITIVE_PATH_RE =
     /\/(?:api|i\/api|graphql|oauth|oauth2|login|signin|signup|logout|auth|sso|account|accounts|checkout|cart|pay|payment|callback|redirect|_next|static|assets|zhihu-clean-settings)(?:\/|$)/i;
@@ -309,10 +212,7 @@
 
     // Prevent self-redirect loops back to the exact same URL or interstitial host+path
     if (target.href === sourceUrlObj.href) return null;
-    if (
-      target.hostname.toLowerCase() === sourceUrlObj.hostname.toLowerCase() &&
-      target.pathname === sourceUrlObj.pathname
-    ) {
+    if (target.hostname === sourceUrlObj.hostname && target.pathname === sourceUrlObj.pathname) {
       return null;
     }
 
@@ -320,7 +220,10 @@
   }
 
   function tryBypassInterstitial(urlObj) {
-    const rule = INTERSTITIAL_BY_HOST.get(urlObj.hostname.toLowerCase());
+    const host = urlObj.hostname;
+    const rule = Object.prototype.hasOwnProperty.call(INTERSTITIAL_BY_HOST, host)
+      ? INTERSTITIAL_BY_HOST[host]
+      : null;
     if (!rule) return null;
     if (rule.pathPrefix !== "/" && !urlObj.pathname.startsWith(rule.pathPrefix)) return null;
 
@@ -362,36 +265,37 @@
     return true;
   }
 
-  function shouldStripParam(paramLower, hostSpecificSet) {
-    if (GLOBAL_TRACKING_EXACT.has(paramLower)) return true;
+  function shouldStripParam(paramLower, hostSpecificSet, globalSet) {
+    if (globalSet.has(paramLower)) return true;
     if (paramLower.startsWith("utm_")) return true;
     if (hostSpecificSet && hostSpecificSet.has(paramLower)) return true;
     return false;
   }
 
-  function cleanTrackingParams(urlObj, enforceAllowlistedHost) {
+  function cleanTrackingParams(urlObj, enforceAllowlistedHost, mutateInPlace) {
     if (!urlObj.search) return { changed: false, url: urlObj };
-    const hostSet = HOST_TRACKING_SETS.get(urlObj.hostname.toLowerCase()) || null;
+    const hostSet = getHostTrackingSet(urlObj.hostname);
     if (enforceAllowlistedHost && !hostSet) {
       return { changed: false, url: urlObj };
     }
 
-    // Fast pre-scan: avoid allocating a cloned URL when no tracking params exist
+    const globalSet = getGlobalTrackingSet();
     let toRemove = null;
     for (const key of urlObj.searchParams.keys()) {
-      if (shouldStripParam(key.toLowerCase(), hostSet)) {
+      if (shouldStripParam(key.toLowerCase(), hostSet, globalSet)) {
         if (!toRemove) toRemove = [];
         toRemove.push(key);
       }
     }
     if (!toRemove) return { changed: false, url: urlObj };
 
-    const cleaned = new URL(urlObj.href);
+    const origHref = urlObj.href;
+    const cleaned = mutateInPlace ? urlObj : new URL(origHref);
     for (let i = 0; i < toRemove.length; i++) {
       cleaned.searchParams.delete(toRemove[i]);
     }
 
-    if (cleaned.href === urlObj.href) {
+    if (cleaned.href === origHref) {
       return { changed: false, url: urlObj };
     }
     return { changed: true, url: cleaned, removedCount: toRemove.length };
@@ -402,7 +306,7 @@
 
     // Only operate on GET requests
     const method = request.method;
-    if (method && String(method).toUpperCase() !== "GET") return null;
+    if (method && method !== "GET" && String(method).toUpperCase() !== "GET") return null;
 
     // Quick exit if URL has no query string
     if (request.url.indexOf("?") === -1) return null;
@@ -425,7 +329,7 @@
       if (bypassed) {
         let finalTarget = bypassed;
         if (cfg.cleanTracking && bypassed.search && !SENSITIVE_PATH_RE.test(bypassed.pathname)) {
-          const cleanedTarget = cleanTrackingParams(bypassed, false);
+          const cleanedTarget = cleanTrackingParams(bypassed, false, true);
           if (cleanedTarget.changed) finalTarget = cleanedTarget.url;
         }
         if (cfg.debugLog) {
@@ -437,7 +341,7 @@
 
     // 2. Tracking parameter cleaning on curated non-sensitive content hosts (navigation requests only)
     if (cfg.cleanTracking && isNavigationDocumentRequest(request.headers, urlObj)) {
-      const cleaned = cleanTrackingParams(urlObj, true);
+      const cleaned = cleanTrackingParams(urlObj, true, true);
       if (cleaned.changed) {
         if (cfg.debugLog) {
           console.log(

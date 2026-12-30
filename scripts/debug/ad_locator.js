@@ -93,11 +93,33 @@ function parseArgs(rawArg) {
   return cfg;
 }
 
+const IDENT_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+const ESCAPE_RE_CHARS = /[.*+?^${}()|[\]\\]/g;
+
+function buildKeywordRegex(keywords) {
+  const parts = [];
+  for (let i = 0; i < keywords.length; i++) {
+    const k = keywords[i];
+    if (k) parts.push(k.replace(ESCAPE_RE_CHARS, "\\$&"));
+  }
+  return parts.length > 0 ? new RegExp(parts.join("|"), "i") : null;
+}
+
+const DEFAULT_KEYWORD_RE = buildKeywordRegex(DEFAULT_KEYWORDS);
+
 function sanitizeUrlForLog(rawUrl) {
   if (typeof rawUrl !== "string" || !rawUrl) return "<unknown-url>";
   try {
     const u = new URL(rawUrl);
-    const paramNames = [...new Set([...u.searchParams.keys()])].slice(0, 8);
+    const seen = new Set();
+    const paramNames = [];
+    for (const k of u.searchParams.keys()) {
+      if (!seen.has(k)) {
+        seen.add(k);
+        paramNames.push(k);
+        if (paramNames.length >= 8) break;
+      }
+    }
     const queryHint = paramNames.length > 0 ? `?[keys:${paramNames.join(",")}]` : "";
     return `${u.origin}${u.pathname}${queryHint}`;
   } catch {
@@ -124,46 +146,66 @@ function safePreview(value, keyName) {
 function extractContext(obj) {
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) return "";
   const pairs = [];
-  for (const k of DISCRIMINATOR_KEYS) {
+  for (let i = 0; i < DISCRIMINATOR_KEYS.length; i++) {
+    const k = DISCRIMINATOR_KEYS[i];
     if (!Object.prototype.hasOwnProperty.call(obj, k)) continue;
     const v = obj[k];
-    if (v === null || v === undefined) continue;
-    if (typeof v === "object") continue;
+    if (v === null || v === undefined || typeof v === "object") continue;
     pairs.push(`${k}=${safePreview(v, k)}`);
     if (pairs.length >= 6) break;
   }
   return pairs.length > 0 ? ` {${pairs.join(", ")}}` : "";
 }
 
-function matchKeyword(textLower, keywordsLower) {
-  for (let i = 0; i < keywordsLower.length; i++) {
-    if (textLower.includes(keywordsLower[i])) return keywordsLower[i];
-  }
-  return null;
+function formatChildPath(path, k) {
+  return IDENT_RE.test(k) ? `${path}.${k}` : `${path}[${JSON.stringify(k)}]`;
 }
 
 function inspectJsonBody(url, bodyText, rawArg) {
   const cfg = parseArgs(rawArg);
   const safeUrl = sanitizeUrlForLog(url);
 
-  if (typeof bodyText !== "string" || !bodyText.trim()) {
-    return { url: safeUrl, isJson: false, hits: [], scannedNodes: 0, truncated: false };
+  if (typeof bodyText !== "string" || bodyText.length === 0) {
+    return { url: safeUrl, isJson: false, hits: [], scannedNodes: 0, truncated: false, logUnmatched: cfg.logUnmatched };
   }
 
-  const trimmed = bodyText.trim();
-  const firstCh = trimmed[0];
-  if (firstCh !== "{" && firstCh !== "[") {
-    return { url: safeUrl, isJson: false, hits: [], scannedNodes: 0, truncated: false };
+  let firstCh = -1;
+  for (let i = 0; i < bodyText.length; i++) {
+    const c = bodyText.charCodeAt(i);
+    if (c !== 32 && c !== 9 && c !== 10 && c !== 13 && c !== 0xfeff) {
+      firstCh = c;
+      break;
+    }
+  }
+  if (firstCh !== 123 && firstCh !== 91) {
+    return { url: safeUrl, isJson: false, hits: [], scannedNodes: 0, truncated: false, logUnmatched: cfg.logUnmatched };
+  }
+
+  const kwRe =
+    cfg.keywords.length === DEFAULT_KEYWORDS.length &&
+    cfg.keywords.every((k, idx) => k === DEFAULT_KEYWORDS[idx])
+      ? DEFAULT_KEYWORD_RE
+      : buildKeywordRegex(cfg.keywords);
+
+  // Fast pre-check before JSON.parse: if no keyword appears in raw JSON (and no \uXXXX escape), skip parsing
+  if (kwRe && !kwRe.test(bodyText) && bodyText.indexOf("\\u") === -1) {
+    // Still verify valid JSON only if logUnmatched requires distinguishing NON-JSON vs MISS
+    if (!cfg.logUnmatched) {
+      return { url: safeUrl, isJson: true, hits: [], scannedNodes: 0, truncated: false, logUnmatched: false };
+    }
   }
 
   let parsed;
   try {
-    parsed = JSON.parse(trimmed);
+    parsed = JSON.parse(bodyText);
   } catch {
-    return { url: safeUrl, isJson: false, hits: [], scannedNodes: 0, truncated: false };
+    return { url: safeUrl, isJson: false, hits: [], scannedNodes: 0, truncated: false, logUnmatched: cfg.logUnmatched };
   }
 
-  const keywordsLower = cfg.keywords.map((k) => k.toLowerCase());
+  if (!kwRe) {
+    return { url: safeUrl, isJson: true, hits: [], scannedNodes: 0, truncated: false, logUnmatched: cfg.logUnmatched };
+  }
+
   const hits = [];
   let scannedNodes = 0;
   let truncated = false;
@@ -185,14 +227,18 @@ function inspectJsonBody(url, bodyText, rawArg) {
 
     if (Array.isArray(node)) {
       for (let i = node.length - 1; i >= 0; i--) {
+        if (scannedNodes >= MAX_NODES) {
+          truncated = true;
+          break;
+        }
         const item = node[i];
-        const childPath = `${path}[${i}]`;
         if (typeof item === "string") {
-          const kw = matchKeyword(item.toLowerCase(), keywordsLower);
-          if (kw) {
+          scannedNodes++;
+          const m = kwRe.exec(item);
+          if (m) {
             hits.push({
-              path: childPath,
-              keyword: kw,
+              path: `${path}[${i}]`,
+              keyword: m[0].toLowerCase(),
               matchType: "value",
               preview: safePreview(item, ""),
               context: extractContext(parentObj),
@@ -200,7 +246,7 @@ function inspectJsonBody(url, bodyText, rawArg) {
             if (hits.length >= cfg.maxHits) break;
           }
         } else if (item && typeof item === "object") {
-          stack.push({ node: item, path: childPath, parentObj: item, depth: depth + 1 });
+          stack.push({ node: item, path: `${path}[${i}]`, parentObj: item, depth: depth + 1 });
         }
       }
       continue;
@@ -208,16 +254,19 @@ function inspectJsonBody(url, bodyText, rawArg) {
 
     const keys = Object.keys(node);
     for (let i = keys.length - 1; i >= 0; i--) {
+      if (scannedNodes >= MAX_NODES) {
+        truncated = true;
+        break;
+      }
       const k = keys[i];
       const v = node[k];
-      const childPath = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k) ? `${path}.${k}` : `${path}[${JSON.stringify(k)}]`;
 
       // 1. Check key name itself (e.g. ad_info, is_ad, sponsored)
-      const keyHit = matchKeyword(k.toLowerCase(), keywordsLower);
-      if (keyHit) {
+      const keyMatch = kwRe.exec(k);
+      if (keyMatch) {
         hits.push({
-          path: childPath,
-          keyword: keyHit,
+          path: formatChildPath(path, k),
+          keyword: keyMatch[0].toLowerCase(),
           matchType: "key",
           preview: safePreview(v, k),
           context: extractContext(node),
@@ -227,12 +276,13 @@ function inspectJsonBody(url, bodyText, rawArg) {
 
       // 2. Check scalar string value
       if (typeof v === "string") {
-        if (!keyHit) {
-          const valHit = matchKeyword(v.toLowerCase(), keywordsLower);
-          if (valHit) {
+        scannedNodes++;
+        if (!keyMatch) {
+          const valMatch = kwRe.exec(v);
+          if (valMatch) {
             hits.push({
-              path: childPath,
-              keyword: valHit,
+              path: formatChildPath(path, k),
+              keyword: valMatch[0].toLowerCase(),
               matchType: "value",
               preview: safePreview(v, k),
               context: extractContext(node),
@@ -241,7 +291,7 @@ function inspectJsonBody(url, bodyText, rawArg) {
           }
         }
       } else if (v && typeof v === "object") {
-        stack.push({ node: v, path: childPath, parentObj: node, depth: depth + 1 });
+        stack.push({ node: v, path: formatChildPath(path, k), parentObj: node, depth: depth + 1 });
       }
     }
   }

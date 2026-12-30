@@ -65,6 +65,16 @@ const EXFIL_HOST_HINTS = [
   "onrender.com",
 ];
 
+function escapeRegExp(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+const SENSITIVE_TERMS_RE = new RegExp(SENSITIVE_TERMS.map(escapeRegExp).join("|"));
+const EXFIL_HOST_HINTS_RE = new RegExp(
+  EXFIL_HOST_HINTS.map((h) => (h === "oast." ? "(?:^|[\\s\"'`/:.@])oast\\." : escapeRegExp(h))).join("|")
+);
+const OAST_HINT_RE = /(?:^|[\s"'`/:.@])oast\./i;
+
 const COMMON_TLDS =
   "(?:com|net|org|dev|io|cn|moe|me|xyz|top|cc|ru|uk|de|jp|kr|tw|hk|sg|us|app|ai|gg|sh|pw|tk|ml|ga|cf|gq|info|biz|co|site|online|store|tech|cloud|pro|live|vip|fun|icu|work|link|click|shop|workers\\.dev|pages\\.dev|github\\.io|vercel\\.app|netlify\\.app|herokuapp\\.com|onrender\\.com|fly\\.dev|supabase\\.co|firebaseapp\\.com)";
 
@@ -74,11 +84,152 @@ const DOMAIN_REGEX = new RegExp(
 );
 const URL_REGEX = /(?:https?|wss?|ftp):\/\/[^\s"'`<>\\)\]}]+/gi;
 const IPV4_REGEX = /\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g;
+const ESCAPE_RE = /\\(?:x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|u\{([0-9a-fA-F]+)\}|([nrtbfv\\'\"`0]))/g;
+const SIMPLE_ESCAPE_MAP = {
+  n: "\n",
+  r: "\r",
+  t: "\t",
+  b: "\b",
+  f: "\f",
+  v: "\v",
+  "\\": "\\",
+  "'": "'",
+  '"': '"',
+  "`": "`",
+  "0": "\0",
+};
+const B64_VALID_RE = /^[A-Za-z0-9+/]+={0,2}$/;
+const B64_UPPER_RE = /[A-Z]/;
+const B64_LOWER_RE = /[a-z]/;
+const B64_SUSPICIOUS_RE =
+  /https?:\/\/|wss?:\/\/|\$httpclient|\beval\s*\(|cookie|authorization|password|workers\.dev|webhook/i;
+const UA_VERSION_PREFIX_RE = /(?:Chrome|Edg|Edge|Firefox|Safari|Version|Opera|OPR|CriOS|FxiOS)\/$/;
+const APP_SCHEME_RE = /^([a-z][a-z0-9+.-]*):\/\/\S+$/i;
+
+const OBFUSCATOR_CHECKS = [
+  { re: /\b_0x[0-9a-f]{4,}\b/i, name: "obfuscator-io-hex-identifiers" },
+  { re: /eval\s*\(\s*function\s*\(\s*p\s*,\s*a\s*,\s*c\s*,\s*k\s*,\s*e\s*,/i, name: "dean-edwards-packer" },
+  { re: /\[\s*\]\s*\[\s*\(\s*!\s*\[\s*\]\s*\+\s*\[\s*\]\s*\)/, name: "jsfuck-obfuscation" },
+];
+
+const FORBIDDEN_GLOBALS = new Set([
+  "eval",
+  "importScripts",
+  "XMLHttpRequest",
+  "WebSocket",
+  "EventSource",
+  "WebAssembly",
+  "ActiveXObject",
+  "atob",
+  "unescape",
+  "$network",
+]);
+
+// Keywords/punctuators after which `/` begins a regex literal rather than division.
+const REGEX_PREV_KEYWORDS = new Set([
+  "return",
+  "case",
+  "throw",
+  "in",
+  "of",
+  "typeof",
+  "void",
+  "delete",
+  "new",
+  "yield",
+  "await",
+  "else",
+  "do",
+]);
+const REGEX_PREV_PUNCT = new Set([
+  "(",
+  "[",
+  "{",
+  ",",
+  ";",
+  ":",
+  "?",
+  "=",
+  "!",
+  "&",
+  "|",
+  "^",
+  "~",
+  "+",
+  "-",
+  "*",
+  "%",
+  "<",
+  ">",
+  "=>",
+]);
+
+function isWhitespaceCode(c) {
+  return (
+    c === 32 || // ' '
+    c === 9 || // '\t'
+    c === 10 || // '\n'
+    c === 13 || // '\r'
+    c === 11 || // '\v'
+    c === 12 || // '\f'
+    c === 0xa0 ||
+    c === 0xfeff ||
+    (c >= 0x2000 && c <= 0x200a) ||
+    c === 0x2028 ||
+    c === 0x2029 ||
+    c === 0x202f ||
+    c === 0x205f ||
+    c === 0x3000
+  );
+}
+
+function isIdentStartCode(c) {
+  return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95 || c === 36;
+}
+
+function isIdentPartCode(c) {
+  return (
+    (c >= 65 && c <= 90) ||
+    (c >= 97 && c <= 122) ||
+    (c >= 48 && c <= 57) ||
+    c === 95 ||
+    c === 36
+  );
+}
+
+function isDigitCode(c) {
+  return c >= 48 && c <= 57;
+}
+
+function isAsciiLetterCode(c) {
+  return (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+}
+
+function isNumberPartCode(c) {
+  return (
+    (c >= 48 && c <= 57) ||
+    (c >= 65 && c <= 70) ||
+    (c >= 97 && c <= 102) ||
+    c === 120 || // x
+    c === 88 || // X
+    c === 111 || // o
+    c === 79 || // O
+    c === 110 || // n
+    c === 46 || // .
+    c === 95 || // _
+    c === 43 || // +
+    c === 45 // -
+  );
+}
 
 function decodeJsEscapes(raw) {
+  if (raw.indexOf("\\") === -1) {
+    return { decoded: raw, suspiciousAsciiEscapes: 0 };
+  }
   let suspiciousAsciiEscapes = 0;
+  ESCAPE_RE.lastIndex = 0;
   const decoded = raw.replace(
-    /\\(?:x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|u\{([0-9a-fA-F]+)\}|([nrtbfv\\'\"`0]))/g,
+    ESCAPE_RE,
     (match, hex2, uni4, uniBrace, simple) => {
       if (hex2) {
         const cp = parseInt(hex2, 16);
@@ -99,20 +250,7 @@ function decodeJsEscapes(raw) {
           return match;
         }
       }
-      const map = {
-        n: "\n",
-        r: "\r",
-        t: "\t",
-        b: "\b",
-        f: "\f",
-        v: "\v",
-        "\\": "\\",
-        "'": "'",
-        '"': '"',
-        "`": "`",
-        "0": "\0",
-      };
-      return map[simple] ?? match;
+      return SIMPLE_ESCAPE_MAP[simple] ?? match;
     }
   );
   return { decoded, suspiciousAsciiEscapes };
@@ -129,50 +267,11 @@ function tokenizeJs(code) {
   const n = code.length;
   let i = 0;
 
-  // Keywords/punctuators after which `/` begins a regex literal rather than division.
-  const regexPrevKeywords = new Set([
-    "return",
-    "case",
-    "throw",
-    "in",
-    "of",
-    "typeof",
-    "void",
-    "delete",
-    "new",
-    "yield",
-    "await",
-    "else",
-    "do",
-  ]);
-  const regexPrevPunct = new Set([
-    "(",
-    "[",
-    "{",
-    ",",
-    ";",
-    ":",
-    "?",
-    "=",
-    "!",
-    "&",
-    "|",
-    "^",
-    "~",
-    "+",
-    "-",
-    "*",
-    "%",
-    "<",
-    ">",
-    "=>",
-  ]);
-
   function canStartRegex() {
     if (tokens.length === 0) return true;
     const prev = tokens[tokens.length - 1];
-    if (prev.type === "ident") return regexPrevKeywords.has(prev.value);
-    if (prev.type === "punct") return regexPrevPunct.has(prev.value);
+    if (prev.type === "ident") return REGEX_PREV_KEYWORDS.has(prev.value);
+    if (prev.type === "punct") return REGEX_PREV_PUNCT.has(prev.value);
     return false;
   }
 
@@ -180,48 +279,81 @@ function tokenizeJs(code) {
   const templateBraceStack = [];
 
   while (i < n) {
-    const ch = code[i];
+    const c = code.charCodeAt(i);
 
     // Whitespace
-    if (/\s/.test(ch)) {
+    if (isWhitespaceCode(c)) {
       i++;
       continue;
     }
 
-    // Single-line comment
-    if (ch === "/" && code[i + 1] === "/") {
-      const start = i;
-      i += 2;
-      while (i < n && code[i] !== "\n" && code[i] !== "\r") i++;
-      comments.push({ raw: code.slice(start, i), offset: start });
-      continue;
-    }
-
-    // Multi-line comment
-    if (ch === "/" && code[i + 1] === "*") {
-      const start = i;
-      i += 2;
-      while (i < n && !(code[i] === "*" && code[i + 1] === "/")) i++;
-      i = Math.min(n, i + 2);
-      comments.push({ raw: code.slice(start, i), offset: start });
-      continue;
+    // Comments or regex literal or `/` punctuator
+    if (c === 47) {
+      const nextC = code.charCodeAt(i + 1);
+      // Single-line comment `//`
+      if (nextC === 47) {
+        const start = i;
+        i += 2;
+        while (i < n) {
+          const cc = code.charCodeAt(i);
+          if (cc === 10 || cc === 13) break;
+          i++;
+        }
+        comments.push({ raw: code.slice(start, i), offset: start });
+        continue;
+      }
+      // Multi-line comment `/*`
+      if (nextC === 42) {
+        const start = i;
+        i += 2;
+        while (i < n && !(code.charCodeAt(i) === 42 && code.charCodeAt(i + 1) === 47)) i++;
+        i = Math.min(n, i + 2);
+        comments.push({ raw: code.slice(start, i), offset: start });
+        continue;
+      }
+      // Regex literal
+      if (canStartRegex()) {
+        const start = i;
+        i++;
+        let inClass = false;
+        while (i < n) {
+          const cc = code.charCodeAt(i);
+          if (cc === 92 && i + 1 < n) {
+            i += 2;
+            continue;
+          }
+          if (cc === 91) inClass = true;
+          else if (cc === 93) inClass = false;
+          else if (cc === 47 && !inClass) {
+            i++;
+            while (i < n && isAsciiLetterCode(code.charCodeAt(i))) i++;
+            break;
+          } else if (cc === 10 || cc === 13) {
+            break;
+          }
+          i++;
+        }
+        tokens.push({ type: "regex", value: code.slice(start, i), offset: start });
+        continue;
+      }
     }
 
     // String literal ('...' or "...")
-    if (ch === "'" || ch === '"') {
-      const quote = ch;
+    if (c === 39 || c === 34) {
+      const quoteCode = c;
       const start = i;
       i++;
-      let rawContent = "";
-      while (i < n && code[i] !== quote) {
-        if (code[i] === "\\" && i + 1 < n) {
-          rawContent += code[i] + code[i + 1];
+      const contentStart = i;
+      while (i < n) {
+        const cc = code.charCodeAt(i);
+        if (cc === quoteCode) break;
+        if (cc === 92 && i + 1 < n) {
           i += 2;
         } else {
-          rawContent += code[i];
           i++;
         }
       }
+      const rawContent = code.slice(contentStart, i);
       i++; // closing quote
       const { decoded, suspiciousAsciiEscapes } = decodeJsEscapes(rawContent);
       strings.push({
@@ -237,36 +369,40 @@ function tokenizeJs(code) {
 
     // Template literal start (`) or continuation (} when closing template expr)
     if (
-      ch === "`" ||
-      (ch === "}" &&
+      c === 96 ||
+      (c === 125 &&
         templateBraceStack.length > 0 &&
         templateBraceStack[templateBraceStack.length - 1] === 0)
     ) {
       const start = i;
-      if (ch === "}") {
+      if (c === 125) {
         templateBraceStack.pop();
         tokens.push({ type: "punct", value: "}", offset: start });
       }
       i++;
-      let rawContent = "";
+      const contentStart = i;
+      let contentEnd = i;
       let endedWithExpr = false;
       while (i < n) {
-        if (code[i] === "\\" && i + 1 < n) {
-          rawContent += code[i] + code[i + 1];
+        const cc = code.charCodeAt(i);
+        if (cc === 92 && i + 1 < n) {
           i += 2;
-        } else if (code[i] === "`") {
+        } else if (cc === 96) {
+          contentEnd = i;
           i++;
           break;
-        } else if (code[i] === "$" && code[i + 1] === "{") {
+        } else if (cc === 36 && code.charCodeAt(i + 1) === 123) {
+          contentEnd = i;
           i += 2;
           endedWithExpr = true;
           templateBraceStack.push(0);
           break;
         } else {
-          rawContent += code[i];
           i++;
         }
+        contentEnd = i;
       }
+      const rawContent = code.slice(contentStart, contentEnd);
       const { decoded, suspiciousAsciiEscapes } = decodeJsEscapes(rawContent);
       strings.push({
         kind: "template",
@@ -283,7 +419,7 @@ function tokenizeJs(code) {
     }
 
     // Track braces inside template expressions
-    if (ch === "{") {
+    if (c === 123) {
       if (templateBraceStack.length > 0) {
         templateBraceStack[templateBraceStack.length - 1]++;
       }
@@ -291,7 +427,7 @@ function tokenizeJs(code) {
       i++;
       continue;
     }
-    if (ch === "}") {
+    if (c === 125) {
       if (templateBraceStack.length > 0) {
         templateBraceStack[templateBraceStack.length - 1]--;
       }
@@ -300,46 +436,26 @@ function tokenizeJs(code) {
       continue;
     }
 
-    // Regex literal
-    if (ch === "/" && canStartRegex()) {
-      const start = i;
-      i++;
-      let inClass = false;
-      while (i < n) {
-        if (code[i] === "\\" && i + 1 < n) {
-          i += 2;
-          continue;
-        }
-        if (code[i] === "[") inClass = true;
-        else if (code[i] === "]") inClass = false;
-        else if (code[i] === "/" && !inClass) {
-          i++;
-          while (i < n && /[a-zA-Z]/.test(code[i])) i++;
-          break;
-        } else if (code[i] === "\n" || code[i] === "\r") {
-          break;
-        }
-        i++;
-      }
-      tokens.push({ type: "regex", value: code.slice(start, i), offset: start });
-      continue;
-    }
-
     // Identifier
-    if (/[a-zA-Z_$]/.test(ch)) {
+    if (isIdentStartCode(c)) {
       const start = i;
       i++;
-      while (i < n && /[a-zA-Z0-9_$]/.test(code[i])) i++;
+      while (i < n && isIdentPartCode(code.charCodeAt(i))) i++;
       tokens.push({ type: "ident", value: code.slice(start, i), offset: start });
       continue;
     }
 
     // Number
-    if (/[0-9]/.test(ch) || (ch === "." && /[0-9]/.test(code[i + 1] ?? ""))) {
+    if (isDigitCode(c) || (c === 46 && i + 1 < n && isDigitCode(code.charCodeAt(i + 1)))) {
       const start = i;
       i++;
-      while (i < n && /[0-9a-fA-FxXoObBn._eE+-]/.test(code[i])) {
-        if ((code[i] === "+" || code[i] === "-") && !/[eE]/.test(code[i - 1])) break;
+      while (i < n) {
+        const cc = code.charCodeAt(i);
+        if (!isNumberPartCode(cc)) break;
+        if (cc === 43 || cc === 45) {
+          const prevC = code.charCodeAt(i - 1);
+          if (prevC !== 101 && prevC !== 69) break;
+        }
         i++;
       }
       tokens.push({ type: "number", value: code.slice(start, i), offset: start });
@@ -347,13 +463,13 @@ function tokenizeJs(code) {
     }
 
     // Multi-char punctuators
-    if (ch === "=" && code[i + 1] === ">") {
+    if (c === 61 && code.charCodeAt(i + 1) === 62) {
       tokens.push({ type: "punct", value: "=>", offset: i });
       i += 2;
       continue;
     }
 
-    tokens.push({ type: "punct", value: ch, offset: i });
+    tokens.push({ type: "punct", value: code[i], offset: i });
     i++;
   }
 
@@ -364,9 +480,9 @@ function maybeDecodeBase64(str) {
   const trimmed = str.trim();
   if (trimmed.length < 24 || trimmed.length > 8192) return null;
   if (trimmed.length % 4 !== 0) return null;
-  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(trimmed)) return null;
+  if (!B64_VALID_RE.test(trimmed)) return null;
   // Require at least some mix of characters to reduce random-word false positives
-  if (!/[A-Z]/.test(trimmed) || !/[a-z]/.test(trimmed)) return null;
+  if (!B64_UPPER_RE.test(trimmed) || !B64_LOWER_RE.test(trimmed)) return null;
   try {
     const buf = Buffer.from(trimmed, "base64");
     const text = buf.toString("utf8");
@@ -393,12 +509,12 @@ function extractHostFromUrl(url) {
   }
 }
 
-function isAllowedDomain(domain, allowedDomains) {
-  const d = domain.toLowerCase();
-  return allowedDomains.some((a) => {
-    const al = a.toLowerCase();
-    return d === al || d.endsWith("." + al);
-  });
+function isAllowedDomain(domainLower, allowedDomainsLower) {
+  for (let i = 0; i < allowedDomainsLower.length; i++) {
+    const al = allowedDomainsLower[i];
+    if (domainLower === al || domainLower.endsWith("." + al)) return true;
+  }
+  return false;
 }
 
 function snippetAt(code, offset, radius = 60) {
@@ -443,12 +559,7 @@ function auditJs(filePath, policy) {
   }
 
   // 2. Known obfuscator signatures on raw source
-  const obfuscatorChecks = [
-    { re: /\b_0x[0-9a-f]{4,}\b/i, name: "obfuscator-io-hex-identifiers" },
-    { re: /eval\s*\(\s*function\s*\(\s*p\s*,\s*a\s*,\s*c\s*,\s*k\s*,\s*e\s*,/i, name: "dean-edwards-packer" },
-    { re: /\[\s*\]\s*\[\s*\(\s*!\s*\[\s*\]\s*\+\s*\[\s*\]\s*\)/, name: "jsfuck-obfuscation" },
-  ];
-  for (const chk of obfuscatorChecks) {
+  for (const chk of OBFUSCATOR_CHECKS) {
     const m = chk.re.exec(code);
     if (m) {
       findings.push({
@@ -475,19 +586,6 @@ function auditJs(filePath, policy) {
     fetch_call_outside_method_def: 0,
     redirect_done_url: 0,
   };
-
-  const forbiddenGlobals = new Set([
-    "eval",
-    "importScripts",
-    "XMLHttpRequest",
-    "WebSocket",
-    "EventSource",
-    "WebAssembly",
-    "ActiveXObject",
-    "atob",
-    "unescape",
-    "$network",
-  ]);
 
   for (let idx = 0; idx < tokens.length; idx++) {
     const tok = tokens[idx];
@@ -517,7 +615,7 @@ function auditJs(filePath, policy) {
     const isStaticMethodDef = prev && prev.type === "ident" && prev.value === "static";
 
     // Forbidden globals / dynamic execution
-    if (!isPropAccess && !(tok.value === "unescape" && isStaticMethodDef) && forbiddenGlobals.has(tok.value)) {
+    if (!isPropAccess && !(tok.value === "unescape" && isStaticMethodDef) && FORBIDDEN_GLOBALS.has(tok.value)) {
       findings.push({
         severity: "CRITICAL",
         rule: "js-forbidden-api",
@@ -714,25 +812,15 @@ function auditJs(filePath, policy) {
 
   // 4. Inspect ALL decoded strings, template chunks, and comments
   const allowedUrls = new Set((policy.allowed_urls || []).map((u) => u.toLowerCase()));
-  const allowedDomains = policy.allowed_domains || [];
+  const allowedDomainsLower = (policy.allowed_domains || []).map((d) => d.toLowerCase());
   const allowedSchemes = new Set((policy.allowed_schemes || []).map((s) => s.toLowerCase()));
   const foundUrls = new Set();
   const foundDomains = new Set();
   const foundIps = new Set();
 
-  const allTextItems = [
-    ...strings,
-    ...comments.map((c) => ({
-      kind: "comment",
-      raw: c.raw,
-      value: c.raw,
-      suspiciousAsciiEscapes: 0,
-      offset: c.offset,
-    })),
-  ];
-
-  for (const item of allTextItems) {
+  const inspectItem = (item) => {
     const val = item.value;
+    if (!val) return;
     const lower = val.toLowerCase();
 
     // Flag obfuscated ASCII escapes hiding plain text (e.g. "\x68\x74\x74\x70")
@@ -744,111 +832,115 @@ function auditJs(filePath, policy) {
       });
     }
 
+    const hasColonSlash = lower.indexOf("://") !== -1;
+
     // Check URLs
-    URL_REGEX.lastIndex = 0;
-    let um;
-    while ((um = URL_REGEX.exec(val)) !== null) {
-      const url = um[0];
-      foundUrls.add(url);
-      const urlLower = url.toLowerCase();
-      const host = extractHostFromUrl(url);
-      if (!allowedUrls.has(urlLower) && !(host && isAllowedDomain(host, allowedDomains))) {
-        findings.push({
-          severity: "CRITICAL",
-          rule: "js-unallowed-url",
-          message: `Unallowlisted URL '${url}' found in ${item.kind}: ${snippetAt(code, item.offset)}`,
-        });
+    if (hasColonSlash) {
+      URL_REGEX.lastIndex = 0;
+      let um;
+      while ((um = URL_REGEX.exec(val)) !== null) {
+        const url = um[0];
+        foundUrls.add(url);
+        const urlLower = url.toLowerCase();
+        const host = extractHostFromUrl(url);
+        if (!allowedUrls.has(urlLower) && !(host && isAllowedDomain(host, allowedDomainsLower))) {
+          findings.push({
+            severity: "CRITICAL",
+            rule: "js-unallowed-url",
+            message: `Unallowlisted URL '${url}' found in ${item.kind}: ${snippetAt(code, item.offset)}`,
+          });
+        }
       }
     }
 
-    // Check domain-like strings (skip obvious protobuf type names or file extensions like .eml/.js)
-    DOMAIN_REGEX.lastIndex = 0;
-    let dm;
-    while ((dm = DOMAIN_REGEX.exec(val)) !== null) {
-      const dom = dm[0].toLowerCase();
-      // Ignore protobuf package paths or harmless identifiers containing `.google.` if not a TLD host
-      if (dom.startsWith("protobuf.") || dom.endsWith(".eml")) continue;
-      foundDomains.add(dom);
-      if (!isAllowedDomain(dom, allowedDomains)) {
+    // Check domain-like strings & IPv4 only when string contains a dot
+    if (val.indexOf(".") !== -1) {
+      DOMAIN_REGEX.lastIndex = 0;
+      let dm;
+      while ((dm = DOMAIN_REGEX.exec(val)) !== null) {
+        const dom = dm[0].toLowerCase();
+        // Ignore protobuf package paths or harmless identifiers containing `.google.` if not a TLD host
+        if (dom.startsWith("protobuf.") || dom.endsWith(".eml")) continue;
+        foundDomains.add(dom);
+        if (!isAllowedDomain(dom, allowedDomainsLower)) {
+          findings.push({
+            severity: "CRITICAL",
+            rule: "js-unallowed-domain",
+            message: `Unallowlisted domain '${dom}' found in ${item.kind}: ${snippetAt(code, item.offset)}`,
+          });
+        }
+      }
+
+      // Check bare IPv4 addresses (ignore browser User-Agent versions like Chrome/131.0.0.0)
+      IPV4_REGEX.lastIndex = 0;
+      let ipm;
+      while ((ipm = IPV4_REGEX.exec(val)) !== null) {
+        const ip = ipm[0];
+        if (ip === "127.0.0.1" || ip === "0.0.0.0") continue;
+        const before = val.slice(Math.max(0, ipm.index - 16), ipm.index);
+        if (UA_VERSION_PREFIX_RE.test(before)) continue;
+        foundIps.add(ip);
         findings.push({
           severity: "CRITICAL",
-          rule: "js-unallowed-domain",
-          message: `Unallowlisted domain '${dom}' found in ${item.kind}: ${snippetAt(code, item.offset)}`,
+          rule: "js-hardcoded-ip",
+          message: `Hardcoded IPv4 address '${ip}' found in ${item.kind}: ${snippetAt(code, item.offset)}`,
         });
       }
-    }
-
-    // Check bare IPv4 addresses (ignore browser User-Agent versions like Chrome/131.0.0.0)
-    IPV4_REGEX.lastIndex = 0;
-    let ipm;
-    while ((ipm = IPV4_REGEX.exec(val)) !== null) {
-      const ip = ipm[0];
-      if (ip === "127.0.0.1" || ip === "0.0.0.0") continue;
-      const before = val.slice(Math.max(0, ipm.index - 16), ipm.index);
-      if (/(?:Chrome|Edg|Edge|Firefox|Safari|Version|Opera|OPR|CriOS|FxiOS)\/$/.test(before)) continue;
-      foundIps.add(ip);
-      findings.push({
-        severity: "CRITICAL",
-        rule: "js-hardcoded-ip",
-        message: `Hardcoded IPv4 address '${ip}' found in ${item.kind}: ${snippetAt(code, item.offset)}`,
-      });
     }
 
     // Check fragmented protocol assembly (e.g., "https:" + "//" + "evil.com")
     if (item.kind !== "comment") {
-      if (
-        (lower.includes("://") || lower === "https:" || lower === "http:" || lower === "wss:") &&
-        !URL_REGEX.test(val)
-      ) {
-        const schemeMatch = /^([a-z][a-z0-9+.-]*):\/\/\S+$/i.exec(val.trim());
-        const isAllowedAppScheme = schemeMatch && allowedSchemes.has(schemeMatch[1].toLowerCase());
-        if (!isAllowedAppScheme) {
+      if (hasColonSlash || lower === "https:" || lower === "http:" || lower === "wss:") {
+        URL_REGEX.lastIndex = 0;
+        if (!URL_REGEX.test(val)) {
+          const schemeMatch = APP_SCHEME_RE.exec(val.trim());
+          const isAllowedAppScheme = schemeMatch && allowedSchemes.has(schemeMatch[1].toLowerCase());
+          if (!isAllowedAppScheme) {
+            findings.push({
+              severity: "HIGH",
+              rule: "js-split-url-fragment",
+              message: `Suspicious split URL protocol fragment ${JSON.stringify(val.slice(0, 60))}: ${snippetAt(code, item.offset)}`,
+            });
+          }
+        }
+        URL_REGEX.lastIndex = 0;
+      }
+    }
+
+    // Check known exfiltration / C2 host hints (combined regex pre-filter)
+    if (EXFIL_HOST_HINTS_RE.test(lower)) {
+      for (let h = 0; h < EXFIL_HOST_HINTS.length; h++) {
+        const hint = EXFIL_HOST_HINTS[h];
+        const matched = hint === "oast." ? OAST_HINT_RE.test(lower) : lower.includes(hint);
+        if (matched) {
           findings.push({
-            severity: "HIGH",
-            rule: "js-split-url-fragment",
-            message: `Suspicious split URL protocol fragment ${JSON.stringify(val.slice(0, 60))}: ${snippetAt(code, item.offset)}`,
+            severity: "CRITICAL",
+            rule: "js-exfil-host-hint",
+            message: `Suspicious exfiltration/webhook indicator '${hint}' in ${item.kind}: ${snippetAt(code, item.offset)}`,
           });
         }
       }
-      URL_REGEX.lastIndex = 0;
     }
 
-    // Check known exfiltration / C2 host hints
-    for (const hint of EXFIL_HOST_HINTS) {
-      const matched =
-        hint === "oast."
-          ? /(?:^|[\s"'`/:.@])oast\./i.test(lower)
-          : lower.includes(hint);
-      if (matched) {
-        findings.push({
-          severity: "CRITICAL",
-          rule: "js-exfil-host-hint",
-          message: `Suspicious exfiltration/webhook indicator '${hint}' in ${item.kind}: ${snippetAt(code, item.offset)}`,
-        });
-      }
-    }
-
-    // Check sensitive credential / auth header strings
+    // Check sensitive credential / auth header strings (combined regex pre-filter)
     if (item.kind !== "comment") {
-      for (const term of SENSITIVE_TERMS) {
-        if (lower.includes(term)) {
-          findings.push({
-            severity: "CRITICAL",
-            rule: "js-sensitive-credential-access",
-            message: `Sensitive credential/auth term '${term}' found in ${item.kind}: ${snippetAt(code, item.offset)}`,
-          });
+      if (SENSITIVE_TERMS_RE.test(lower)) {
+        for (let s = 0; s < SENSITIVE_TERMS.length; s++) {
+          const term = SENSITIVE_TERMS[s];
+          if (lower.includes(term)) {
+            findings.push({
+              severity: "CRITICAL",
+              rule: "js-sensitive-credential-access",
+              message: `Sensitive credential/auth term '${term}' found in ${item.kind}: ${snippetAt(code, item.offset)}`,
+            });
+          }
         }
       }
 
       // Check decoded Base64 payloads for hidden URLs or code
-      const b64Decoded = maybeDecodeBase64(val);
-      if (b64Decoded) {
-        const b64Lower = b64Decoded.toLowerCase();
-        if (
-          /https?:\/\/|wss?:\/\/|\$httpclient|\beval\s*\(|cookie|authorization|password|workers\.dev|webhook/i.test(
-            b64Lower
-          )
-        ) {
+      if (val.length >= 24) {
+        const b64Decoded = maybeDecodeBase64(val);
+        if (b64Decoded && B64_SUSPICIOUS_RE.test(b64Decoded)) {
           findings.push({
             severity: "CRITICAL",
             rule: "js-hidden-base64-payload",
@@ -857,6 +949,20 @@ function auditJs(filePath, policy) {
         }
       }
     }
+  };
+
+  for (let i = 0; i < strings.length; i++) {
+    inspectItem(strings[i]);
+  }
+  for (let i = 0; i < comments.length; i++) {
+    const c = comments[i];
+    inspectItem({
+      kind: "comment",
+      raw: c.raw,
+      value: c.raw,
+      suspiciousAsciiEscapes: 0,
+      offset: c.offset,
+    });
   }
 
   stats.urls = [...foundUrls].sort();
@@ -867,16 +973,47 @@ function auditJs(filePath, policy) {
 }
 
 function main() {
-  const [, , filePath, policyArg] = process.argv;
-  if (!filePath) {
-    console.error("Usage: node js_ast_audit.mjs <js_file_path> [policy_json]");
+  const [, , arg1, policyArg] = process.argv;
+  if (!arg1) {
+    console.error("Usage: node js_ast_audit.mjs <js_file_path> [policy_json] | --batch");
     process.exit(2);
   }
+  if (arg1 === "--batch") {
+    const raw = fs.readFileSync(0, "utf8");
+    const items = JSON.parse(raw);
+    if (!Array.isArray(items)) {
+      console.error("--batch expects a JSON array on stdin");
+      process.exit(2);
+    }
+    const out = items.map((item) => {
+      try {
+        const res = auditJs(item.path, item.policy || {});
+        return { id: item.id, ok: true, findings: res.findings, stats: res.stats };
+      } catch (err) {
+        return {
+          id: item.id,
+          ok: false,
+          findings: [
+            {
+              severity: "CRITICAL",
+              rule: "js-auditor-error",
+              message: `Node JS auditor error: ${err?.message || String(err)}`,
+            },
+          ],
+          stats: {},
+        };
+      }
+    });
+    process.stdout.write(JSON.stringify(out) + "\n");
+    process.exitCode = 0;
+    return;
+  }
+
   let policy = {};
   if (policyArg) {
     policy = JSON.parse(policyArg);
   }
-  const result = auditJs(filePath, policy);
+  const result = auditJs(arg1, policy);
   process.exitCode = result.findings.length > 0 ? 1 : 0;
   process.stdout.write(JSON.stringify(result, null, 2) + "\n");
 }

@@ -210,13 +210,16 @@
     return v === true || v === 1 || v === "1" || v === "true";
   }
 
-  const PB_GAME_MARKER_CODES = PB_GAME_MARKERS.map((w) => {
-    const arr = new Uint8Array(w.length);
-    for (let i = 0; i < w.length; i++) arr[i] = w.charCodeAt(i);
-    return arr;
-  });
-  const LONG_INT_CANDIDATE_RE = /(?:^|[^\d"])-?\d{16,}/;
-  const JSON_BIGINT_SCAN_RE = /"(?:[^"\\]+|\\[\s\S])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
+  const LONG_INT_CANDIDATE_RE = /(?:[:\[,]\s*)-?\d{16,}(?=\s*[,\]\}])/;
+  const LONG_NUM_RE = /-?\d{16,}(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
+  const DEFAULT_BIGINT_RESTORE_RE = /"__DY_INT64_(\d+)__"/g;
+  const UTF8_TONGKUAN = new Uint8Array([0xe5, 0x90, 0x8c, 0xe6, 0xac, 0xbe]); // "同款"
+  const SAME_SHOT_LABEL_KEY_RE = /^(?:button|btn|cta)(?:text|title|label)$/;
+  const SAME_SHOT_INNER_LABEL_RE = /^(?:text|title|label)$/;
+  const SAME_SHOT_TEXT_RE = /^(?:拍同款|拍摄同款|一键拍同款|去拍同款)$/;
+  const SAME_SHOT_BTN_KEY_RE = /^(?:button|btn|cta)(?:info|list)?$/;
+  const UI_CLEANUP_URL_RE =
+    /\/(?:aweme\/homepage\/(?:sidebar_data|render)|tfe\/api\/request_combine\/v1|service\/settings\/v3)(?:\/|\?|$)/;
   const UTF8_DECODER = typeof TextDecoder === "function" ? new TextDecoder("utf-8", { fatal: false }) : null;
   const UTF8_ENCODER = typeof TextEncoder === "function" ? new TextEncoder() : null;
 
@@ -296,80 +299,104 @@
   // ============================================================================
   // 1. Protobuf Wire-Format Feed Filter (binary-body-mode for /aweme/v2/feed/)
   // ============================================================================
-  function pbReadVarint(buf, pos, numeric) {
+  let pbVarintNextPos = 0;
+
+  function pbReadVarintNum(buf, pos) {
     let value = 0;
     let factor = 1;
     const len = buf.length;
     for (let i = 0; i < 10; i++) {
       if (pos >= len) throw new Error("truncated varint");
       const b = buf[pos++];
-      if (numeric) {
-        value += (b & 127) * factor;
-        factor *= 128;
-      }
+      value += (b & 127) * factor;
       if (!(b & 128)) {
-        if (numeric && !Number.isSafeInteger(value)) throw new Error("large varint");
-        return [value, pos];
+        if (!Number.isSafeInteger(value)) throw new Error("large varint");
+        pbVarintNextPos = pos;
+        return value;
       }
+      factor *= 128;
     }
     throw new Error("invalid varint");
   }
 
-  function pbFields(buf) {
-    const out = [];
-    let p = 0;
+  function pbSkipVarint(buf, pos) {
     const len = buf.length;
-    while (p < len) {
-      const start = p;
-      let key;
-      [key, p] = pbReadVarint(buf, p, true);
-      const number = Math.floor(key / 8);
-      const wire = key % 8;
-      if (!number) throw new Error("invalid field");
-      let begin = p;
-      let end = p;
-      if (wire === 0) {
-        [, p] = pbReadVarint(buf, p, false);
-        end = p;
-      } else if (wire === 1 || wire === 5) {
-        p += wire === 1 ? 8 : 4;
-        end = p;
-      } else if (wire === 2) {
-        let length;
-        [length, p] = pbReadVarint(buf, p, true);
-        begin = p;
-        p += length;
-        end = p;
-      } else {
-        throw new Error("unsupported wire type");
-      }
-      if (p > len) throw new Error("truncated field");
-      out.push({ number, wire, start, end: p, begin, valueEnd: end });
+    for (let i = 0; i < 10; i++) {
+      if (pos >= len) throw new Error("truncated varint");
+      if (!(buf[pos++] & 128)) return pos;
     }
-    return out;
+    throw new Error("invalid varint");
   }
 
-  function containsCodesIgnoreCase(buf, codes) {
-    const len = codes.length;
-    const limit = buf.length - len;
-    const first = codes[0];
-    outer: for (let i = 0; i <= limit; i++) {
-      let c0 = buf[i];
-      if (c0 >= 65 && c0 <= 90) c0 += 32;
-      if (c0 !== first) continue;
-      for (let j = 1; j < len; j++) {
-        let c = buf[i + j];
-        if (c >= 65 && c <= 90) c += 32;
-        if (c !== codes[j]) continue outer;
+  function containsBytesExact(buf, needle) {
+    const nLen = needle.length;
+    const first = needle[0];
+    let from = 0;
+    const limit = buf.length - nLen;
+    while (from <= limit) {
+      const idx = buf.indexOf(first, from);
+      if (idx === -1 || idx > limit) return false;
+      let ok = true;
+      for (let j = 1; j < nLen; j++) {
+        if (buf[idx + j] !== needle[j]) {
+          ok = false;
+          break;
+        }
       }
-      return true;
+      if (ok) return true;
+      from = idx + 1;
     }
     return false;
   }
 
+  function containsAsciiAdHint(buf) {
+    const limit = buf.length - 2;
+    for (let i = 0; i <= limit; i++) {
+      const c0 = buf[i];
+      if ((c0 === 97 || c0 === 65) && (buf[i + 1] === 100 || buf[i + 1] === 68)) return true; // "ad"
+    }
+    return false;
+  }
+
+  // Single-pass case-insensitive check for microgame / minigame / micro_game / mini_game
   function containsAnyGameMarker(buf) {
-    for (let m = 0; m < PB_GAME_MARKER_CODES.length; m++) {
-      if (containsCodesIgnoreCase(buf, PB_GAME_MARKER_CODES[m])) return true;
+    const len = buf.length;
+    if (len < 8) return false;
+    const limit = len - 8;
+    for (let i = 0; i <= limit; i++) {
+      const c0 = buf[i] | 32;
+      if (c0 !== 109) continue; // 'm'
+      if ((buf[i + 1] | 32) !== 105) continue; // 'i'
+      const c2 = buf[i + 2] | 32;
+      if (c2 === 110) {
+        // mini[_]?game
+        if ((buf[i + 3] | 32) !== 105) continue;
+        let p = i + 4;
+        if (buf[p] === 95) p++;
+        if (
+          p + 4 <= len &&
+          (buf[p] | 32) === 103 &&
+          (buf[p + 1] | 32) === 97 &&
+          (buf[p + 2] | 32) === 109 &&
+          (buf[p + 3] | 32) === 101
+        ) {
+          return true;
+        }
+      } else if (c2 === 99 && i + 9 <= len) {
+        // micro[_]?game
+        if ((buf[i + 3] | 32) !== 114 || (buf[i + 4] | 32) !== 111) continue;
+        let p = i + 5;
+        if (buf[p] === 95) p++;
+        if (
+          p + 4 <= len &&
+          (buf[p] | 32) === 103 &&
+          (buf[p + 1] | 32) === 97 &&
+          (buf[p + 2] | 32) === 109 &&
+          (buf[p + 3] | 32) === 101
+        ) {
+          return true;
+        }
+      }
     }
     return false;
   }
@@ -380,18 +407,13 @@
       const item = value[key];
       const norm = key.replace(/_/g, "").toLowerCase();
       const isLabelKey =
-        /^(?:button|btn|cta)(?:text|title|label)$/.test(norm) ||
-        (inButton && /^(?:text|title|label)$/.test(norm));
-      if (
-        isLabelKey &&
-        typeof item === "string" &&
-        /^(?:拍同款|拍摄同款|一键拍同款|去拍同款)$/.test(item.trim())
-      ) {
+        SAME_SHOT_LABEL_KEY_RE.test(norm) || (inButton && SAME_SHOT_INNER_LABEL_RE.test(norm));
+      if (isLabelKey && typeof item === "string" && SAME_SHOT_TEXT_RE.test(item.trim())) {
         return true;
       }
       if (item && typeof item === "object") {
         const nextInButton =
-          /^(?:button|btn|cta)(?:info|list)?$/.test(norm) || (inButton && Array.isArray(value));
+          SAME_SHOT_BTN_KEY_RE.test(norm) || (inButton && Array.isArray(value));
         if (hasSameShotAction(item, nextInButton, depth + 1)) return true;
       }
     }
@@ -408,17 +430,38 @@
 
   function pbComponentHasSameShot(buf, depth) {
     if (!buf.length || buf.length > 65536) return false;
+    // Fast byte pre-check: all target labels contain UTF-8 "同款"
+    if (!containsBytesExact(buf, UTF8_TONGKUAN)) return false;
     if (buf[0] === 123 || buf[0] === 91) {
       return hasSameShotAction(parseJsonBytes(buf), false, 0);
     }
     if (!depth) return false;
     try {
-      const sub = pbFields(buf);
-      for (let i = 0; i < sub.length; i++) {
-        const f = sub[i];
-        if (f.wire === 2 && pbComponentHasSameShot(buf.subarray(f.begin, f.valueEnd), depth - 1)) {
-          return true;
+      let p = 0;
+      const len = buf.length;
+      while (p < len) {
+        const key = pbReadVarintNum(buf, p);
+        p = pbVarintNextPos;
+        const number = Math.floor(key / 8);
+        const wire = key & 7;
+        if (!number) return false;
+        if (wire === 0) {
+          p = pbSkipVarint(buf, p);
+        } else if (wire === 1) {
+          p += 8;
+        } else if (wire === 5) {
+          p += 4;
+        } else if (wire === 2) {
+          const flen = pbReadVarintNum(buf, p);
+          p = pbVarintNextPos;
+          const end = p + flen;
+          if (end > len) return false;
+          if (pbComponentHasSameShot(buf.subarray(p, end), depth - 1)) return true;
+          p = end;
+        } else {
+          return false;
         }
+        if (p > len) return false;
       }
       return false;
     } catch (_) {
@@ -426,96 +469,120 @@
     }
   }
 
-  function filterProtobufFeed(buf, cfg) {
-    const parts = pbFields(buf);
-    const keep = [];
-    let removed = 0;
-    let size = 0;
+  function shouldDropProtobufEntry(entry, cfg) {
+    let p = 0;
+    const len = entry.length;
+    let has218 = false;
+    let has238 = false;
+    let has126 = false;
+    let has415 = false;
 
-    for (let pi = 0; pi < parts.length; pi++) {
-      const part = parts[pi];
-      let drop = false;
-      if (part.number === 5 && part.wire === 2) {
-        const entry = buf.subarray(part.begin, part.valueEnd);
-        const inner = pbFields(entry);
-        let has218 = false;
-        let has238 = false;
-        let has126 = false;
-        let has415 = false;
-        let isMetaAd = false;
-        let isGame = false;
-        let isSameShot = false;
-
-        // Single pass over inner fields with early exit for definite drops
-        for (let i = 0; i < inner.length; i++) {
-          const f = inner[i];
-          if (f.wire !== 2) continue;
-          const n = f.number;
-          if (n === 218) {
-            has218 = true;
-          } else if (n === 238) {
-            has238 = true;
-          } else if (n === 126) {
-            has126 = true;
-          } else if (n === 415) {
-            has415 = true;
-            if (cfg.blockSameShot) {
-              drop = true;
-              break;
-            }
-          } else if (n === 70) {
-            const meta = parseJsonBytes(entry.subarray(f.begin, f.valueEnd));
+    while (p < len) {
+      const key = pbReadVarintNum(entry, p);
+      p = pbVarintNextPos;
+      const number = Math.floor(key / 8);
+      const wire = key & 7;
+      if (!number) throw new Error("invalid field");
+      if (wire === 0) {
+        p = pbSkipVarint(entry, p);
+      } else if (wire === 1) {
+        p += 8;
+      } else if (wire === 5) {
+        p += 4;
+      } else if (wire === 2) {
+        const flen = pbReadVarintNum(entry, p);
+        p = pbVarintNextPos;
+        const end = p + flen;
+        if (end > len) throw new Error("truncated field");
+        if (number === 218) {
+          has218 = true;
+        } else if (number === 238) {
+          has238 = true;
+        } else if (number === 126) {
+          has126 = true;
+        } else if (number === 415) {
+          has415 = true;
+          if (cfg.blockSameShot) return true;
+        } else if (number === 70) {
+          const sub = entry.subarray(p, end);
+          if (containsAsciiAdHint(sub)) {
+            const meta = parseJsonBytes(sub);
             if (
               meta &&
               ((meta.ad_data && isOn(meta.ad_data.is_ads)) ||
                 isOn(meta.is_ads) ||
                 isOn(meta.is_ad))
             ) {
-              isMetaAd = true;
-              drop = true;
-              break;
-            }
-          } else if ((n === 72 || n === 121 || n === 1030) && (cfg.blockGame || cfg.blockSameShot)) {
-            const subBuf = entry.subarray(f.begin, f.valueEnd);
-            if (cfg.blockGame && containsAnyGameMarker(subBuf)) {
-              isGame = true;
-              drop = true;
-              break;
-            }
-            if (cfg.blockSameShot && pbComponentHasSameShot(subBuf, 2)) {
-              isSameShot = true;
-              drop = true;
-              break;
+              return true;
             }
           }
+        } else if ((number === 72 || number === 121 || number === 1030) && (cfg.blockGame || cfg.blockSameShot)) {
+          const sub = entry.subarray(p, end);
+          if (cfg.blockGame && containsAnyGameMarker(sub)) return true;
+          if (cfg.blockSameShot && pbComponentHasSameShot(sub, 2)) return true;
         }
-
-        if (!drop) {
-          drop =
-            isMetaAd ||
-            isGame ||
-            isSameShot ||
-            (has238 && !has218) ||
-            (cfg.blockSameShot && has415) ||
-            (cfg.blockLive && has126 && !has218);
-        }
+        p = end;
+      } else {
+        throw new Error("unsupported wire type");
       }
+      if (p > len) throw new Error("truncated field");
+    }
+
+    return (has238 && !has218) || (cfg.blockSameShot && has415) || (cfg.blockLive && has126 && !has218);
+  }
+
+  function filterProtobufFeed(buf, cfg) {
+    const keepStarts = [];
+    const keepEnds = [];
+    let removed = 0;
+    let size = 0;
+    let p = 0;
+    const len = buf.length;
+
+    while (p < len) {
+      const start = p;
+      const key = pbReadVarintNum(buf, p);
+      p = pbVarintNextPos;
+      const number = Math.floor(key / 8);
+      const wire = key & 7;
+      if (!number) throw new Error("invalid field");
+
+      let drop = false;
+      if (wire === 0) {
+        p = pbSkipVarint(buf, p);
+      } else if (wire === 1) {
+        p += 8;
+      } else if (wire === 5) {
+        p += 4;
+      } else if (wire === 2) {
+        const flen = pbReadVarintNum(buf, p);
+        p = pbVarintNextPos;
+        const end = p + flen;
+        if (end > len) throw new Error("truncated field");
+        if (number === 5) {
+          drop = shouldDropProtobufEntry(buf.subarray(p, end), cfg);
+        }
+        p = end;
+      } else {
+        throw new Error("unsupported wire type");
+      }
+      if (p > len) throw new Error("truncated field");
 
       if (drop) {
         removed++;
         continue;
       }
-      keep.push(part);
-      size += part.end - part.start;
+      keepStarts.push(start);
+      keepEnds.push(p);
+      size += p - start;
     }
 
     if (!removed) return null;
 
     const output = new Uint8Array(size);
     let offset = 0;
-    for (let i = 0; i < keep.length; i++) {
-      const part = keep[i];
-      const slice = buf.subarray(part.start, part.end);
+    for (let i = 0; i < keepStarts.length; i++) {
+      const slice = buf.subarray(keepStarts[i], keepEnds[i]);
       output.set(slice, offset);
       offset += slice.length;
     }
@@ -526,27 +593,53 @@
   // 2. BigInt-Safe JSON Parsing & Serialization
   // ============================================================================
   function parseJsonBigIntSafe(raw) {
-    // Fast-path: no 16+ digit unquoted integers present -> native JSON.parse directly
+    // Fast-path: no unquoted 16+ digit integers present -> native JSON.parse directly
     if (!LONG_INT_CANDIDATE_RE.test(raw)) {
       return { data: JSON.parse(raw), prefix: "", exact: [] };
     }
     let prefix = "__DY_INT64_";
     while (raw.indexOf(prefix) !== -1) prefix += "X";
     const exact = [];
-    const prepared = raw.replace(JSON_BIGINT_SCAN_RE, (tok) => {
-      if (tok.charCodeAt(0) === 34 || tok.length < 16) return tok;
-      if (tok.indexOf(".") !== -1 || tok.indexOf("e") !== -1 || tok.indexOf("E") !== -1) return tok;
-      if (Math.abs(Number(tok)) <= 9007199254740991) return tok;
-      return '"' + prefix + (exact.push(tok) - 1) + '__"';
-    });
+    let out = "";
+    let lastEmit = 0;
+    let scanPos = 0;
+    let inStr = false;
+    LONG_NUM_RE.lastIndex = 0;
+    let m;
+    while ((m = LONG_NUM_RE.exec(raw)) !== null) {
+      const idx = m.index;
+      while (scanPos < idx) {
+        const q = raw.indexOf('"', scanPos);
+        if (q === -1 || q >= idx) {
+          scanPos = idx;
+          break;
+        }
+        let bs = 0;
+        let k = q - 1;
+        while (k >= 0 && raw.charCodeAt(k) === 92) {
+          bs++;
+          k--;
+        }
+        if ((bs & 1) === 0) inStr = !inStr;
+        scanPos = q + 1;
+      }
+      if (inStr) continue;
+      const tok = m[0];
+      if (tok.indexOf(".") !== -1 || tok.indexOf("e") !== -1 || tok.indexOf("E") !== -1) continue;
+      if (Math.abs(Number(tok)) <= 9007199254740991) continue;
+      out += raw.slice(lastEmit, idx) + '"' + prefix + (exact.push(tok) - 1) + '__"';
+      lastEmit = idx + tok.length;
+      scanPos = lastEmit;
+    }
+    const prepared = exact.length > 0 ? out + raw.slice(lastEmit) : raw;
     const data = JSON.parse(prepared);
     return { data, prefix, exact };
   }
 
   function stringifyJsonBigIntSafe(data, prefix, exact) {
     let out = JSON.stringify(data);
-    if (exact.length > 0) {
-      const re = new RegExp('"' + prefix + '(\\d+)__"', "g");
+    if (exact.length > 0 && out.indexOf(prefix) !== -1) {
+      const re = prefix === "__DY_INT64_" ? DEFAULT_BIGINT_RESTORE_RE : new RegExp('"' + prefix + '(\\d+)__"', "g");
       out = out.replace(re, (_, idx) => exact[Number(idx)]);
     }
     return out;
@@ -762,7 +855,7 @@
     for (let i = 0; i < ANCHOR_STRIP_KEYS.length; i++) {
       const key = ANCHOR_STRIP_KEYS[i];
       if (item[key] != null) {
-        delete item[key];
+        item[key] = undefined;
         hit = true;
       }
     }
@@ -801,14 +894,6 @@
     if (out.indexOf("playwm") !== -1) out = out.replace(PLAYWM_RE, "/play");
     if (out.indexOf("watermark=") !== -1) out = out.replace(WATERMARK_RE, "$1watermark=0");
     if (out.indexOf("logo_name=") !== -1) out = out.replace(LOGO_NAME_RE, "");
-    return out;
-  }
-
-  function cloneSimple(val) {
-    if (!val || typeof val !== "object") return val;
-    if (Array.isArray(val)) return val.slice();
-    const out = Object.assign({}, val);
-    if (Array.isArray(val.url_list)) out.url_list = val.url_list.slice();
     return out;
   }
 
@@ -860,8 +945,8 @@
     }
 
     if (isPlainObject(bestCleanAddr) && Array.isArray(bestCleanAddr.url_list) && bestCleanAddr.url_list.length > 0) {
-      video.download_addr = cloneSimple(bestCleanAddr);
-      video.download_suffix_logo_addr = cloneSimple(bestCleanAddr);
+      video.download_addr = bestCleanAddr;
+      video.download_suffix_logo_addr = bestCleanAddr;
       changed = true;
     }
 
@@ -874,7 +959,7 @@
       changed = true;
     }
     if (video.misc_download_addrs !== undefined) {
-      delete video.misc_download_addrs;
+      video.misc_download_addrs = undefined;
       changed = true;
     }
     return changed;
@@ -901,9 +986,9 @@
             ? img.display_image
             : null;
       if (cleanImg) {
-        img.owner_watermark_image = cloneSimple(cleanImg);
-        img.user_watermark_image = cloneSimple(cleanImg);
-        img.download_image = cloneSimple(cleanImg);
+        img.owner_watermark_image = cleanImg;
+        img.user_watermark_image = cleanImg;
+        img.download_image = cleanImg;
         changed = true;
       }
       if (isPlainObject(img.video) && normalizeVideo(img.video)) {
@@ -1044,15 +1129,21 @@
       kept.push(wrap);
     }
 
-    if (changed) {
+    if (kept.length !== list.length) {
       list.length = 0;
       for (let i = 0; i < kept.length; i++) list.push(kept[i]);
     }
     return changed;
   }
 
+  const API_AD_URL_RE = /\/api\/ad\//;
+  const JSON_START_RE = /^\s*[{\[]/;
+
   function processJsonResponse(url, raw, cfg) {
-    if (typeof raw !== "string" || !/^\s*[{\[]/.test(raw)) return null;
+    if (typeof raw !== "string" || !JSON_START_RE.test(raw)) return null;
+
+    const isUiCleanupUrl = UI_CLEANUP_URL_RE.test(url);
+    if (isUiCleanupUrl && !cfg.cleanUI) return null;
 
     const { data: body, prefix, exact } = parseJsonBigIntSafe(raw);
     if (!isPlainObject(body)) return null;
@@ -1060,12 +1151,7 @@
     let changed = false;
 
     // UI cleanup endpoints
-    if (
-      cfg.cleanUI &&
-      /\/(?:aweme\/homepage\/(?:sidebar_data|render)|tfe\/api\/request_combine\/v1|service\/settings\/v3)(?:\/|\?|$)/.test(
-        url
-      )
-    ) {
+    if (isUiCleanupUrl) {
       if (processUiCleanup(url, body)) changed = true;
       return changed ? stringifyJsonBigIntSafe(body, prefix, exact) : null;
     }
@@ -1075,7 +1161,7 @@
     if (isPlainObject(body.data) && stripTopAdLists(body.data)) changed = true;
 
     // /api/ad/ fallback cleanup
-    if (/\/api\/ad\//.test(url) && isPlainObject(body.data)) {
+    if (API_AD_URL_RE.test(url) && isPlainObject(body.data)) {
       if (Array.isArray(body.data.list) && body.data.list.length > 0) {
         body.data.list = [];
         changed = true;
@@ -1187,19 +1273,22 @@
     );
   }
 
+  const HTTP_URL_RE = /^https?:\/\//i;
+  const VIDEO_URI_RE = /^v0[0-9a-z]{10,}$/i;
+
   function collectWebAddress(addr, output) {
     if (!isPlainObject(addr) || !Array.isArray(addr.url_list)) return;
     for (const u of addr.url_list) {
       if (typeof u !== "string") continue;
       const cleaned = cleanMediaUrl(u);
-      if (/^https?:\/\//i.test(cleaned)) output.push(cleaned);
+      if (HTTP_URL_RE.test(cleaned)) output.push(cleaned);
     }
   }
 
   function collectWebVideoAddr(addr, output) {
     if (!isPlainObject(addr)) return;
     collectWebAddress(addr, output);
-    if (typeof addr.uri === "string" && /^v0[0-9a-z]{10,}$/i.test(addr.uri)) {
+    if (typeof addr.uri === "string" && VIDEO_URI_RE.test(addr.uri)) {
       output.push(
         "https://aweme.snssdk.com/aweme/v1/play/?video_id=" +
           encodeURIComponent(addr.uri) +
@@ -1230,6 +1319,14 @@
       }
     }
     for (const k of Object.keys(value)) {
+      if (
+        k === "play_addr" ||
+        k === "download_addr" ||
+        k === "video_play_addr" ||
+        k === "images"
+      ) {
+        continue;
+      }
       const child = value[k];
       if (child && typeof child === "object") {
         collectWebMedia(child, images, videos, depth + 1);
@@ -1319,8 +1416,13 @@
     if (uniqImages.length === 0 && uniqVideos.length === 0) return null;
 
     const bar = buildPureHtmlToolbar(uniqImages, uniqVideos);
-    if (/<\/body>/i.test(html)) {
-      return html.replace(/<\/body>/i, bar + "</body>");
+    let bodyIdx = html.lastIndexOf("</body>");
+    if (bodyIdx === -1) {
+      const m = /<\/body>/i.exec(html);
+      if (m) bodyIdx = m.index;
+    }
+    if (bodyIdx !== -1) {
+      return html.slice(0, bodyIdx) + bar + html.slice(bodyIdx);
     }
     return html + bar;
   }

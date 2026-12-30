@@ -1155,9 +1155,37 @@ test("AppleNewsBilingual: translates zlib ANF article components via mocked tran
 });
 
 // ============================================================================
-// 11. Weibo (modules/app/Weibo.sgmodule + 5 scripts/weibo/*.js)
+// 10b. BiliBili lightweight JSON script (scripts/bilibili/adblock.json.response.js)
 // ============================================================================
-test("Weibo: weibo_main, weibo_vip, weibo_launch, weibo_ads, zmq_weibo_main core behaviors", async () => {
+test("BiliBili.ADBlock lightweight JSON script strips feed/reply/dynamic ads cleanly", async () => {
+  const code = readScript("scripts/bilibili/adblock.json.response.js");
+  const rFeed = await runSurgeScript(code, {
+    request: { url: "https://app.bilibili.com/x/v2/feed/index?idx=1", method: "GET", headers: {} },
+    response: {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: 0,
+        data: {
+          items: [
+            { card_type: "cm_v2", card_goto: "ad_av", title: "Ad card" },
+            { card_type: "small_cover_v2", card_goto: "av", title: "Organic video" },
+            { card_type: "small_cover_v2", card_goto: "av", ad_info: { id: 1 }, title: "Inline ad" },
+          ],
+        },
+      }),
+    },
+    argument: 'Storage="Argument"&LogLevel="OFF"',
+  });
+  const feedOut = JSON.parse(rFeed.result.body);
+  assert.equal(feedOut.data.items.length, 1);
+  assert.equal(feedOut.data.items[0].title, "Organic video");
+});
+
+// ============================================================================
+// 11. Weibo (modules/app/Weibo.sgmodule + 3 scripts/weibo/*.js)
+// ============================================================================
+test("Weibo: weibo_main, weibo_vip, weibo_ads core behaviors", async () => {
   // weibo_vip.js
   const vipRes = await runSurgeScript(readScript("scripts/weibo/weibo_vip.js"), {
     request: { url: "https://new.vip.weibo.cn/aj/appicon/list", method: "GET", headers: {} },
@@ -1167,23 +1195,9 @@ test("Weibo: weibo_main, weibo_vip, weibo_launch, weibo_ads, zmq_weibo_main core
   assert.equal(vipOut.data.list[0].cardType, "2");
   assert.equal(vipOut.data.list[0].tag, "");
 
-  // weibo_launch.js
-  const launchRes = await runSurgeScript(readScript("scripts/weibo/weibo_launch.js"), {
-    request: { url: "https://sdkapp.uve.weibo.com/interface/sdk/sdkad.php", method: "GET", headers: {} },
-    response: {
-      status: 200,
-      headers: {},
-      body: '{"ads":[{"id":1}],"background_delay_display_time":5,"show_push_splash_ad":true}OK',
-    },
-  });
-  const launchMatch = launchRes.result.body.match(/\{.*\}/);
-  assert.ok(launchMatch);
-  const launchOut = JSON.parse(launchMatch[0]);
-  assert.deepEqual(launchOut.ads, []);
-  assert.equal(launchOut.show_push_splash_ad, false);
-
   // weibo_main.js unread_friends_timeline removes promotion / mblogtypename=广告
-  const mainRes = await runSurgeScript(readScript("scripts/weibo/weibo_main.js"), {
+  const mainCode = readScript("scripts/weibo/weibo_main.js");
+  const mainRes = await runSurgeScript(mainCode, {
     request: { url: "https://api.weibo.cn/2/statuses/unread_friends_timeline?c=iphone", method: "GET", headers: {} },
     response: {
       status: 200,
@@ -1200,6 +1214,13 @@ test("Weibo: weibo_main, weibo_vip, weibo_launch, weibo_ads, zmq_weibo_main core
   assert.equal(mainOut.statuses.length, 1);
   assert.equal(mainOut.statuses[0].id, 1);
 
+  // weibo_main.js light_skin (formerly duplicated in zmq_weibo_main.js)
+  const skinRes = await runSurgeScript(mainCode, {
+    request: { url: "https://api.weibo.cn/2/!/client/light_skin", method: "GET", headers: {} },
+    response: { status: 200, headers: {}, body: JSON.stringify({ data: { skin: {} } }) },
+  });
+  assert.ok(skinRes.doneCalls >= 1);
+
   // weibo_ads.js groups/allgroups/v2
   const adsRes = await runSurgeScript(readScript("scripts/weibo/weibo_ads.js"), {
     request: { url: "https://api.weibo.cn/2/groups/allgroups/v2", method: "GET", headers: {} },
@@ -1210,13 +1231,6 @@ test("Weibo: weibo_main, weibo_vip, weibo_launch, weibo_ads, zmq_weibo_main core
     },
   });
   assert.ok(adsRes.doneCalls >= 1);
-
-  // zmq_weibo_main.js light_skin
-  const zmqRes = await runSurgeScript(readScript("scripts/weibo/zmq_weibo_main.js"), {
-    request: { url: "https://api.weibo.cn/2/!/client/light_skin", method: "GET", headers: {} },
-    response: { status: 200, headers: {}, body: JSON.stringify({ data: { skin: {} } }) },
-  });
-  assert.ok(zmqRes.doneCalls >= 1);
 });
 
 // ============================================================================

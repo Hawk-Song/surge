@@ -13,14 +13,8 @@
 AND,((PROTOCOL,UDP),(DEST-PORT,443),(OR,((DOMAIN,www.bilibili.com,extended-matching),(DOMAIN,search.bilibili.com,extended-matching),(DOMAIN,space.bilibili.com,extended-matching),(DOMAIN,t.bilibili.com,extended-matching)))),REJECT-NO-DROP
 
 [Script]
-# 仅匹配 B 站桌面网页 HTML 页面路径，严格排除 /x/ API 与静态资源，与 BiliBili.ADBlock / BiliBili.Enhanced 零冲突
-bili-web-mobile-www = type=http-response, pattern=^https:\/\/www\.bilibili\.com\/(?!(?:x|api|correspond|account)(?:\/|\?|$))(?![^?#]*\.(?:js|mjs|css|map|json|webmanifest|xml|txt|ico|png|jpg|jpeg|gif|webp|avif|svg|woff|woff2|ttf|eot|otf|mp4|m4s|ts|m3u8|mp3|aac|wasm|pdf|zip)(?:\?|$)), requires-body=true, max-size=5242880, timeout=10, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/bilibili/web_mobile.js, argument="hideBanner={{{hideBanner}}}&feedColumns={{{feedColumns}}}&sameTabInPwa={{{sameTabInPwa}}}&hideAdsAndClutter={{{hideAdsAndClutter}}}"
-
-bili-web-mobile-search = type=http-response, pattern=^https:\/\/search\.bilibili\.com\/(?!(?:x|api)(?:\/|\?|$))(?![^?#]*\.(?:js|mjs|css|map|json|webmanifest|xml|txt|ico|png|jpg|jpeg|gif|webp|avif|svg|woff|woff2|ttf|eot|otf|mp4|m4s|ts|m3u8|mp3|aac|wasm|pdf|zip)(?:\?|$)), requires-body=true, max-size=5242880, timeout=10, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/bilibili/web_mobile.js, argument="hideBanner={{{hideBanner}}}&feedColumns={{{feedColumns}}}&sameTabInPwa={{{sameTabInPwa}}}&hideAdsAndClutter={{{hideAdsAndClutter}}}"
-
-bili-web-mobile-space = type=http-response, pattern=^https:\/\/space\.bilibili\.com\/(?!(?:x|api)(?:\/|\?|$))(?![^?#]*\.(?:js|mjs|css|map|json|webmanifest|xml|txt|ico|png|jpg|jpeg|gif|webp|avif|svg|woff|woff2|ttf|eot|otf|mp4|m4s|ts|m3u8|mp3|aac|wasm|pdf|zip)(?:\?|$)), requires-body=true, max-size=5242880, timeout=10, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/bilibili/web_mobile.js, argument="hideBanner={{{hideBanner}}}&feedColumns={{{feedColumns}}}&sameTabInPwa={{{sameTabInPwa}}}&hideAdsAndClutter={{{hideAdsAndClutter}}}"
-
-bili-web-mobile-dynamic = type=http-response, pattern=^https:\/\/t\.bilibili\.com\/(?!(?:x|api)(?:\/|\?|$))(?![^?#]*\.(?:js|mjs|css|map|json|webmanifest|xml|txt|ico|png|jpg|jpeg|gif|webp|avif|svg|woff|woff2|ttf|eot|otf|mp4|m4s|ts|m3u8|mp3|aac|wasm|pdf|zip)(?:\?|$)), requires-body=true, max-size=5242880, timeout=10, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/bilibili/web_mobile.js, argument="hideBanner={{{hideBanner}}}&feedColumns={{{feedColumns}}}&sameTabInPwa={{{sameTabInPwa}}}&hideAdsAndClutter={{{hideAdsAndClutter}}}"
+# 仅匹配 B 站桌面网页 HTML 页面路径，严格排除 /x/ API 与静态资源，合并 4 条规则为 1 条并收紧 max-size=2MB
+bili-web-mobile = type=http-response, pattern=^https:\/\/(?:www|search|space|t)\.bilibili\.com\/(?!(?:x|api|correspond|account)(?:\/|\?|$))(?![^?#]*\.(?:js|mjs|css|map|json|webmanifest|xml|txt|ico|png|jpg|jpeg|gif|webp|avif|svg|woff|woff2|ttf|eot|otf|mp4|m4s|ts|m3u8|mp3|aac|wasm|pdf|zip)(?:\?|$)), requires-body=true, max-size=2097152, timeout=10, script-path=https://raw.githubusercontent.com/Hawk-Song/surge/main/scripts/bilibili/web_mobile.js, argument="hideBanner={{{hideBanner}}}&feedColumns={{{feedColumns}}}&sameTabInPwa={{{sameTabInPwa}}}&hideAdsAndClutter={{{hideAdsAndClutter}}}"
 
 [MITM]
 hostname = %APPEND% www.bilibili.com, search.bilibili.com, space.bilibili.com, t.bilibili.com

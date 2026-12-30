@@ -861,17 +861,19 @@ function biliMobileClientHelper(config) {
   if (config.sameTabInPwa) {
     const hostParts = location.hostname.split(".");
     const rootDomain = hostParts.length >= 2 ? hostParts.slice(-2).join(".") : location.hostname;
+    const standaloneMql =
+      typeof window.matchMedia === "function" ? window.matchMedia("(display-mode: standalone)") : null;
     document.addEventListener(
       "click",
       (ev) => {
         if (ev.defaultPrevented || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+        const target = ev.target && typeof ev.target.closest === "function" ? ev.target.closest("a[href]") : null;
+        if (!target || target.getAttribute("target") !== "_blank") return;
         const isNarrowOrPwa =
           window.innerWidth <= 960 ||
           window.navigator.standalone === true ||
-          (typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches);
+          (standaloneMql !== null && standaloneMql.matches);
         if (!isNarrowOrPwa) return;
-        const target = ev.target && typeof ev.target.closest === "function" ? ev.target.closest("a[href]") : null;
-        if (!target || target.getAttribute("target") !== "_blank") return;
         const href = target.getAttribute("href");
         if (!href || href.startsWith("#") || href.startsWith("javascript:")) return;
         try {
@@ -888,9 +890,16 @@ function biliMobileClientHelper(config) {
   }
 }
 
+const HEAD_CLOSE_RE = /<\/head\s*>/i;
+const BODY_CLOSE_RE = /<\/body\s*>/i;
+const VIEWPORT_META_RE = /<meta\b[^>]{1,200}\bname=["']?viewport["']?/i;
+const VIEWPORT_PATCH_RE =
+  /(<meta\b[^>]{1,200}\bname=["']?viewport["']?[^>]{1,120}\bcontent=["'](?![^"']*viewport-fit)[^"']+)(["'])/i;
+const VIEWPORT_TAG =
+  '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=5,viewport-fit=cover"/>';
+
 function injectMobileAdaptation(body, headers, rawArg) {
   if (typeof body !== "string" || !body) return null;
-  if (body.includes("__surge_bili_mobile_css__")) return null;
 
   const ctKey = findHeaderKey(headers, "content-type");
   const ctVal = ctKey && typeof headers[ctKey] === "string" ? headers[ctKey].toLowerCase() : "";
@@ -898,29 +907,39 @@ function injectMobileAdaptation(body, headers, rawArg) {
     return null;
   }
 
-  const headCloseIdx = body.search(/<\/head\s*>/i);
-  if (headCloseIdx === -1) return null;
-
-  const cfg = parseArgs(rawArg);
-  const viewportTag = '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=5,viewport-fit=cover"/>';
-  const styleTag = `<style id="__surge_bili_mobile_css__">${buildMobileCss(cfg)}</style>`;
-
-  let nextBody = body;
-  const hasViewport = /<meta\b[^>]{1,200}\bname=["']?viewport["']?/i.test(body.slice(0, headCloseIdx + 7));
-  if (hasViewport) {
-    nextBody = nextBody.replace(
-      /(<meta\b[^>]{1,200}\bname=["']?viewport["']?[^>]{1,120}\bcontent=["'](?![^"']*viewport-fit)[^"']+)(["'])/i,
-      "$1,viewport-fit=cover$2"
-    );
-    const updatedHeadIdx = nextBody.search(/<\/head\s*>/i);
-    if (updatedHeadIdx === -1) return null;
-    nextBody = nextBody.slice(0, updatedHeadIdx) + styleTag + nextBody.slice(updatedHeadIdx);
-  } else {
-    nextBody = nextBody.slice(0, headCloseIdx) + viewportTag + styleTag + nextBody.slice(headCloseIdx);
+  let headCloseIdx = body.indexOf("</head>");
+  if (headCloseIdx === -1) {
+    headCloseIdx = body.search(HEAD_CLOSE_RE);
+    if (headCloseIdx === -1) return null;
   }
 
+  let headPart = body.slice(0, headCloseIdx);
+  if (headPart.indexOf("__surge_bili_mobile_css__") !== -1) return null;
+
+  const cfg = parseArgs(rawArg);
+  const styleTag = `<style id="__surge_bili_mobile_css__">${buildMobileCss(cfg)}</style>`;
+
+  if (VIEWPORT_META_RE.test(headPart)) {
+    headPart = headPart.replace(VIEWPORT_PATCH_RE, "$1,viewport-fit=cover$2");
+  } else {
+    headPart += VIEWPORT_TAG;
+  }
+
+  const tailPart = body.slice(headCloseIdx);
+  let nextBody = headPart + styleTag + tailPart;
+
   if (cfg.sameTabInPwa) {
-    const closeBodyIdx = nextBody.search(/<\/body\s*>/i);
+    let closeBodyIdx = nextBody.lastIndexOf("</body>");
+    if (closeBodyIdx === -1) {
+      const tailStart = Math.max(0, nextBody.length - 512);
+      const m = BODY_CLOSE_RE.exec(nextBody.slice(tailStart));
+      if (m) {
+        closeBodyIdx = tailStart + m.index;
+      } else {
+        const fullM = BODY_CLOSE_RE.exec(nextBody);
+        if (fullM) closeBodyIdx = fullM.index;
+      }
+    }
     if (closeBodyIdx !== -1) {
       const clientCfg = JSON.stringify({ sameTabInPwa: true }).replace(/</g, "\\u003c");
       const helperTag = `<script data-surge-bili-mobile="1">(${biliMobileClientHelper.toString()})(${clientCfg});</script>`;

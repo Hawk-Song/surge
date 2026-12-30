@@ -143,26 +143,28 @@ function pwaExporterClient(config) {
     };
   }
 
-  function collectDiagnostics(probeEl) {
+  function collectDiagnostics(probeEl, includeOverflow) {
     const vpMeta = document.querySelector('meta[name="viewport"]');
     const vv = window.visualViewport;
     const vw = window.innerWidth;
     const overflowEls = [];
-    const allEls = document.querySelectorAll("body *");
-    const limit = Math.min(allEls.length, 1500);
-    for (let i = 0; i < limit; i++) {
-      const el = allEls[i];
-      if (el.hasAttribute(HOST_ATTR)) continue;
-      const r = el.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0 && r.right > vw + 2) {
-        overflowEls.push({
-          tag: el.tagName,
-          cls: typeof el.className === "string" ? el.className.trim().slice(0, 60) : "",
-          left: Math.round(r.left),
-          right: Math.round(r.right),
-          width: Math.round(r.width),
-        });
-        if (overflowEls.length >= 12) break;
+    if (includeOverflow) {
+      const allEls = document.querySelectorAll("body *");
+      const limit = Math.min(allEls.length, 1500);
+      for (let i = 0; i < limit; i++) {
+        const el = allEls[i];
+        if (el.hasAttribute(HOST_ATTR)) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0 && r.right > vw + 2) {
+          overflowEls.push({
+            tag: el.tagName,
+            cls: typeof el.className === "string" ? el.className.trim().slice(0, 60) : "",
+            left: Math.round(r.left),
+            right: Math.round(r.right),
+            width: Math.round(r.width),
+          });
+          if (overflowEls.length >= 12) break;
+        }
       }
     }
     return {
@@ -195,7 +197,21 @@ function pwaExporterClient(config) {
     };
   }
 
-  function inlineImageToDataUrl(liveImg, remainingBytes) {
+  let detectedImageMime = null;
+  function getPreferredImageMime(canvas) {
+    if (detectedImageMime) return detectedImageMime;
+    try {
+      canvas.width = 1;
+      canvas.height = 1;
+      const probe = canvas.toDataURL("image/webp", 0.82);
+      detectedImageMime = probe.startsWith("data:image/webp") ? "image/webp" : "image/jpeg";
+    } catch (_) {
+      detectedImageMime = "image/jpeg";
+    }
+    return detectedImageMime;
+  }
+
+  function inlineImageToDataUrl(liveImg, remainingBytes, canvas, mime) {
     if (!liveImg || !liveImg.complete || !liveImg.naturalWidth || !liveImg.naturalHeight) {
       return null;
     }
@@ -205,14 +221,12 @@ function pwaExporterClient(config) {
       const scale = Math.min(1, MAX_IMG_DIM / Math.max(liveImg.naturalWidth, liveImg.naturalHeight));
       const w = Math.max(1, Math.round(liveImg.naturalWidth * scale));
       const h = Math.max(1, Math.round(liveImg.naturalHeight * scale));
-      const canvas = document.createElement("canvas");
       canvas.width = w;
       canvas.height = h;
       const ctx = canvas.getContext("2d");
       if (!ctx) return null;
       ctx.drawImage(liveImg, 0, 0, w, h);
-      const dataUrl = canvas.toDataURL("image/webp", 0.82);
-      const result = dataUrl.startsWith("data:image/webp") ? dataUrl : canvas.toDataURL("image/jpeg", 0.82);
+      const result = canvas.toDataURL(mime, 0.82);
       if (result.length > remainingBytes) return null;
       return result;
     } catch (_) {
@@ -222,7 +236,7 @@ function pwaExporterClient(config) {
 
   function buildSnapshotHtml(withImages, probeEl) {
     const baseHref = location.href;
-    const diag = collectDiagnostics(probeEl);
+    const diag = collectDiagnostics(probeEl, false);
     const taggedNodes = [];
     const sheetInfoByIdx = new Map();
     const imgByIdx = new Map();
@@ -309,11 +323,17 @@ function pwaExporterClient(config) {
       el.remove();
     }
 
+    // Single O(N) pass to index all tagged cloned elements and strip IDX_ATTR (replaces O(K*N) querySelector loops)
+    const clonedByIdx = new Map();
+    for (const el of cloneRoot.querySelectorAll(`[${IDX_ATTR}]`)) {
+      clonedByIdx.set(el.getAttribute(IDX_ATTR), el);
+      el.removeAttribute(IDX_ATTR);
+    }
+
     // Apply live stylesheet contents into cloned <style> / <link> elements
     for (const [idx, info] of sheetInfoByIdx.entries()) {
-      const clonedEl = cloneRoot.querySelector(`[${IDX_ATTR}="${idx}"]`);
+      const clonedEl = clonedByIdx.get(idx);
       if (!clonedEl) continue;
-      clonedEl.removeAttribute(IDX_ATTR);
       if (info.tagName === "STYLE") {
         if (info.cssText !== null) {
           clonedEl.textContent = info.cssText;
@@ -360,9 +380,8 @@ function pwaExporterClient(config) {
 
     // Apply live form values to clone
     for (const [idx, liveEl] of formByIdx.entries()) {
-      const clonedEl = cloneRoot.querySelector(`[${IDX_ATTR}="${idx}"]`);
+      const clonedEl = clonedByIdx.get(idx);
       if (!clonedEl) continue;
-      clonedEl.removeAttribute(IDX_ATTR);
       if (liveEl.tagName === "TEXTAREA") {
         clonedEl.textContent = liveEl.value;
       } else if (liveEl.tagName === "SELECT") {
@@ -383,23 +402,27 @@ function pwaExporterClient(config) {
       }
     }
 
-    // Optional canvas-based image inlining (same-origin / CORS images only)
-    for (const [idx, liveImg] of imgByIdx.entries()) {
-      const clonedImg = cloneRoot.querySelector(`[${IDX_ATTR}="${idx}"]`);
-      if (!clonedImg) continue;
-      clonedImg.removeAttribute(IDX_ATTR);
-      const dataUrl = inlineImageToDataUrl(liveImg, remainingImgBudget);
-      if (dataUrl) {
-        remainingImgBudget -= dataUrl.length;
-        clonedImg.setAttribute("src", dataUrl);
-        clonedImg.removeAttribute("srcset");
-        inlinedImages++;
+    // Optional canvas-based image inlining (reuse single canvas + probe MIME once to avoid iOS PNG+JPEG double encode)
+    if (imgByIdx.size > 0) {
+      const sharedCanvas = document.createElement("canvas");
+      const mime = getPreferredImageMime(sharedCanvas);
+      try {
+        for (const [idx, liveImg] of imgByIdx.entries()) {
+          const clonedImg = clonedByIdx.get(idx);
+          if (!clonedImg) continue;
+          const dataUrl = inlineImageToDataUrl(liveImg, remainingImgBudget, sharedCanvas, mime);
+          if (dataUrl) {
+            remainingImgBudget -= dataUrl.length;
+            clonedImg.setAttribute("src", dataUrl);
+            clonedImg.removeAttribute("srcset");
+            inlinedImages++;
+          }
+        }
+      } finally {
+        sharedCanvas.width = 0;
+        sharedCanvas.height = 0;
       }
     }
-
-    // Clean any lingering index attributes and absolutize resource URLs
-    const remainingTagged = cloneRoot.querySelectorAll(`[${IDX_ATTR}]`);
-    for (const el of remainingTagged) el.removeAttribute(IDX_ATTR);
 
     const urlElements = cloneRoot.querySelectorAll("[src], [href], [poster], [srcset]");
     for (const el of urlElements) {
@@ -651,8 +674,6 @@ function pwaExporterClient(config) {
         background: rgba(28, 28, 30, 0.78);
         border: 1px solid rgba(255, 255, 255, 0.22);
         box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
-        backdrop-filter: blur(14px);
-        -webkit-backdrop-filter: blur(14px);
         cursor: pointer;
         user-select: none;
         -webkit-user-select: none;
@@ -758,14 +779,26 @@ function pwaExporterClient(config) {
       menu.appendChild(btn);
     }
 
+    function nextFrame() {
+      return new Promise((resolve) => {
+        if (typeof requestAnimationFrame === "function") {
+          requestAnimationFrame(() => resolve());
+        } else {
+          setTimeout(resolve, 0);
+        }
+      });
+    }
+
     addMenuItem("导出 HTML（样式+文本）", async () => {
       showToast("正在打包 HTML...");
+      await nextFrame();
       const snap = buildSnapshotHtml(Boolean(config.includeImages), probe);
       await shareOrDownloadHtml(snap.html, buildFilename(Boolean(config.includeImages)), showToast);
     });
 
     addMenuItem("导出含图 HTML（本地内联）", async () => {
       showToast("正在打包含图 HTML...");
+      await nextFrame();
       const snap = buildSnapshotHtml(true, probe);
       await shareOrDownloadHtml(snap.html, buildFilename(true), showToast);
     });
@@ -777,7 +810,7 @@ function pwaExporterClient(config) {
     });
 
     addMenuItem("复制视口 / DOM 诊断", async () => {
-      const diagJson = JSON.stringify(collectDiagnostics(probe), null, 2);
+      const diagJson = JSON.stringify(collectDiagnostics(probe, true), null, 2);
       const ok = await copyText(diagJson);
       showToast(ok ? "已复制视口诊断 JSON" : "复制失败");
     });

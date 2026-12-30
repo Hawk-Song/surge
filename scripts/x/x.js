@@ -431,16 +431,16 @@
     return false;
   }
 
-  function cleanModuleItems(items, cfg, stats) {
+  function cleanModuleItems(items, cfg, stats, shouldWalkSensitive) {
     if (!Array.isArray(items)) return { items, removedCount: 0, nonCursorKept: 0 };
-    const kept = [];
+    let kept = null;
     let removedCount = 0;
     let nonCursorKept = 0;
 
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       if (!isPlainObject(item)) {
-        kept.push(item);
+        if (kept) kept.push(item);
         nonCursorKept += 1;
         continue;
       }
@@ -449,18 +449,19 @@
       const itemContent = getItemContent(container);
       const cursor = isCursorParts(entryId, container, itemContent);
       if (!cursor && classifyAndCheckRemoval(item, entryId, container, itemContent, cfg, stats)) {
+        if (!kept) kept = items.slice(0, i);
         removedCount += 1;
         continue;
       }
-      kept.push(item);
+      if (kept) kept.push(item);
       if (!cursor) {
         nonCursorKept += 1;
-        if (cfg.unlockSensitiveMedia) {
+        if (shouldWalkSensitive) {
           walkSensitiveMedia(item, stats, 0);
         }
       }
     }
-    return { items: kept, removedCount, nonCursorKept };
+    return { items: kept || items, removedCount, nonCursorKept };
   }
 
   function processEntry(entry, cfg, stats) {
@@ -473,7 +474,7 @@
 
     if (container) {
       if (Array.isArray(container.items) && container.items.length > 0) {
-        const res = cleanModuleItems(container.items, cfg, stats);
+        const res = cleanModuleItems(container.items, cfg, stats, false);
         container.items = res.items;
         if (res.removedCount > 0 && res.nonCursorKept === 0) {
           stats.emptyModules += 1;
@@ -487,7 +488,7 @@
         Array.isArray(container.timelineModule.items) &&
         container.timelineModule.items.length > 0
       ) {
-        const resV2 = cleanModuleItems(container.timelineModule.items, cfg, stats);
+        const resV2 = cleanModuleItems(container.timelineModule.items, cfg, stats, false);
         container.timelineModule.items = resV2.items;
         if (resV2.removedCount > 0 && resV2.nonCursorKept === 0) {
           stats.emptyModules += 1;
@@ -540,7 +541,7 @@
       }
 
       if (Array.isArray(inst.moduleItems)) {
-        const modRes = cleanModuleItems(inst.moduleItems, cfg, stats);
+        const modRes = cleanModuleItems(inst.moduleItems, cfg, stats, cfg.unlockSensitiveMedia);
         inst.moduleItems = modRes.items;
       }
 
@@ -680,6 +681,17 @@
     }
   }
 
+  const PRUNABLE_LEAF_KEYS = {
+    user_results: true,
+    entities: true,
+    extended_entities: true,
+    views: true,
+    clientEventInfo: true,
+    edit_control: true,
+    legacy: true,
+    core: true,
+  };
+
   function walkAndClean(node, cfg, stats, depth) {
     if (node === null || typeof node !== "object" || depth > MAX_WALK_DEPTH) return;
 
@@ -701,8 +713,10 @@
     if (node.trends) cleanLegacyTrends(node, stats);
     if (cfg.unlockSensitiveMedia) cleanSensitiveMediaNode(node, stats);
 
+    const pruneLeaves = !cfg.unlockSensitiveMedia;
     for (const k in node) {
       if (k === "instructions" || k === "trends") continue;
+      if (pruneLeaves && PRUNABLE_LEAF_KEYS[k]) continue;
       const child = node[k];
       if (child === null || typeof child !== "object") continue;
       if (k === "entries" && Array.isArray(child)) {
@@ -711,6 +725,24 @@
       }
       walkAndClean(child, cfg, stats, depth + 1);
     }
+  }
+
+  const RAW_BASE_MARKER_RE =
+    /promoted|advert|ad_id|ad_slot|vmapUrl|vmap_url|dynamic_ads|preroll|ads_info/i;
+  const RAW_UPSELL_MARKER_RE =
+    /upsell|TimelinePrompt|TimelineMessagePrompt|superfollows|creator-subscriptions|message[-_]?prompt|messages-/i;
+  const RAW_REC_MARKER_RE =
+    /WhoToFollow|WhoToSubscribe|TopicFollowPrompt|RankedOrganicProduct|who-to-follow|whotofollow|who-to-subscribe|connect-module|topics-module|topic-follow-prompt|communities-to-join|lists-to-follow|creator-subscriptions/i;
+  const RAW_SENSITIVE_MARKER_RE =
+    /sensitive_media_warning|blurred_image_interstitial|display_sensitive_media|possibly_sensitive/;
+
+  function hasAnyRelevantRawMarker(rawBody, cfg) {
+    if (RAW_BASE_MARKER_RE.test(rawBody)) return true;
+    if (cfg.removeAdCarousels && rawBody.indexOf("Carousel") !== -1) return true;
+    if (cfg.removeUpsell && RAW_UPSELL_MARKER_RE.test(rawBody)) return true;
+    if (cfg.removeRecommendations && RAW_REC_MARKER_RE.test(rawBody)) return true;
+    if (cfg.unlockSensitiveMedia && RAW_SENSITIVE_MARKER_RE.test(rawBody)) return true;
+    return false;
   }
 
   function run() {
@@ -742,6 +774,25 @@
       return;
     }
 
+    let firstChar = -1;
+    for (let i = 0; i < rawBody.length; i++) {
+      const c = rawBody.charCodeAt(i);
+      if (c !== 32 && c !== 9 && c !== 10 && c !== 13 && c !== 0xfeff) {
+        firstChar = c;
+        break;
+      }
+    }
+    if (firstChar !== 123 && firstChar !== 91) {
+      $done({});
+      return;
+    }
+
+    const cfg = parseArgs(typeof $argument !== "undefined" ? $argument : null);
+    if (!hasAnyRelevantRawMarker(rawBody, cfg)) {
+      $done({});
+      return;
+    }
+
     let data;
     try {
       data = JSON.parse(rawBody);
@@ -759,7 +810,6 @@
       return;
     }
 
-    const cfg = parseArgs(typeof $argument !== "undefined" ? $argument : null);
     const stats = {
       promotedTweets: 0,
       promotedTrends: 0,
