@@ -52,6 +52,8 @@ run_stage "Node.js behavioral regression tests (all JS-backed modules)" \
   node tools/test_modules_regression.mjs
 run_stage "ReDoS & performance budget benchmark check" \
   node tools/bench_modules.mjs --check
+run_stage "BiliBili gRPC bundles keep lazy protobuf MessageType init" \
+  python3 tools/patch_protobuf_lazy.py --check
 if [ "$SKIP_SECURITY" = false ]; then
   run_stage "Full repository security & backdoor audit" \
     python3 tools/security_audit.py

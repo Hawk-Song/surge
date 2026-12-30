@@ -614,6 +614,18 @@ function benchScripts() {
     })),
   });
 
+  // BiliBili gRPC bundle: every invocation re-evaluates ~590 protobuf MessageType definitions,
+  // so this mainly tracks top-level evaluation cost (lazy MessageType init keeps it in budget).
+  const grpcEmptyFrame = new Uint8Array([0, 0, 0, 0, 0]);
+  results.push({
+    case: "bilibili/adblock.response.js (gRPC View, per-invocation eval)",
+    ...measureScript("scripts/bilibili/adblock.response.js", 30, () => ({
+      request: { url: "https://grpc.biliapi.net/bilibili.app.view.v1.View/View", method: "POST", headers: { "content-type": "application/grpc" } },
+      response: { status: 200, headers: { "content-type": "application/grpc" }, body: grpcEmptyFrame },
+      argument: 'View.AD="true"&Storage="Argument"&LogLevel="WARN"',
+    })),
+  });
+
   // 7. Apple News fast-skip (non-ANF image/JSON) & YouTube UMP lazy-AES passthrough
   results.push({
     case: "apple-news/AppleNewsBilingual.v4.js (non-ANF image skip)",

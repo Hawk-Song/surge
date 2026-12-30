@@ -18,7 +18,7 @@
 | [scripts/](./scripts) | 自托管增强与去广告脚本 | iOS / macOS | 托管 YouTube、BiliUniverse（ADBlock / Enhanced / 网页手机适配）、DualSubs（Universal / Netflix / Spotify）、Apple News 双语、1688、知乎、Reddit、微博、小红书、抖音、X (Twitter)、URL 追踪净化、本地隐私审计面板（`privacy_dashboard.js`）、只读 JSON 调试定位器（`ad_locator.js`）与 PWA 网页 HTML 导出器（`pwa_html_exporter.js`）等模块的 JS 脚本 |
 | [assets/icons/](./assets/icons) | 自托管模块图标 | iOS / macOS | 托管 16 个应用/网页模块的图标资源（PNG/JPEG 魔数与大小校验） |
 | [docs/](./docs) | 调试、隐私与排障文档 | iOS / macOS | 包含 [iOS App 调试指南](./docs/IOS-APP-DEBUG-GUIDE.md)、[Cloudflare WARP 增强版 Private Relay 指南](./docs/CLOUDFLARE-WARP-GUIDE.md) 与 [问题排查与解决实录](./docs/TROUBLESHOOTING-LOG.md) |
-| [tools/](./tools) | 本地校验、同步与后门审计工具 | 本地执行 | 包含一键本地校验脚本 `local_check.sh`、本地安全同步脚本 `local_sync.sh`、资源清单 `manifest.json`、安全暂存同步与 Surge 6 消毒脚本 `sync_resources.py`、多层次后门审计工具 `security_audit.py` / `js_ast_audit.mjs`、Cloudflare WARP 本地模块生成器 `gen_warp_module.py`，以及覆盖全部模块与脚本的冒烟测试、回归测试与 ReDoS/性能基准测试 |
+| [tools/](./tools) | 本地校验、同步与后门审计工具 | 本地执行 | 包含一键本地校验脚本 `local_check.sh`、本地安全同步脚本 `local_sync.sh`、资源清单 `manifest.json`、安全暂存同步与 Surge 6 消毒脚本 `sync_resources.py`、多层次后门审计工具 `security_audit.py` / `js_ast_audit.mjs`、Cloudflare WARP 本地模块生成器 `gen_warp_module.py`、BiliBili gRPC 脚本 protobuf 懒初始化补丁 `patch_protobuf_lazy.py`（`--check` 已纳入本地校验），以及覆盖全部模块与脚本的冒烟测试、回归测试与 ReDoS/性能基准测试 |
 
 **直接导入链接（全部由本仓库自托管，GitHub Raw）**：
 
