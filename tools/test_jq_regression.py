@@ -745,14 +745,33 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
         self.assertIn("IP-CIDR6,2606:4700:d0::/48,DIRECT,no-resolve", conf_text)
         self.assertIn("FINAL,🌐 隐私出口,dns-failed", conf_text)
 
-        # Financial & Xiaohongshu CDN direct protection MUST sit AFTER ad-blocking (Section 4) and BEFORE IP rules (Section 5)
+        # Financial, Xiaohongshu CDN & Google AI direct protection MUST sit AFTER ad-blocking (Section 4) and BEFORE IP rules (Section 5)
         idx_ad = conf_text.index("DOMAIN-SUFFIX,css-load.com,🔥 强力拦截,extended-matching")
         idx_bank = conf_text.index("DOMAIN-SUFFIX,chase.com,DIRECT,extended-matching")
         idx_xhs = conf_text.index("DOMAIN-SUFFIX,xhscdn.com,DIRECT,extended-matching")
+        idx_google_api = conf_text.index("DOMAIN-SUFFIX,googleapis.com,DIRECT,extended-matching")
+        idx_notebook = conf_text.index("DOMAIN-SUFFIX,notebook.google.com,DIRECT,extended-matching")
         idx_lan = conf_text.index("RULE-SET,LAN,DIRECT")
         self.assertLess(idx_ad, idx_bank)
         self.assertLess(idx_bank, idx_xhs)
-        self.assertLess(idx_xhs, idx_lan)
+        self.assertLess(idx_xhs, idx_google_api)
+        self.assertLess(idx_google_api, idx_notebook)
+        self.assertLess(idx_notebook, idx_lan)
+        for google_direct_rule in (
+            "DOMAIN-SUFFIX,googleapis.com,DIRECT,extended-matching",
+            "DOMAIN-SUFFIX,gstatic.com,DIRECT,extended-matching",
+            "DOMAIN-SUFFIX,clients6.google.com,DIRECT,extended-matching",
+            "DOMAIN-SUFFIX,accounts.google.com,DIRECT,extended-matching",
+            "DOMAIN-SUFFIX,gemini.google.com,DIRECT,extended-matching",
+            "DOMAIN-SUFFIX,notebook.google.com,DIRECT,extended-matching",
+            "DOMAIN-SUFFIX,notebooklm.google.com,DIRECT,extended-matching",
+        ):
+            self.assertIn(google_direct_rule, conf_text)
+        # YouTube QUIC block on youtubei.googleapis.com MUST stay BEFORE Section 4.5 googleapis.com DIRECT
+        idx_yt_quic = conf_text.index(
+            "AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN-SUFFIX,youtubei.googleapis.com,extended-matching)),🚫 屏蔽QUIC"
+        )
+        self.assertLess(idx_yt_quic, idx_google_api)
         self.assertIn("DOMAIN-SUFFIX,xiaohongshu.com,DIRECT,extended-matching", conf_text)
         self.assertIn(
             "AND,((PROTOCOL,UDP),(DEST-PORT,443),(DOMAIN-SUFFIX,xhscdn.com,extended-matching)),🚫 屏蔽QUIC",

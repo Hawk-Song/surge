@@ -164,3 +164,20 @@
 - **最后怎么解决的**
   1. 在 [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) 第 `3` 节（`🚫 屏蔽QUIC`）与 [modules/app/Xiaohongshu.sgmodule](../modules/app/Xiaohongshu.sgmodule) `[Rule]` 中补齐 `xhscdn.com`（及 `rnote.com`）的 `UDP/443` `REJECT-NO-DROP` 规则，强制图床毫秒级回退稳定的 HTTP/2 TCP；
   2. 在 [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) 第 `4.5` 节（**严格位于第 4 节去广告之后、第 5 节 IP 规则之前**）新增小红书 / RedNote 业务与图床 CDN 域名（`xiaohongshu.com`、`xhscdn.com`、`xhscdn.net`、`rnote.com` 及对应 CNAME）直连规则：广告/追踪域名与 MITM 去水印依然 100% 生效，干净的图文请求直接走本机美区住宅 IP 就近拉取，彻底避开 WARP 共享 IP 风控与隧道开销。
+
+---
+
+## 12. 开启 Cloudflare WARP 后 Gemini App 侧边栏 Notebooks 加载失败（`Couldn't connect`）
+
+- **问题是什么**
+  开启 **`🌐 隐私出口 = ☁️ Cloudflare WARP`** 后，在 Gemini iOS App 侧边栏查看 **Notebooks（Gemini Notebook / NotebookLM）** 列表时持续显示 **`Couldn't connect` / `Retry`**，无法加载。
+- **什么原因导致的**
+  全量审计主配置全部 8 份去广告/防追踪规则集及 MITM 模块，确认 **0 条规则误杀或 MITM 解密**任何 Gemini / NotebookLM / Google AI 功能域名（日志中仅拦截纯 Firebase GA4 埋点 `app-analytics-services.com`）。真正诱因在于 **Cloudflare WARP 共享出口 IP 与 Google AI / 核心 API 的兼容性冲突**：
+  1. **Google 对 WARP 共享出口的误判归属地与反爬风控**：Google 经常将 Cloudflare WARP 共享 IPv4/IPv6 段误判为受限地区（触发 `BardErrorInfo [1060]`）或触发异常流量检测返回 `302 -> www.google.com/sorry/index` 验证码页；移动端原生 App 无法渲染网页 CAPTCHA，直接报错 `Couldn't connect`；
+  2. **WireGuard 隧道内 Google 实时通道断连**：Surge 日志直接观测到 `signaler-pa.googleapis.com` 与 `www.gstatic.com` 经 `☁️ Cloudflare WARP` 时频繁出现 **`TCP error: Connection reset.`** 及 **`QUIC-BLOCK`**，导致长连接与数据同步不断重试失败；
+  3. **已登录账号走共享 IP 无额外隐私增益**：Gemini / NotebookLM 请求本身携带 Google OAuth 身份令牌，强行走共享 WARP IP 既无法对 Google 匿名，还会放大风控与断连风险。
+- **最后怎么解决的**
+  - 在 [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) 第 `4.5` 节（**严格位于第 3 节 YouTube QUIC 拦截及第 4 节广告/遥测拦截之后、第 5 节 IP 规则之前**）新增 **Google AI（Gemini / Gemini Notebook / NotebookLM）与 Google 核心 API / 鉴权**的 `DIRECT` 直连保护（`googleapis.com`、`gstatic.com`、`googleusercontent.com`、`clients6.google.com`、`clients.google.com`、`apis.google.com`、`accounts.google.com`、`gemini.google.com`、`gemini.google`、`notebook.google.com`、`notebook.google`、`notebooklm.google.com`、`notebooklm.google`、`aistudio.google.com`、`labs.google` 等）：
+    - Google Ads / Analytics / Firebase 遥测（`googleads.*`、`ogads-pa.*`、`firebaselogging*`、`crashlyticsreports-pa`、`csi.gstatic.com`、`app-analytics-services.com`）与 YouTube QUIC 降级仍 100% 生效；
+    - 整个 Gemini / NotebookLM 会话与 OAuth 鉴权统一走本机干净的美区住宅 IP，消除 Split-IP 校验不一致、WARP 误判风控与 `Connection reset`，同时其余第三方网页浏览继续受 `☁️ Cloudflare WARP` 隐私保护。
+
