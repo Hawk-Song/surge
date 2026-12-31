@@ -17,6 +17,8 @@
 | 9 | 开 Surge 后失去 iCloud Private Relay 隐私保护 | 系统 VPN 与 Private Relay 互斥，且加密隧道会令去广告失效 | `556c520` · [CLOUDFLARE-WARP-GUIDE.md](./CLOUDFLARE-WARP-GUIDE.md) / [gen_warp_module.py](../tools/gen_warp_module.py) |
 | 10 | 更新配置后 `🌐 隐私出口` 看不到 WARP（`0 Proxies`） | `private-key-keystore-name` 版本兼容 + Linked Profile 未关联新分段 | `1240de2` · [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) |
 | 11 | 小红书开启 WARP 后封面图大面积空白加载不出来 | `TencentEdgeOne` 对 WARP 共享 IP TCP Reset + `xhscdn.com` QUIC 穿 WireGuard 黑洞 + 无 ECS 跨境解析 | `1142b62` · [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) / [Xiaohongshu.sgmodule](../modules/app/Xiaohongshu.sgmodule) |
+| 12 | 开启 WARP 后 Gemini App Notebooks 加载失败 | WARP 共享 IP 触发 Google 归属地误判（`1060`）/ `/sorry/` 反爬及 `signaler-pa` TCP Reset | `f32dc8a` · [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) |
+| 13 | 开启 WARP 后抖音视频加载慢 + Polaris 疯狂重试风暴 | 抖音音视频 CDN 全走 WARP（`1.1.1.1` 无 ECS 漂移至国内节点 + 共享 IP 限流 + QUIC 穿 WireGuard 降速）且 `polaris*` 用 `REJECT` 触发 47 次/2.5s RST 风暴 | [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) / [Douyin.sgmodule](../modules/app/Douyin.sgmodule) |
 
 ---
 
@@ -180,4 +182,19 @@
   - 在 [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) 第 `4.5` 节（**严格位于第 3 节 YouTube QUIC 拦截及第 4 节广告/遥测拦截之后、第 5 节 IP 规则之前**）新增 **Google AI（Gemini / Gemini Notebook / NotebookLM）与 Google 核心 API / 鉴权**的 `DIRECT` 直连保护（`googleapis.com`、`gstatic.com`、`googleusercontent.com`、`clients6.google.com`、`clients.google.com`、`apis.google.com`、`accounts.google.com`、`gemini.google.com`、`gemini.google`、`notebook.google.com`、`notebook.google`、`notebooklm.google.com`、`notebooklm.google`、`aistudio.google.com`、`labs.google` 等）：
     - Google Ads / Analytics / Firebase 遥测（`googleads.*`、`ogads-pa.*`、`firebaselogging*`、`crashlyticsreports-pa`、`csi.gstatic.com`、`app-analytics-services.com`）与 YouTube QUIC 降级仍 100% 生效；
     - 整个 Gemini / NotebookLM 会话与 OAuth 鉴权统一走本机干净的美区住宅 IP，消除 Split-IP 校验不一致、WARP 误判风控与 `Connection reset`，同时其余第三方网页浏览继续受 `☁️ Cloudflare WARP` 隐私保护。
+
+---
+
+## 13. 开启 Cloudflare WARP 后抖音视频加载慢 & Polaris 高频重试风暴
+
+- **问题是什么**
+  开启 **`🌐 隐私出口 = ☁️ Cloudflare WARP`** 并启用 [modules/app/Douyin.sgmodule](../modules/app/Douyin.sgmodule) 后，刷抖音视频起播和缓冲偏慢；导出 Surge 最近 49 条请求 JSON 后发现 2.7 秒内出现 47 条 `polaris3-normal-zb.zijieapi.com` 连续被拒记录，且抖音核心连接落入了 `FINAL -> ☁️ Cloudflare WARP`。
+- **什么原因导致的**
+  结合 Surge 请求日志与美区实测抖音 CDN，定位到两层叠加根因：
+  1. **抖音音视频 CDN 与核心 API 全量走 `☁️ Cloudflare WARP` 隧道**：日志显示 `frontier100-aweme.amemv.com` 等未命中第 4.5 节直连保护的抖音域名先在第 5 节触发 `RULE-SET LAN` 本地 DNS 解析，再落入 `FINAL -> ☁️ Cloudflare WARP` 并经 WireGuard 远端 `1.1.1.1`（无 ECS）二次解析到北京铁通等国内运营商 IP（`122.14.236.82`）；与此同时，抖音视频与图片 CDN（`douyinvod.com`、`zjcdn.com`、`douyinpic.com`、`byteimg.com` 等）在美区直连可直接命中低延迟美西/美东节点（`23–50 ms`），走 WARP 共享 IP 则面临 AliKunlun / 华为云 CDN / ByteCDN 限流、无 ECS 跨境回源以及 TTQUIC（UDP/443）经 `mtu = 1280` WireGuard 隧道双重封装降速；
+  2. **`polaris*-normal*.zijieapi.com` 使用 `REJECT` 触发 20 req/s 重试风暴**：[modules/app/Douyin.sgmodule](../modules/app/Douyin.sgmodule) 原规则对字节增长/激励 SDK `polaris*-normal*.zijieapi.com` 使用 `REJECT`（毫秒级回 TCP RST），导致抖音 TTNet 经 IPv6 实地址（`[2404:2280:1b4:0:3::54]:443`）每 200 ms 并发重试 4 次、2.5 秒狂发 47 次连接，直至 Surge 触发保护自动升级为 `REJECT-DROP`（`Due to frequent triggering, REJECT policy upgraded to REJECT-DROP`）；对比同窗口内已使用 `REJECT-DROP` 的 `log-hl.snssdk.com` 仅触发 1 次即静默收敛。
+- **最后怎么解决的**
+  1. 在 [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) 第 `4.5` 节（**严格位于第 4 节去广告与 `Douyin.sgmodule` 之后、第 5 节 IP 规则之前**）新增抖音核心业务与音视频/图片 CDN 域名（`douyin.com`、`iesdouyin.com`、`amemv.com`、`snssdk.com`、`zijieapi.com`、`douyinvod.com`、`idouyinvod.com`、`zjcdn.com`、`douyincdn.com`、`douyinpic.com`、`byteimg.com`、`bytednsdoc.com`、`bytecdn.cn`、`toutiaovod.com`、`ixigua.com`、`pstatp.com` 等）的 `DIRECT` 直连保护：广告/穿山甲/Polaris/PCDN/遥测拦截与 MITM 去水印 100% 保持生效，同时干净视频流直接走本机美区住宅 IP 就近拉取并跳过 `RULE-SET,LAN` 多余 DNS 解析；
+  2. 在 [modules/app/Douyin.sgmodule](../modules/app/Douyin.sgmodule) 第 `4` 节将 `polaris*-normal*.zijieapi.com`、`polaris.zijieapi.com`、`activity-ag.awemeughun.com`、`pitaya.bytedance.com` 改为 **`REJECT-DROP`**，首包即静默阻断重试风暴与耗电，同时保留 `dig.bdurl.net`（HTTPDNS）为 `REJECT` 确保毫秒级回退系统 DNS。
+
 

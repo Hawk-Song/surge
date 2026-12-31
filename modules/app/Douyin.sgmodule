@@ -3,7 +3,7 @@
 #!author=Hawk-Song (merged from alloflights, qiuyue0, douyin-lite, Kelee, fmz200, iZikaLi, dmulle12, ClearMark)
 #!category=App 去广告
 #!raw-url=https://raw.githubusercontent.com/Hawk-Song/surge/main/modules/app/Douyin.sgmodule
-#!date=2026-12-25
+#!date=2026-12-31
 #!icon=https://raw.githubusercontent.com/Hawk-Song/surge/main/assets/icons/Douyin.png
 #!arguments=stripAnchors:true,removeWatermark:true,webWatermarkBar:true,cleanUI:true,blockGame:true,blockSameShot:true,blockLive:false
 #!arguments-desc=- stripAnchors：[true, false] 移除视频左下角商业挂件（小黄车/视频同款/小游戏/小程序/应用下载栏/商业贴纸）\n- removeWatermark：[true, false] API 响应内视频/图集/实况去水印、解除下载限制与最高画质排序\n- webWatermarkBar：[true, false] 在抖音分享落地页与网页版（iesdouyin / m.douyin / www.douyin）顶部注入纯 HTML 无水印视频与原图直存栏\n- cleanUI：[true, false] 精简侧边栏（常用小程序/常访问的人/常用功能）、移除底栏节日皮肤与冗余顶部标签\n- blockGame：[true, false] 推荐流 Protobuf 过滤小游戏推广卡片\n- blockSameShot：[true, false] 推荐流 Protobuf 过滤“拍同款”特效推广卡片\n- blockLive：[true, false] 推荐流 Protobuf 过滤直播强插卡片（默认 false，如需纯短视频流可改为 true）
@@ -76,14 +76,16 @@ DOMAIN-SUFFIX,temai.snssdk.com,REJECT,extended-matching,pre-matching
 
 # ==============================================================================
 # 4. 增长任务、广告归因与小游戏推广（保留正常商城购物与小程序入口）
+#    - Polaris / 活动 / Pitaya 为后台高频重试 SDK，改用 REJECT-DROP 静默丢弃避免 RST 重试风暴
+#    - dig.bdurl.net（HTTPDNS）保留 REJECT 毫秒级失败，促使 TTNet 立即回退系统 DNS
 # ==============================================================================
-DOMAIN-WILDCARD,polaris*-normal*.zijieapi.com,REJECT,extended-matching,pre-matching
-DOMAIN-SUFFIX,polaris.zijieapi.com,REJECT,extended-matching,pre-matching
+DOMAIN-WILDCARD,polaris*-normal*.zijieapi.com,REJECT-DROP,extended-matching,pre-matching
+DOMAIN-SUFFIX,polaris.zijieapi.com,REJECT-DROP,extended-matching,pre-matching
 DOMAIN-SUFFIX,zlink.ugsdk.cn,REJECT,extended-matching,pre-matching
-DOMAIN-SUFFIX,activity-ag.awemeughun.com,REJECT,extended-matching,pre-matching
+DOMAIN-SUFFIX,activity-ag.awemeughun.com,REJECT-DROP,extended-matching,pre-matching
 DOMAIN-SUFFIX,dig.bdurl.net,REJECT,extended-matching,pre-matching
 DOMAIN-SUFFIX,neptune-api.volces.com,REJECT,extended-matching,pre-matching
-DOMAIN,pitaya.bytedance.com,REJECT,extended-matching,pre-matching
+DOMAIN,pitaya.bytedance.com,REJECT-DROP,extended-matching,pre-matching
 DOMAIN-WILDCARD,minigame*-normal*.zijieapi.com,REJECT,extended-matching,pre-matching
 DOMAIN-SUFFIX,minigame.zijieapi.com,REJECT,extended-matching,pre-matching
 DOMAIN-SUFFIX,microgame.zijieapi.com,REJECT,extended-matching,pre-matching
