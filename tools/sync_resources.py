@@ -242,6 +242,9 @@ def encode_url(url: str) -> str:
 
 
 def download_with_retry(url: str, dest: Path, retries: int = 3, timeout: int = 30) -> None:
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme.lower() != "https" or not parsed.netloc:
+        raise ValueError(f"Refusing non-HTTPS download URL: {url!r}")
     dest.parent.mkdir(parents=True, exist_ok=True)
     req_url = encode_url(url)
     last_err: Exception | None = None
@@ -453,13 +456,33 @@ def _load_ruleset_domains(path: Path) -> tuple[set[str], set[str]]:
     return exact, suffix
 
 
+# Security infrastructure domains that must never be included in derived reject lists
+# even when upstream ad/privacy lists include them.
+SECURITY_INFRA_WHITELIST_SUFFIXES: tuple[str, ...] = (
+    "safebrowsing.googleapis.com",
+    "safebrowsing.g.applimg.com",
+    "crl.microsoft.com",
+    "ocsp.godaddy.com",
+    "classify-client.services.mozilla.com",
+)
+
+
+def _safe_resolve_under(base: Path, rel_path: str) -> Path:
+    base_resolved = base.resolve()
+    target = (base_resolved / rel_path).resolve()
+    if not target.is_relative_to(base_resolved):
+        raise ValueError(f"Path traversal outside {base_resolved}: {rel_path!r}")
+    return target
+
+
 def build_derived_domainsets(root: Path) -> list[str]:
     """Build cross-deduplicated derived DOMAIN-SET files under root/rules/derived/."""
     derived_dir = root / "rules" / "derived"
     derived_dir.mkdir(parents=True, exist_ok=True)
 
-    # Whitelisted domains are never included in derived reject lists
+    # Whitelisted domains (local whitelist + core security infrastructure) are never included in derived reject lists
     wl_exact, wl_suffix = _load_ruleset_domains(root / "rules" / "local" / "whitelist.conf")
+    wl_suffix.update(SECURITY_INFRA_WHITELIST_SUFFIXES)
 
     ios_exact: set[str] = set()
     ios_suffix: set[str] = set()
@@ -558,11 +581,11 @@ def _stage_one_resource(
     stage_root: Path,
 ) -> tuple[str | None, dict[str, Any] | None]:
     """Download/copy and transform one resource. Returns (download_error, rewrite_finding)."""
-    staged_path = stage_root / res["local_path"]
+    staged_path = _safe_resolve_under(stage_root, res["local_path"])
     if not res.get("sync", True):
         if res.get("upstream") == "derived":
             return None, None
-        local_src = REPO_ROOT / res["local_path"]
+        local_src = _safe_resolve_under(REPO_ROOT, res["local_path"])
         if not local_src.exists():
             return f"{res['local_path']} (local): missing local-owned file", None
         staged_path.parent.mkdir(parents=True, exist_ok=True)
@@ -708,8 +731,8 @@ def main() -> int:
                 promote_paths.append(dp)
 
         for rel_path in promote_paths:
-            staged_path = stage_root / rel_path
-            dest_path = REPO_ROOT / rel_path
+            staged_path = _safe_resolve_under(stage_root, rel_path)
+            dest_path = _safe_resolve_under(REPO_ROOT, rel_path)
             dest_path.parent.mkdir(parents=True, exist_ok=True)
             new_bytes = staged_path.read_bytes()
             if not dest_path.exists() or dest_path.read_bytes() != new_bytes:

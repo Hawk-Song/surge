@@ -461,11 +461,17 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(module_text, encoding="utf-8")
+        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+        fd = os.open(str(args.output), flags, 0o600)
         try:
-            os.chmod(args.output, 0o600)
-        except OSError:
-            pass
+            if hasattr(os, "fchmod"):
+                os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fd = -1
+                fh.write(module_text)
+        finally:
+            if fd >= 0:
+                os.close(fd)
         print(f"Wrote private Surge WARP module to: {args.output}", file=sys.stderr)
     else:
         sys.stdout.write(module_text)

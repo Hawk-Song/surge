@@ -89,6 +89,29 @@ function escapeHtml(text) {
 		.replace(/"/g, "&quot;");
 }
 
+function escapeInlineJson(value) {
+	return JSON.stringify(value)
+		.replace(/</g, "\\u003c")
+		.replace(/>/g, "\\u003e")
+		.replace(/&/g, "\\u0026")
+		.replace(/\u2028/g, "\\u2028")
+		.replace(/\u2029/g, "\\u2029");
+}
+
+function normalizeColorMode(value, fallback) {
+	return value === "light" || value === "dark" ? value : fallback;
+}
+
+function sanitizeHttpUrl(value) {
+	if (typeof value !== "string" || !value) return "";
+	try {
+		const parsed = new URL(value);
+		return /^https?:$/i.test(parsed.protocol) ? value : "";
+	} catch {
+		return "";
+	}
+}
+
 function garbGet(path, done) {
 	if (typeof $httpClient === "undefined" || typeof $httpClient.get !== "function") {
 		done(null);
@@ -193,55 +216,57 @@ function assembleSkin(detail, mode) {
 	const pick = value => (Array.isArray(value) ? value[0] : value);
 	const skins = Array.isArray(items.skin) ? items.skin : [items.skin];
 	const skin = mode ? skins.find(item => item && item.properties && item.properties.color_mode === mode) : skins[0];
-	if (!skin || !skin.properties || !skin.properties.package_url) return null;
+	if (!skin || !skin.properties) return null;
 	const p = skin.properties;
+	const packageUrl = sanitizeHttpUrl(p.package_url);
+	if (!packageUrl) return null;
 	const userEquip = {
-		id: skin.item_id,
-		name: skin.name,
-		preview: p.image_preview || "",
+		id: Number(skin.item_id) || 0,
+		name: String(skin.name || "").slice(0, 120),
+		preview: sanitizeHttpUrl(p.image_preview),
 		ver: Number(p.ver) || 0,
-		package_url: p.package_url,
-		package_md5: p.package_md5 || "",
+		package_url: packageUrl,
+		package_md5: typeof p.package_md5 === "string" ? p.package_md5 : "",
 		data: {
-			color_mode: p.color_mode || "light",
-			color: p.color || "",
-			color_second_page: p.color_second_page || "",
+			color_mode: normalizeColorMode(p.color_mode, "light"),
+			color: typeof p.color === "string" ? p.color : "",
+			color_second_page: typeof p.color_second_page === "string" ? p.color_second_page : "",
 			side_bg_color: "",
-			tail_color: p.tail_color || "",
-			tail_color_selected: p.tail_color_selected || "",
+			tail_color: typeof p.tail_color === "string" ? p.tail_color : "",
+			tail_color_selected: typeof p.tail_color_selected === "string" ? p.tail_color_selected : "",
 			tail_icon_ani: false,
 			tail_icon_ani_mode: "once",
-			head_myself_mp4_play: p.head_myself_mp4_play || "",
+			head_myself_mp4_play: typeof p.head_myself_mp4_play === "string" ? p.head_myself_mp4_play : "",
 			pub_btn_shade_color_top: "",
 			pub_btn_shade_color_bottom: "",
 			pub_btn_plus_color: "",
-			tail_icon_mode: p.tail_icon_mode || "img",
+			tail_icon_mode: typeof p.tail_icon_mode === "string" ? p.tail_icon_mode : "img",
 		},
 	};
 	const loading = pick(items.loading);
-	const loadEquip =
-		loading && loading.properties && loading.properties.loading_url
-			? {
-					id: loading.item_id,
-					name: loading.name,
-					ver: loading.properties.ver,
-					loading_url: loading.properties.loading_url,
-				}
-			: null;
+	const loadingUrl = loading && loading.properties ? sanitizeHttpUrl(loading.properties.loading_url) : "";
+	const loadEquip = loadingUrl
+		? {
+				id: Number(loading.item_id) || 0,
+				name: String(loading.name || "").slice(0, 120),
+				ver: loading.properties.ver,
+				loading_url: loadingUrl,
+			}
+		: null;
 	const play = pick(items.play_icon);
 	const playProps = play && play.properties ? play.properties : {};
 	const playerIcon = {
-		url1: playProps.icon || "",
-		hash1: playProps.icon_hash || "",
-		url2: playProps.drag_icon || "",
-		hash2: playProps.drag_icon_hash || "",
-		drag_left_png: playProps.drag_left_png || "",
-		middle_png: playProps.middle_png || "",
-		drag_right_png: playProps.drag_right_png || "",
+		url1: sanitizeHttpUrl(playProps.icon),
+		hash1: typeof playProps.icon_hash === "string" ? playProps.icon_hash : "",
+		url2: sanitizeHttpUrl(playProps.drag_icon),
+		hash2: typeof playProps.drag_icon_hash === "string" ? playProps.drag_icon_hash : "",
+		drag_left_png: sanitizeHttpUrl(playProps.drag_left_png),
+		middle_png: sanitizeHttpUrl(playProps.middle_png),
+		drag_right_png: sanitizeHttpUrl(playProps.drag_right_png),
 	};
 	return {
-		item_id: detail.data.item_id,
-		name: detail.data.name || skin.name,
+		item_id: Number(detail.data.item_id) || 0,
+		name: String(detail.data.name || skin.name || "").slice(0, 120),
 		user_equip: userEquip,
 		load_equip: loadEquip,
 		player_icon: Object.values(playerIcon).some(Boolean) ? playerIcon : null,
@@ -407,8 +432,9 @@ function renderSkinPage() {
 		labels
 			.map((label, index) => `        <button type="button" value="${index}" aria-pressed="${index === 0}">${label}</button>`)
 			.join("\n");
-	const currentId = skin ? Number(skin.item_id) || 0 : 0;
-	const currentMode = skin && skin.user_equip && skin.user_equip.data ? skin.user_equip.data.color_mode || "" : "";
+	const rawId = skin ? Number(skin.item_id) : 0;
+	const currentId = Number.isFinite(rawId) && rawId > 0 ? rawId : 0;
+	const currentMode = normalizeColorMode(skin && skin.user_equip && skin.user_equip.data ? skin.user_equip.data.color_mode : "", "");
 	return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -678,7 +704,7 @@ ${filters(["综合排序", "销量", "最新"])}
     const retry = byId("retry");
     const statusText = byId("status");
     let currentId = ${currentId};
-    let currentMode = ${JSON.stringify(currentMode)};
+    let currentMode = ${escapeInlineJson(currentMode)};
     let pending = null;
     let pendingMode = "";
     let saving = false;

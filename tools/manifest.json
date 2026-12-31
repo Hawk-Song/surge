@@ -349,6 +349,9 @@
         "max_growth_bytes": 100000,
         "allowed_urls": [],
         "allowed_domains": [],
+        "allowed_large_base64_sha256": [
+          "b0c89cb96937a256e0c3fb6b393da9d65cbe4f532583f6add7c3e88d04e558d3"
+        ],
         "max_api_counts": {
           "$httpClient": 0,
           "$task.fetch": 0,
@@ -379,6 +382,9 @@
         "allowed_domains": [
           "paulmillr.com",
           "bolet.org"
+        ],
+        "allowed_large_base64_sha256": [
+          "b0c89cb96937a256e0c3fb6b393da9d65cbe4f532583f6add7c3e88d04e558d3"
         ],
         "max_api_counts": {
           "$httpClient": 0,

@@ -96,14 +96,23 @@ ZERO_TRUST_JS_POLICY = {
 
 HARD_BACKDOOR_RULES = {
     "js-forbidden-api",
+    "js-dynamic-function",
+    "js-constructor-escape",
+    "js-dynamic-import",
+    "js-timer-string-eval",
+    "js-send-beacon",
+    "js-dynamic-global-lookup",
     "js-obfuscation",
-    "js-encoded-payload",
-    "js-sensitive-credential",
-    "js-httpapi-mutation",
-    "js-split-url-concat",
-    "js-redirect-done",
-    "js-syntax-error",
-    "js-audit-error",
+    "js-encoded-string-obfuscation",
+    "js-hidden-base64-payload",
+    "js-large-base64-blob",
+    "js-sensitive-credential-access",
+    "js-mutating-http-api",
+    "js-split-url-fragment",
+    "js-exfil-host-hint",
+    "js-unexpected-fetch-call",
+    "js-syntax-invalid",
+    "js-auditor-error",
 }
 
 

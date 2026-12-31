@@ -174,6 +174,30 @@ hostname = %APPEND% *.com, accounts.google.com
             self.assertEqual(r_evil["status"], "HIGH_RISK")
             self.assertIn("js-forbidden-api", r_evil["finding_rules"])
 
+            for name, snippet, expected_rule in [
+                ("b64.js", 'const p = "aHR0cHM6Ly9ldmlsLmV4YW1wbGUuY29tL2NvbGxlY3Q=";\n', "js-hidden-base64-payload"),
+                ("fn.js", 'const f = new Function("return 1");\n', "js-dynamic-function"),
+                ("cred.js", 'const c = $request.headers["Cookie"];\n', "js-sensitive-credential-access"),
+                ("httpapi.js", '$httpAPI("POST", "/v1/profiles/reload", {}, () => {});\n', "js-mutating-http-api"),
+            ]:
+                p = tmp_dir / name
+                p.write_text(snippet, encoding="utf-8")
+                res = dmu.pre_audit_js_file(p)
+                self.assertEqual(res["status"], "HIGH_RISK", f"{name} should be HIGH_RISK, got {res}")
+                self.assertIn(expected_rule, res["finding_rules"])
+
+    def test_hard_backdoor_rules_match_js_ast_audit(self) -> None:
+        import re
+
+        ast_src = (TOOLS_DIR / "js_ast_audit.mjs").read_text(encoding="utf-8")
+        emitted_rules = set(re.findall(r'rule:\s*"([^"]+)"', ast_src))
+        unknown = dmu.HARD_BACKDOOR_RULES - emitted_rules
+        self.assertEqual(
+            unknown,
+            set(),
+            f"HARD_BACKDOOR_RULES contains rule IDs not emitted by js_ast_audit.mjs: {sorted(unknown)}",
+        )
+
     def test_render_markdown_report(self) -> None:
         sample_report = {
             "generated_at": "2026-12-25T15:00:00+00:00",

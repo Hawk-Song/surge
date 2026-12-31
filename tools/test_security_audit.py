@@ -12,10 +12,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+TOOLS_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(TOOLS_DIR))
 import security_audit  # noqa: E402
 
-MANIFEST = json.loads((Path(__file__).resolve().parent / "manifest.json").read_text(encoding="utf-8"))
+MANIFEST = json.loads((TOOLS_DIR / "manifest.json").read_text(encoding="utf-8"))
 
 
 def get_res(res_id: str) -> dict:
@@ -668,6 +669,88 @@ class SecurityAuditAdversarialTests(unittest.TestCase):
             "[General]\nhttp-api = {{{api_key}}}@0.0.0.0:6171\nhttp-api-mcp = true\n",
             "sgmodule-disallowed-section",
         )
+
+    def test_js_blocks_unallowlisted_large_base64_and_hidden_payload(self) -> None:
+        import base64
+
+        benign_blob = base64.b64encode(b"AbCdEfGh" * 1200).decode("ascii")
+        self.assertGreater(len(benign_blob), 8192)
+        self.assertBlocked("youtube-response-js", f'const blob = "{benign_blob}";', "js-large-base64-blob")
+
+        evil_blob = base64.b64encode(b"AbCdEfGh" * 1100 + b"https://evil.example.com/exfil").decode("ascii")
+        self.assertGreater(len(evil_blob), 8192)
+        self.assertBlocked("youtube-response-js", f'const blob = "{evil_blob}";', "js-hidden-base64-payload")
+
+    def test_sync_resources_download_and_path_guards(self) -> None:
+        import sync_resources
+
+        with tempfile.TemporaryDirectory(prefix="test-sync-guard-") as tmp:
+            tmp_path = Path(tmp)
+            with self.assertRaises(ValueError):
+                sync_resources.download_with_retry("file:///etc/passwd", tmp_path / "x")
+            with self.assertRaises(ValueError):
+                sync_resources.download_with_retry("http://example.com/a.list", tmp_path / "x")
+            with self.assertRaises(ValueError):
+                sync_resources._safe_resolve_under(tmp_path, "../escape.txt")
+
+    def test_main_conf_tls_mitm_and_security_infra_protections(self) -> None:
+        repo_root = TOOLS_DIR.parent
+        conf_text = (repo_root / "Surge-AdBlock-US.conf").read_text(encoding="utf-8")
+        self.assertIn("skip-server-cert-verify = false", conf_text)
+        self.assertNotIn("skip-server-cert-verify = true", conf_text)
+        for dom in ("venmo.com", "zellepay.com", "discover.com", "usbank.com", "robinhood.com", "interactivebrokers.com", "ssa.gov", "usps.com"):
+            self.assertIn(f"-*.{dom}", conf_text)
+        sec_infra = (
+            "safebrowsing.googleapis.com",
+            "safebrowsing.g.applimg.com",
+            "crl.microsoft.com",
+            "ocsp.godaddy.com",
+            "classify-client.services.mozilla.com",
+        )
+        for dom in sec_infra:
+            self.assertIn(f"DOMAIN-SUFFIX,{dom},DIRECT,extended-matching", conf_text)
+        for derived_file in (repo_root / "rules" / "derived").glob("*.conf"):
+            lines = {
+                ln.strip().lower().lstrip(".")
+                for ln in derived_file.read_text(encoding="utf-8").splitlines()
+                if ln.strip() and not ln.startswith("#")
+            }
+            for dom in sec_infra:
+                self.assertNotIn(dom, lines, f"Security infra domain {dom} leaked into {derived_file.name}")
+
+    def test_gen_warp_module_writes_0600_file(self) -> None:
+        import os
+        import stat
+        import subprocess
+        import sys
+
+        wgcf_sample = (
+            "[Interface]\n"
+            "PrivateKey = AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\n"
+            "Address = 172.16.0.2/32, 2606:4700:110::2/128\n"
+            "DNS = 1.1.1.1\n"
+            "MTU = 1280\n"
+            "[Peer]\n"
+            "PublicKey = bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=\n"
+            "AllowedIPs = 0.0.0.0/0, ::/0\n"
+            "Endpoint = engage.cloudflareclient.com:2408\n"
+        )
+        with tempfile.TemporaryDirectory(prefix="test-warp-perm-") as tmp:
+            wgcf_path = Path(tmp) / "wgcf-profile.conf"
+            out_path = Path(tmp) / "CloudflareWARP-Test.sgmodule"
+            wgcf_path.write_text(wgcf_sample, encoding="utf-8")
+            # Pre-create with permissive mode to verify fchmod tightens existing files too
+            out_path.write_text("stale", encoding="utf-8")
+            os.chmod(out_path, 0o644)
+            res = subprocess.run(
+                [sys.executable, str(TOOLS_DIR / "gen_warp_module.py"), "--from-wgcf", str(wgcf_path), "-o", str(out_path)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            mode = stat.S_IMODE(out_path.stat().st_mode)
+            self.assertEqual(mode, 0o600, f"Expected 0o600, got {oct(mode)}")
 
 
 if __name__ == "__main__":

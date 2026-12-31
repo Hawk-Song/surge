@@ -7,6 +7,7 @@
  * Output: JSON report on stdout. Exit code 0 if clean, 1 if findings exist, 2 on error.
  */
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import vm from "node:vm";
 
@@ -476,13 +477,20 @@ function tokenizeJs(code) {
   return { tokens, strings, comments };
 }
 
+const LARGE_B64_THRESHOLD = 8192;
+const MAX_B64_DECODE_CHARS = 2 * 1024 * 1024;
+
+function isLikelyBase64(trimmed) {
+  if (trimmed.length < 24 || trimmed.length % 4 !== 0) return false;
+  if (!B64_VALID_RE.test(trimmed)) return false;
+  // Require at least some mix of characters to reduce random-word false positives
+  if (!B64_UPPER_RE.test(trimmed) || !B64_LOWER_RE.test(trimmed)) return false;
+  return true;
+}
+
 function maybeDecodeBase64(str) {
   const trimmed = str.trim();
-  if (trimmed.length < 24 || trimmed.length > 8192) return null;
-  if (trimmed.length % 4 !== 0) return null;
-  if (!B64_VALID_RE.test(trimmed)) return null;
-  // Require at least some mix of characters to reduce random-word false positives
-  if (!B64_UPPER_RE.test(trimmed) || !B64_LOWER_RE.test(trimmed)) return null;
+  if (trimmed.length > LARGE_B64_THRESHOLD || !isLikelyBase64(trimmed)) return null;
   try {
     const buf = Buffer.from(trimmed, "base64");
     const text = buf.toString("utf8");
@@ -499,6 +507,27 @@ function maybeDecodeBase64(str) {
     return null;
   }
   return null;
+}
+
+function inspectLargeBase64(str) {
+  const trimmed = str.trim();
+  if (trimmed.length <= LARGE_B64_THRESHOLD || !isLikelyBase64(trimmed)) return null;
+  const sha256 = crypto.createHash("sha256").update(trimmed).digest("hex");
+  let suspiciousMatch = null;
+  if (trimmed.length <= MAX_B64_DECODE_CHARS) {
+    try {
+      const latin1 = Buffer.from(trimmed, "base64").toString("latin1");
+      const m = B64_SUSPICIOUS_RE.exec(latin1);
+      if (m) {
+        const s = Math.max(0, m.index - 20);
+        const e = Math.min(latin1.length, m.index + m[0].length + 60);
+        suspiciousMatch = latin1.slice(s, e).replace(/[^\x20-\x7e]/g, ".");
+      }
+    } catch {
+      // ignore decode error; SHA-256 check still applies
+    }
+  }
+  return { length: trimmed.length, sha256, suspiciousMatch };
 }
 
 function extractHostFromUrl(url) {
@@ -814,6 +843,7 @@ function auditJs(filePath, policy) {
   const allowedUrls = new Set((policy.allowed_urls || []).map((u) => u.toLowerCase()));
   const allowedDomainsLower = (policy.allowed_domains || []).map((d) => d.toLowerCase());
   const allowedSchemes = new Set((policy.allowed_schemes || []).map((s) => s.toLowerCase()));
+  const allowedLargeB64Sha256 = new Set((policy.allowed_large_base64_sha256 || []).map((h) => String(h).toLowerCase()));
   const foundUrls = new Set();
   const foundDomains = new Set();
   const foundIps = new Set();
@@ -937,15 +967,36 @@ function auditJs(filePath, policy) {
         }
       }
 
-      // Check decoded Base64 payloads for hidden URLs or code
+      // Check decoded Base64 payloads for hidden URLs or code (including >8KB blobs with SHA-256 pinning)
       if (val.length >= 24) {
-        const b64Decoded = maybeDecodeBase64(val);
-        if (b64Decoded && B64_SUSPICIOUS_RE.test(b64Decoded)) {
-          findings.push({
-            severity: "CRITICAL",
-            rule: "js-hidden-base64-payload",
-            message: `Suspicious Base64-encoded payload detected (decoded: ${JSON.stringify(b64Decoded.slice(0, 100))})`,
-          });
+        const trimmedB64 = val.trim();
+        if (trimmedB64.length >= 24 && trimmedB64.length <= LARGE_B64_THRESHOLD) {
+          const b64Decoded = maybeDecodeBase64(trimmedB64);
+          if (b64Decoded && B64_SUSPICIOUS_RE.test(b64Decoded)) {
+            findings.push({
+              severity: "CRITICAL",
+              rule: "js-hidden-base64-payload",
+              message: `Suspicious Base64-encoded payload detected (decoded: ${JSON.stringify(b64Decoded.slice(0, 100))})`,
+            });
+          }
+        } else if (trimmedB64.length > LARGE_B64_THRESHOLD) {
+          const large = inspectLargeBase64(trimmedB64);
+          if (large) {
+            if (large.suspiciousMatch) {
+              findings.push({
+                severity: "CRITICAL",
+                rule: "js-hidden-base64-payload",
+                message: `Suspicious payload inside large (${large.length} chars) Base64 blob (sha256=${large.sha256}, match=${JSON.stringify(large.suspiciousMatch)})`,
+              });
+            }
+            if (!allowedLargeB64Sha256.has(large.sha256)) {
+              findings.push({
+                severity: "HIGH",
+                rule: "js-large-base64-blob",
+                message: `Unallowlisted large Base64 blob (${large.length} chars, sha256=${large.sha256}) exceeds ${LARGE_B64_THRESHOLD}-char audit threshold`,
+              });
+            }
+          }
         }
       }
     }

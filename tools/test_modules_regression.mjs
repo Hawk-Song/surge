@@ -1029,6 +1029,51 @@ test("BiliBili.Enhanced: customizes tab/v2, Mine.HideVip/HideCreatorCenter & pai
   });
   assert.equal(JSON.parse(rReset.result.response.body).ok, true);
   assert.equal(sharedStore.get("Biliverse.Skin"), "");
+
+  // skin.js security: reject javascript: package_url, normalize untrusted color_mode, and escape poisoned store on render
+  const xssMode = '</script><script>alert(1)</script>';
+  const badUrlDetail = structuredClone(sampleDetail);
+  badUrlDetail.data.suit_items.skin[0].properties.package_url = "javascript:alert(1)";
+  const rBadUrl = await runSurgeScript(skinCode, {
+    request: {
+      url: "https://app.bilibili.com/bili-skin/select?item_id=42",
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ detail: badUrlDetail }),
+    },
+    store: sharedStore,
+    argument: 'Skin.Unlock="true"&Storage="Argument"',
+  });
+  assert.equal(rBadUrl.result.response.status, 500);
+
+  const badModeDetail = structuredClone(sampleDetail);
+  badModeDetail.data.suit_items.skin[0].properties.color_mode = xssMode;
+  const rBadMode = await runSurgeScript(skinCode, {
+    request: {
+      url: "https://app.bilibili.com/bili-skin/select?item_id=42",
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ detail: badModeDetail }),
+    },
+    store: sharedStore,
+    argument: 'Skin.Unlock="true"&Storage="Argument"',
+  });
+  assert.equal(rBadMode.result.response.status, 200);
+  assert.equal(JSON.parse(rBadMode.result.response.body).mode, "light");
+
+  // Even if Biliverse.Skin in persistentStore was already poisoned, renderSkinPage must not break out of <script>
+  const poisonedStore = new Map([
+    ["Biliverse.Skin", JSON.stringify({ item_id: 42, name: "<img src=x onerror=alert(1)>", user_equip: { data: { color_mode: xssMode } } })],
+  ]);
+  const rPoisonedUi = await runSurgeScript(skinCode, {
+    request: { url: "https://app.bilibili.com/bili-skin/", method: "GET", headers: {} },
+    store: poisonedStore,
+    argument: 'Skin.Unlock="true"&Storage="Argument"',
+  });
+  assert.equal(rPoisonedUi.result.response.status, 200);
+  assert.ok(!rPoisonedUi.result.response.body.includes("<script>alert(1)"));
+  assert.ok(!rPoisonedUi.result.response.body.includes("<img src=x"));
+  assert.ok(rPoisonedUi.result.response.body.includes('let currentMode = "";'));
 });
 
 // ============================================================================
