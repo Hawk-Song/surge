@@ -284,9 +284,16 @@ def check_domainset(
             continue
 
         normalized = s.lstrip(".").lower()
+        is_local_allowlist = (
+            bool(res.get("allow_protected_domains"))
+            and res.get("sync") is False
+            and res.get("upstream") in ("local", "derived")
+        )
         if "." not in normalized and normalized in FORBIDDEN_MAJOR_TLDS:
             protected_hits.append(f"L{line_no}: {s} (major TLD)")
-        elif normalized in protected_domains or (s.startswith("*.") and normalized[2:] in protected_domains):
+        elif not is_local_allowlist and (
+            normalized in protected_domains or (s.startswith("*.") and normalized[2:] in protected_domains)
+        ):
             protected_hits.append(f"L{line_no}: {s}")
 
     findings = check_line_drop(text, res, baseline_path, active_lines=active_lines)

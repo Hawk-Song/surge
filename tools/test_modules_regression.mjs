@@ -1227,6 +1227,95 @@ test("BiliBili.ADBlock lightweight JSON script strips feed/reply/dynamic ads cle
   assert.equal(feedOut.data.items[0].title, "Organic video");
 });
 
+test("BiliBili.ADBlock lightweight HTTP request & gRPC CDN scripts match full bundle behavior", async () => {
+  const httpReqCode = readScript("scripts/bilibili/adblock.http.request.js");
+  const fullReqCode = readScript("scripts/bilibili/adblock.request.js");
+
+  // 1. Live highest quality rewrite
+  const rLive = await runSurgeScript(httpReqCode, {
+    request: {
+      url: "https://api.live.bilibili.com/xlive/app-room/v2/index/getRoomPlayInfo?room_id=99&qn=10000&platform=ios",
+      method: "GET",
+      headers: {},
+    },
+    argument: 'Xlive.HighestQuality="true"&Storage="Argument"',
+  });
+  assert.equal(
+    rLive.result.url,
+    "https://api.live.bilibili.com/xlive/app-room/v2/index/getRoomPlayInfo?room_id=99&qn=30000&platform=ios"
+  );
+
+  // 2. Privacy blocking
+  const rPriv = await runSurgeScript(httpReqCode, {
+    request: { url: "https://cm.bilibili.com/cm/api/conversion/mobile/v2", method: "POST", headers: {} },
+    argument: 'Privacy.BlockBiliCommercial="true"&Storage="Argument"',
+  });
+  assert.equal(rPriv.result.response.status, 200);
+  assert.equal(JSON.parse(rPriv.result.response.body).code, 0);
+
+  // 3. Feed.Activity banner_hash MD5 signing byte-for-byte parity with full bundle
+  const feedUrl = "https://app.bilibili.com/x/v2/feed/index?appkey=1d8b6e7d45233436&banner_hash=abc&login_event=1&sign=old";
+  const rFastSign = await runSurgeScript(httpReqCode, {
+    request: { url: feedUrl, method: "GET", headers: {} },
+    argument: 'Feed.Activity="true"&Storage="Argument"',
+  });
+  const rFullSign = await runSurgeScript(fullReqCode, {
+    request: { url: feedUrl, method: "GET", headers: {} },
+    argument: 'Feed.Activity="true"&Storage="Argument"&LogLevel="OFF"',
+  });
+  assert.equal(rFastSign.result.url, rFullSign.result.url, "MD5 signed feed/index URL must match full bundle");
+
+  // 4. gRPC CDN optimizer (both uncompressed and gzipped Popular/Index frames)
+  const cdnCode = readScript("scripts/bilibili/adblock.cdn.response.js");
+  const preloadObj = {
+    dash: {
+      video: [
+        {
+          base_url: "https://xy123.mcdn.bilivideo.cn:4483/v1/resource/abc.m4s",
+          backup_url: ["https://upos-sz-mirror14b.bilivideo.com/upgcxcode/1/2.m4s?os=mcdn"],
+        },
+      ],
+    },
+  };
+  const preloadUri = "bilibili://video/123?player_preload=" + encodeURIComponent(JSON.stringify(preloadObj));
+  const rawPb = pbBytesField(1, pbBytesField(2, Buffer.from(preloadUri, "utf8")));
+  const makeGrpc = (payload, compressed) => {
+    const body = compressed ? zlib.gzipSync(payload) : payload;
+    const out = new Uint8Array(5 + body.length);
+    out[0] = compressed ? 1 : 0;
+    new DataView(out.buffer).setUint32(1, body.length, false);
+    out.set(body, 5);
+    return out;
+  };
+  for (const compressed of [false, true]) {
+    const rCdn = await runSurgeScript(cdnCode, {
+      request: { url: "https://grpc.biliapi.net/bilibili.app.show.v1.Popular/Index", method: "POST", headers: {} },
+      response: {
+        status: 200,
+        headers: { "Content-Type": "application/grpc" },
+        body: makeGrpc(rawPb, compressed),
+      },
+      argument: 'CDN.Optimize="true"&CDN.Host="3"&Storage="Argument"',
+    });
+    assert.ok(rCdn.result.body instanceof Uint8Array, `Expected Uint8Array (compressed=${compressed})`);
+    const decodedStr = Buffer.from(rCdn.result.body.subarray(5)).toString("utf8");
+    assert.ok(decodedStr.includes("upos-sz-mirroraliov.bilivideo.com"), "Should rewrite to US default mirroraliov");
+    assert.ok(decodedStr.includes("proxy-tf-all-ws.bilivideo.com"), "Should proxy mcdn resource");
+  }
+
+  // Clean gRPC payload without player_preload= must fast-exit with {}
+  const rClean = await runSurgeScript(cdnCode, {
+    request: { url: "https://grpc.biliapi.net/bilibili.app.interface.v1.History/CursorV2", method: "POST", headers: {} },
+    response: {
+      status: 200,
+      headers: { "Content-Type": "application/grpc" },
+      body: makeGrpc(pbBytesField(1, Buffer.from("plain-title", "utf8")), false),
+    },
+    argument: 'CDN.Optimize="true"&CDN.Host="3"&Storage="Argument"',
+  });
+  assertEmptyObject(rClean.result);
+});
+
 // ============================================================================
 // 11. Weibo (modules/app/Weibo.sgmodule + 3 scripts/weibo/*.js)
 // ============================================================================

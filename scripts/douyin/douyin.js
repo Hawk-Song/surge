@@ -115,6 +115,10 @@
     "download_bar_info",
     "ad_link_info",
   ];
+  const AD_FLAG_SET = new Set(AD_FLAGS);
+  const AD_NUM_SET = new Set(AD_NUMS);
+  const AD_OBJ_SET = new Set(AD_OBJS);
+  const ANCHOR_STRIP_SET = new Set(ANCHOR_STRIP_KEYS);
 
   const KEEP_TOP_TABS = new Set([
     "homepage_tablive",
@@ -211,7 +215,6 @@
   }
 
   const LONG_INT_CANDIDATE_RE = /(?:[:\[,]\s*)-?\d{16,}(?=\s*[,\]\}])/;
-  const LONG_NUM_RE = /-?\d{16,}(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
   const DEFAULT_BIGINT_RESTORE_RE = /"__DY_INT64_(\d+)__"/g;
   const UTF8_TONGKUAN = new Uint8Array([0xe5, 0x90, 0x8c, 0xe6, 0xac, 0xbe]); // "同款"
   const SAME_SHOT_LABEL_KEY_RE = /^(?:button|btn|cta)(?:text|title|label)$/;
@@ -592,6 +595,8 @@
   // ============================================================================
   // 2. BigInt-Safe JSON Parsing & Serialization
   // ============================================================================
+  const JSON_BIGINT_SCAN_RE = /"[^"\\]*(?:\\.[^"\\]*)*"|\d*\.\d+(?:[eE][+-]?\d+)?|(-?\d{16,}(?:[eE][+-]?\d+)?)/g;
+
   function parseJsonBigIntSafe(raw) {
     // Fast-path: no unquoted 16+ digit integers present -> native JSON.parse directly
     if (!LONG_INT_CANDIDATE_RE.test(raw)) {
@@ -600,38 +605,13 @@
     let prefix = "__DY_INT64_";
     while (raw.indexOf(prefix) !== -1) prefix += "X";
     const exact = [];
-    let out = "";
-    let lastEmit = 0;
-    let scanPos = 0;
-    let inStr = false;
-    LONG_NUM_RE.lastIndex = 0;
-    let m;
-    while ((m = LONG_NUM_RE.exec(raw)) !== null) {
-      const idx = m.index;
-      while (scanPos < idx) {
-        const q = raw.indexOf('"', scanPos);
-        if (q === -1 || q >= idx) {
-          scanPos = idx;
-          break;
-        }
-        let bs = 0;
-        let k = q - 1;
-        while (k >= 0 && raw.charCodeAt(k) === 92) {
-          bs++;
-          k--;
-        }
-        if ((bs & 1) === 0) inStr = !inStr;
-        scanPos = q + 1;
-      }
-      if (inStr) continue;
-      const tok = m[0];
-      if (tok.indexOf(".") !== -1 || tok.indexOf("e") !== -1 || tok.indexOf("E") !== -1) continue;
-      if (Math.abs(Number(tok)) <= 9007199254740991) continue;
-      out += raw.slice(lastEmit, idx) + '"' + prefix + (exact.push(tok) - 1) + '__"';
-      lastEmit = idx + tok.length;
-      scanPos = lastEmit;
-    }
-    const prepared = exact.length > 0 ? out + raw.slice(lastEmit) : raw;
+    const prepared = raw.replace(JSON_BIGINT_SCAN_RE, (m, num) => {
+      if (!num) return m;
+      if (num.indexOf("e") !== -1 || num.indexOf("E") !== -1) return m;
+      const digits = num.charCodeAt(0) === 45 ? num.length - 1 : num.length;
+      if (digits === 16 && Math.abs(Number(num)) <= 9007199254740991) return m;
+      return '"' + prefix + (exact.push(num) - 1) + '__"';
+    });
     const data = JSON.parse(prepared);
     return { data, prefix, exact };
   }
@@ -787,17 +767,16 @@
 
   function detectAd(obj) {
     if (!isPlainObject(obj)) return false;
-    for (let i = 0; i < AD_FLAGS.length; i++) {
-      const v = obj[AD_FLAGS[i]];
-      if (v && isOn(v)) return true;
-    }
-    for (let i = 0; i < AD_NUMS.length; i++) {
-      const v = obj[AD_NUMS[i]];
-      if (v && isPosNum(v)) return true;
-    }
-    for (let i = 0; i < AD_OBJS.length; i++) {
-      const v = obj[AD_OBJS[i]];
-      if (v && hasPayload(v)) return true;
+    for (const k in obj) {
+      const v = obj[k];
+      if (!v) continue;
+      if (AD_FLAG_SET.has(k)) {
+        if (isOn(v)) return true;
+      } else if (AD_NUM_SET.has(k)) {
+        if (isPosNum(v)) return true;
+      } else if (AD_OBJ_SET.has(k)) {
+        if (hasPayload(v)) return true;
+      }
     }
     if (obj.aweme_type !== undefined && Number(obj.aweme_type) === 34) return true;
     if (obj.card_type === "ad" || obj.card_type === "commercial") return true;
@@ -852,9 +831,8 @@
   function stripAnchorsFromItem(item) {
     if (!isPlainObject(item)) return false;
     let hit = false;
-    for (let i = 0; i < ANCHOR_STRIP_KEYS.length; i++) {
-      const key = ANCHOR_STRIP_KEYS[i];
-      if (item[key] != null) {
+    for (const key in item) {
+      if (ANCHOR_STRIP_SET.has(key) && item[key] != null) {
         item[key] = undefined;
         hit = true;
       }

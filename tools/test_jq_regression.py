@@ -736,54 +736,51 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
         self.assertIn("FINAL,🌐 隐私出口,dns-failed", conf_text)
 
         # Financial, Xiaohongshu/Douyin CDN & Google AI direct protection MUST sit AFTER ad-blocking (Section 4) and BEFORE IP rules (Section 5)
+        direct_ds_rule = "DOMAIN-SET,https://raw.githubusercontent.com/Hawk-Song/surge/main/rules/derived/direct_protect.conf,DIRECT,extended-matching"
         idx_ad = conf_text.index("DOMAIN-SUFFIX,css-load.com,🔥 强力拦截,extended-matching")
-        idx_bank = conf_text.index("DOMAIN-SUFFIX,chase.com,DIRECT,extended-matching")
-        idx_xhs = conf_text.index("DOMAIN-SUFFIX,xhscdn.com,DIRECT,extended-matching")
-        idx_dy = conf_text.index("DOMAIN-SUFFIX,douyinvod.com,DIRECT,extended-matching")
-        idx_google_api = conf_text.index("DOMAIN-SUFFIX,googleapis.com,DIRECT,extended-matching")
-        idx_notebook = conf_text.index("DOMAIN-SUFFIX,notebook.google.com,DIRECT,extended-matching")
+        idx_direct_ds = conf_text.index(direct_ds_rule)
         idx_lan = conf_text.index("RULE-SET,LAN,DIRECT")
-        self.assertLess(idx_ad, idx_bank)
-        self.assertLess(idx_bank, idx_xhs)
-        self.assertLess(idx_xhs, idx_dy)
-        self.assertLess(idx_dy, idx_google_api)
-        self.assertLess(idx_google_api, idx_notebook)
-        self.assertLess(idx_notebook, idx_lan)
-        for dy_direct_rule in (
-            "DOMAIN-SUFFIX,douyin.com,DIRECT,extended-matching",
-            "DOMAIN-SUFFIX,amemv.com,DIRECT,extended-matching",
-            "DOMAIN-SUFFIX,snssdk.com,DIRECT,extended-matching",
-            "DOMAIN-SUFFIX,zijieapi.com,DIRECT,extended-matching",
-            "DOMAIN-SUFFIX,douyinvod.com,DIRECT,extended-matching",
-            "DOMAIN-SUFFIX,zjcdn.com,DIRECT,extended-matching",
-            "DOMAIN-SUFFIX,douyinpic.com,DIRECT,extended-matching",
-            "DOMAIN-SUFFIX,byteimg.com,DIRECT,extended-matching",
+        self.assertLess(idx_ad, idx_direct_ds)
+        self.assertLess(idx_direct_ds, idx_lan)
+        direct_entries = {
+            l.strip().lower()
+            for l in (REPO_ROOT / "rules/derived/direct_protect.conf").read_text(encoding="utf-8").splitlines()
+            if l.strip() and not l.strip().startswith("#")
+        }
+        for required_direct_suffix in (
+            ".chase.com",
+            ".xhscdn.com",
+            ".xiaohongshu.com",
+            ".douyin.com",
+            ".amemv.com",
+            ".snssdk.com",
+            ".zijieapi.com",
+            ".douyinvod.com",
+            ".zjcdn.com",
+            ".douyinpic.com",
+            ".byteimg.com",
+            ".googleapis.com",
+            ".gstatic.com",
+            ".clients6.google.com",
+            ".accounts.google.com",
+            ".gemini.google.com",
+            ".notebook.google.com",
+            ".notebooklm.google.com",
         ):
-            self.assertIn(dy_direct_rule, conf_text)
+            self.assertIn(required_direct_suffix, direct_entries)
         # Douyin.sgmodule must use REJECT-DROP for Polaris retry-storm domains while keeping dig.bdurl.net fast-fail REJECT
         dy_mod = (REPO_ROOT / "modules/app/Douyin.sgmodule").read_text(encoding="utf-8")
         self.assertIn("DOMAIN-WILDCARD,polaris*-normal*.zijieapi.com,REJECT-DROP,extended-matching,pre-matching", dy_mod)
         self.assertIn("DOMAIN-SUFFIX,polaris.zijieapi.com,REJECT-DROP,extended-matching,pre-matching", dy_mod)
         self.assertIn("DOMAIN-SUFFIX,dig.bdurl.net,REJECT,extended-matching,pre-matching", dy_mod)
-        for google_direct_rule in (
-            "DOMAIN-SUFFIX,googleapis.com,DIRECT,extended-matching",
-            "DOMAIN-SUFFIX,gstatic.com,DIRECT,extended-matching",
-            "DOMAIN-SUFFIX,clients6.google.com,DIRECT,extended-matching",
-            "DOMAIN-SUFFIX,accounts.google.com,DIRECT,extended-matching",
-            "DOMAIN-SUFFIX,gemini.google.com,DIRECT,extended-matching",
-            "DOMAIN-SUFFIX,notebook.google.com,DIRECT,extended-matching",
-            "DOMAIN-SUFFIX,notebooklm.google.com,DIRECT,extended-matching",
-        ):
-            self.assertIn(google_direct_rule, conf_text)
-        # Merged QUIC block covering youtubei.googleapis.com & xhscdn.com MUST stay BEFORE Section 4.5 googleapis.com DIRECT
+        # Merged QUIC block covering youtubei.googleapis.com & xhscdn.com MUST stay BEFORE Section 4.5 direct_protect DOMAIN-SET
         quic_line = next(
             (l for l in conf_text.splitlines() if l.startswith("AND,((PROTOCOL,UDP),(DEST-PORT,443),") and ",🚫 屏蔽QUIC" in l),
             "",
         )
         self.assertIn("(DOMAIN-SUFFIX,youtubei.googleapis.com,extended-matching)", quic_line)
         self.assertIn("(DOMAIN-SUFFIX,xhscdn.com,extended-matching)", quic_line)
-        self.assertLess(conf_text.index(quic_line), idx_google_api)
-        self.assertIn("DOMAIN-SUFFIX,xiaohongshu.com,DIRECT,extended-matching", conf_text)
+        self.assertLess(conf_text.index(quic_line), idx_direct_ds)
         xhs_mod = (REPO_ROOT / "modules/app/Xiaohongshu.sgmodule").read_text(encoding="utf-8")
         xhs_quic = next(
             (l for l in xhs_mod.splitlines() if l.startswith("AND,((PROTOCOL,UDP),(DEST-PORT,443),") and ",REJECT-NO-DROP" in l),

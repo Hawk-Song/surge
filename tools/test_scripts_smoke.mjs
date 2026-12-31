@@ -229,6 +229,16 @@ const SCRIPT_META = {
     mode: "response-binary",
     url: "https://c.apple.news/AgEabc123",
   },
+  "scripts/bilibili/adblock.cdn.response.js": {
+    mode: "response-binary",
+    url: "https://grpc.biliapi.net/bilibili.app.show.v1.Popular/Index",
+    argument: 'CDN.Optimize="true"&CDN.Host="3"&Storage="Argument"',
+  },
+  "scripts/bilibili/adblock.http.request.js": {
+    mode: "request",
+    url: "https://api.live.bilibili.com/xlive/app-room/v2/index/getRoomPlayInfo?room_id=1&qn=10000",
+    argument: 'Xlive.HighestQuality="true"&Storage="Argument"',
+  },
   "scripts/bilibili/adblock.json.response.js": {
     mode: "response",
     url: "https://app.bilibili.com/x/v2/feed/index?idx=1",

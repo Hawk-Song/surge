@@ -614,11 +614,29 @@ function benchScripts() {
     })),
   });
 
-  // BiliBili gRPC bundle: every invocation re-evaluates ~590 protobuf MessageType definitions,
-  // so this mainly tracks top-level evaluation cost (lazy MessageType init keeps it in budget).
+  // BiliBili lightweight split scripts vs full gRPC bundle (__LMT lazy MessageType deferral)
+  results.push({
+    case: "bilibili/adblock.http.request.js (xlive qn rewrite)",
+    ...measureScript("scripts/bilibili/adblock.http.request.js", 120, () => ({
+      request: {
+        url: "https://api.live.bilibili.com/xlive/app-room/v2/index/getRoomPlayInfo?room_id=1&qn=10000",
+        method: "GET",
+        headers: {},
+      },
+      argument: 'Xlive.HighestQuality="true"&Storage="Argument"',
+    })),
+  });
   const grpcEmptyFrame = new Uint8Array([0, 0, 0, 0, 0]);
   results.push({
-    case: "bilibili/adblock.response.js (gRPC View, per-invocation eval)",
+    case: "bilibili/adblock.cdn.response.js (Popular/History wire skip)",
+    ...measureScript("scripts/bilibili/adblock.cdn.response.js", 120, () => ({
+      request: { url: "https://grpc.biliapi.net/bilibili.app.show.v1.Popular/Index", method: "POST", headers: { "content-type": "application/grpc" } },
+      response: { status: 200, headers: { "content-type": "application/grpc" }, body: grpcEmptyFrame },
+      argument: 'CDN.Optimize="true"&CDN.Host="3"&Storage="Argument"',
+    })),
+  });
+  results.push({
+    case: "bilibili/adblock.response.js (gRPC View, __LMT lazy eval)",
     ...measureScript("scripts/bilibili/adblock.response.js", 30, () => ({
       request: { url: "https://grpc.biliapi.net/bilibili.app.view.v1.View/View", method: "POST", headers: { "content-type": "application/grpc" } },
       response: { status: 200, headers: { "content-type": "application/grpc" }, body: grpcEmptyFrame },

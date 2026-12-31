@@ -411,11 +411,11 @@
   }
 
   const RAW_AD_MARKER_RE =
-    /AdPost|"isAdPost"\s*:\s*true|"isCreatedFromAdsUi"\s*:\s*true|"isPromoted"\s*:\s*true|"adPayload"\s*:\s*\{|commentsPageAds|commentTreeAds|pdpCommentsAds|AdBrandLiftStudyCell|AdFreeFormCell|AdGalleryCell|AdLlmPostSuggestionsCell|AdMetadataCell|AdPromotedCommunityPostCell|AdSpotlightVideoCell|AdSupplementaryTextCell|AppInstallCallToActionCell|CallToActionCell|MerchandisingUnitCell/;
+    /AdPost|"isAdPost"\s*:\s*true|"isCreatedFromAdsUi"\s*:\s*true|"isPromoted"\s*:\s*true|"adPayload"\s*:\s*\{|"(?:commentsPageAds|commentTreeAds|pdpCommentsAds)"\s*:\s*(?:\[\s*[^\]]|\{\s*[^}])|AdBrandLiftStudyCell|AdFreeFormCell|AdGalleryCell|AdLlmPostSuggestionsCell|AdMetadataCell|AdPromotedCommunityPostCell|AdSpotlightVideoCell|AdSupplementaryTextCell|AppInstallCallToActionCell|CallToActionCell|MerchandisingUnitCell/;
   const RAW_NSFW_MARKER_RE =
     /"isNsfw"\s*:\s*true|"isNsfwMediaBlocked"\s*:\s*true|"isNsfwContentShown"\s*:\s*false/;
   const RAW_GAMES_MARKER_RE = /ios_devvit_games_bottom_nav|dev_platform/i;
-  const RAW_REC_MARKER_RE = /RecommendationContext|recommendationContext|"recommendations"\s*:\s*\[/;
+  const RAW_REC_MARKER_RE = /RecommendationContext|recommendationContext|"recommendations"\s*:\s*\[\s*[^\]]/;
 
   function hasAnyRelevantMarker(body, args) {
     if (RAW_AD_MARKER_RE.test(body)) return true;
