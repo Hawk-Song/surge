@@ -21,6 +21,7 @@
 | 13 | 开启 WARP 后抖音视频加载慢 + Polaris 疯狂重试风暴 | 抖音音视频 CDN 全走 WARP（`1.1.1.1` 无 ECS 漂移至国内节点 + 共享 IP 限流 + QUIC 穿 WireGuard 降速）且 `polaris*` 用 `REJECT` 触发 47 次/2.5s RST 风暴 | [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) / [Douyin.sgmodule](../modules/app/Douyin.sgmodule) |
 | 14 | 开启 WARP 后 Google 偶尔被识别到中国（「WARP 送中」） | 此前仅放行部分 Google AI/API 子域，`google.com` / `mtalk.google.com` / `youtube.com` 等仍落入 `FINAL -> WARP`，轮换抽中被 Google 标为 CN 的共享出口 IP | [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) / [direct_protect.conf](../rules/derived/direct_protect.conf) |
 | 15 | 开启 WARP 后 Amex 网站打不开（白屏/卡死） | `americanexpress.com` 走 `DIRECT`，但配套静态资源域 `www.aexp-static.com` 落入 `FINAL -> WARP`，触发 Akamai WAF 跨 IP 风控连续 `Connection reset` | [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) / [direct_protect.conf](../rules/derived/direct_protect.conf) |
+| 16 | 开启 WARP 后中国银行 App 指纹登录界面加载不出来 | `mbs.boc.cn` / `ebsnew.boc.cn` / `openapi.boc.cn` 等核心接口落入 `FINAL -> WARP`，全部发出 ~1.5 KB TLS 握手后 `inBytes = 0` 被国内源站丢弃 | [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) / [direct_protect.conf](../rules/derived/direct_protect.conf) |
 
 ---
 
@@ -227,6 +228,20 @@
   3. Akamai WAF / Bot Manager 对 WARP 共享出口 IP（或与主站 IP 不一致的会话）连续返回约 7.9 KB 拦截页并触发 `TCP error: Connection reset`（8 秒内连续失败 30 次），前端脚本完全无法加载。
 - **最后怎么解决的**
   - 在 [`rules/derived/direct_protect.conf`](../rules/derived/direct_protect.conf)（及 [`Surge-AdBlock-US.conf`](../Surge-AdBlock-US.conf) `[MITM]` 排除项）补齐 Amex 及常见美区金融机构的配套静态资源与网银域名：`.aexp-static.com`、`.aexp.com`、`.paypalobjects.com`、`.chasecdn.com`、`.bac-assets.com`、`.wellsfargomedia.com`、`.citibankonline.com`、`.discovercard.com`、`.ibkr.com`（仍严格位于第 4 节去广告/防追踪之后，银行埋点子域依然优先拦截），并在 [`tools/test_jq_regression.py`](../tools/test_jq_regression.py) 补充回归断言。
+
+---
+
+## 16. 开启 Cloudflare WARP 后中国银行 App 指纹登录界面加载不出来
+
+- **问题是什么**
+  开启 **`🌐 隐私出口 = ☁️ Cloudflare WARP`** 后，打开中国银行手机银行 App 时指纹登录界面持续转圈加载不出来。
+- **什么原因导致的**
+  核查 Surge 请求日志发现：
+  1. 静态 CDN（`cdn1.ebsnew.boc.cn`、`cdn1.mbs.boc.cn`）经海外 CDN 节点能正常返回数据，但全部中国银行核心业务接口（`mbs.boc.cn`、`ebsnew.boc.cn`、`openapi.boc.cn`、`iisp.mbs.boc.cn`、`iisp-oidea.mbs.boc.cn`、`smsp.mbs.boc.cn`）未在直连保护列表内，全部落入 `FINAL -> ☁️ Cloudflare WARP`；
+  2. 上述 7 个核心接口连向国内源站（`36.102.x.x`、`36.35.x.x`、`218.23.x.x`、`220.248.x.x`）时，发出 ~1.5 KB TLS 握手包后全部 **`inBytes = 0`** 无响应（国内银行源站风控丢弃 Cloudflare WARP 共享出口 IP，且叠加 WireGuard `mtu = 1280` 对大尺寸后量子 TLS ClientHello 的分片黑洞），导致登录接口一直挂起。
+- **最后怎么解决的**
+  - 在 [`rules/derived/direct_protect.conf`](../rules/derived/direct_protect.conf)（及 [`Surge-AdBlock-US.conf`](../Surge-AdBlock-US.conf) `[MITM]` 排除项）补齐中国银行及国内主流银行/支付域名：`.boc.cn`、`.bankofchina.com`、`.icbc.com.cn`、`.ccb.com`、`.abchina.com`、`.abchina.com.cn`、`.cmbchina.com`、`.bankcomm.com`、`.psbc.com`、`.alipay.com`、`.alipayobjects.com`、`.unionpay.com`、`.95516.com`（严格位于第 4 节去广告/防追踪之后，`as.boc.cn`、`ads.95516.com`、`dualstack-logs.amap.com` 等广告与埋点仍优先拦截），并在 [`tools/test_jq_regression.py`](../tools/test_jq_regression.py) 补充回归断言。
+
 
 
 
