@@ -20,6 +20,7 @@
 | 12 | 开启 WARP 后 Gemini App Notebooks 加载失败 | WARP 共享 IP 触发 Google 归属地误判（`1060`）/ `/sorry/` 反爬及 `signaler-pa` TCP Reset | `f32dc8a` · [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) |
 | 13 | 开启 WARP 后抖音视频加载慢 + Polaris 疯狂重试风暴 | 抖音音视频 CDN 全走 WARP（`1.1.1.1` 无 ECS 漂移至国内节点 + 共享 IP 限流 + QUIC 穿 WireGuard 降速）且 `polaris*` 用 `REJECT` 触发 47 次/2.5s RST 风暴 | [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) / [Douyin.sgmodule](../modules/app/Douyin.sgmodule) |
 | 14 | 开启 WARP 后 Google 偶尔被识别到中国（「WARP 送中」） | 此前仅放行部分 Google AI/API 子域，`google.com` / `mtalk.google.com` / `youtube.com` 等仍落入 `FINAL -> WARP`，轮换抽中被 Google 标为 CN 的共享出口 IP | [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) / [direct_protect.conf](../rules/derived/direct_protect.conf) |
+| 15 | 开启 WARP 后 Amex 网站打不开（白屏/卡死） | `americanexpress.com` 走 `DIRECT`，但配套静态资源域 `www.aexp-static.com` 落入 `FINAL -> WARP`，触发 Akamai WAF 跨 IP 风控连续 `Connection reset` | [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) / [direct_protect.conf](../rules/derived/direct_protect.conf) |
 
 ---
 
@@ -212,6 +213,21 @@
   - 在 [rules/derived/direct_protect.conf](../rules/derived/direct_protect.conf)（由 [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) 第 `4.5` 节以 O(1) `DOMAIN-SET` 引用，**严格位于第 3 节 YouTube QUIC 拦截及第 4 节去广告/防追踪之后、第 5 节 IP 规则之前**）补齐 Google 与 YouTube 核心域及静态/视频资源域（`.google.com`、`.g.co`、`.goo.gl`、`.google.dev`、`.gvt1.com`、`.youtube.com`、`.youtu.be`、`.googlevideo.com`、`.ytimg.com`、`.ggpht.com`）：
     - `adservice.google.*`、`googleads.*`、`googlesyndication.com`、`doubleclick.net` 等广告/追踪规则及 YouTube QUIC 降级与 `YouTube.Enhance.sgmodule` 仍 100% 优先命中；
     - 全部 Google / YouTube 业务统一走本机干净的美区住宅 IP，彻底消除 WARP「送中」与一半直连一半走 WARP 的分裂分流，同时补齐 [tools/test_jq_regression.py](../tools/test_jq_regression.py) 顺序与条目回归断言。
+
+---
+
+## 15. 开启 Cloudflare WARP 后 Amex 网站打不开（白屏 / 反复加载）
+
+- **问题是什么**
+  开启 **`🌐 隐私出口 = ☁️ Cloudflare WARP`** 后，访问 American Express 官网（`www.americanexpress.com`）页面卡死或打不开。
+- **什么原因导致的**
+  核查 Surge 请求日志发现典型**银行主站与静态资源 CDN 分裂分流**问题：
+  1. 主站 `www.americanexpress.com` 已命中 [`direct_protect.conf`](../rules/derived/direct_protect.conf) 走 **`DIRECT`**（本机美区 IP 正常拉回 600 KB+ HTML）；
+  2. 但 Amex 前端核心 JS/CSS 资源托管在独立静态域名 **`www.aexp-static.com`**（Akamai `e5281.x.akamaiedge.net`），该域未纳入 `direct_protect.conf`，导致全部落入 `FINAL -> ☁️ Cloudflare WARP`；
+  3. Akamai WAF / Bot Manager 对 WARP 共享出口 IP（或与主站 IP 不一致的会话）连续返回约 7.9 KB 拦截页并触发 `TCP error: Connection reset`（8 秒内连续失败 30 次），前端脚本完全无法加载。
+- **最后怎么解决的**
+  - 在 [`rules/derived/direct_protect.conf`](../rules/derived/direct_protect.conf)（及 [`Surge-AdBlock-US.conf`](../Surge-AdBlock-US.conf) `[MITM]` 排除项）补齐 Amex 及常见美区金融机构的配套静态资源与网银域名：`.aexp-static.com`、`.aexp.com`、`.paypalobjects.com`、`.chasecdn.com`、`.bac-assets.com`、`.wellsfargomedia.com`、`.citibankonline.com`、`.discovercard.com`、`.ibkr.com`（仍严格位于第 4 节去广告/防追踪之后，银行埋点子域依然优先拦截），并在 [`tools/test_jq_regression.py`](../tools/test_jq_regression.py) 补充回归断言。
+
 
 
 

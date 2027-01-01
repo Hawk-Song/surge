@@ -751,6 +751,16 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
         }
         for required_direct_suffix in (
             ".chase.com",
+            ".chasecdn.com",
+            ".paypalobjects.com",
+            ".bac-assets.com",
+            ".wellsfargomedia.com",
+            ".citibankonline.com",
+            ".americanexpress.com",
+            ".aexp-static.com",
+            ".aexp.com",
+            ".discovercard.com",
+            ".ibkr.com",
             ".xhscdn.com",
             ".xiaohongshu.com",
             ".douyin.com",
