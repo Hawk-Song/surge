@@ -4,7 +4,7 @@
 > - **100% 保留 Surge 所有能力**：域名去广告、HTTPS MITM、URL 净化、App 专用模块（YouTube / B站 / 知乎 / 小红书 / 微博等）全部照常生效（流量先经 Surge 清洗，再进入 WARP 加密出站）。
 > - **彻底屏蔽家庭 Wi-Fi / 运营商 SNI 审查**：家里宽带网关（如 Xfinity CyberSecure / Advanced Security）只能看到发往 Cloudflare 的加密 WireGuard UDP 流量，无法再嗅探或重置任何网站的 TLS SNI。
 > - **隐藏家庭宽带真实 IP，且覆盖全机 App**：不仅保护 Safari，也保护第三方浏览器和日常 App。
-> - **金融、AI 与敏感直连保护**：主配置第 `4.5` 节（严格位于第 4 节去广告之后）已将美区主流银行、支付、券商、政务（Chase / BofA / Wells Fargo / Citi / Amex / Capital One / Schwab / Fidelity / Vanguard / PayPal / Venmo / Coinbase / IRS 等）、Apple 核心推送、Google AI（Gemini / Gemini Notebook / NotebookLM）与 Google 核心 API，以及小红书图床 CDN 保持 `DIRECT`，避免共享 WARP IP 触发银行风控、Google 反爬/地区误判或 CDN 断连。
+> - **金融、Google / YouTube 与敏感直连保护**：主配置第 `4.5` 节（严格位于第 4 节去广告之后）已将美区主流银行、支付、券商、政务（Chase / BofA / Wells Fargo / Citi / Amex / Capital One / Schwab / Fidelity / Vanguard / PayPal / Venmo / Coinbase / IRS 等）、Apple 核心推送、Google 与 YouTube 主域/API/AI（`google.com`、`googleapis.com`、`gstatic.com`、`youtube.com`、`googlevideo.com`、Gemini / NotebookLM 等），以及小红书/抖音图床视频 CDN 保持 `DIRECT`，避免共享 WARP IP 触发银行风控、Google「送中」/反爬误判或 CDN 断连。
 
 ---
 

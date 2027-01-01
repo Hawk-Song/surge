@@ -19,6 +19,7 @@
 | 11 | 小红书开启 WARP 后封面图大面积空白加载不出来 | `TencentEdgeOne` 对 WARP 共享 IP TCP Reset + `xhscdn.com` QUIC 穿 WireGuard 黑洞 + 无 ECS 跨境解析 | `1142b62` · [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) / [Xiaohongshu.sgmodule](../modules/app/Xiaohongshu.sgmodule) |
 | 12 | 开启 WARP 后 Gemini App Notebooks 加载失败 | WARP 共享 IP 触发 Google 归属地误判（`1060`）/ `/sorry/` 反爬及 `signaler-pa` TCP Reset | `f32dc8a` · [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) |
 | 13 | 开启 WARP 后抖音视频加载慢 + Polaris 疯狂重试风暴 | 抖音音视频 CDN 全走 WARP（`1.1.1.1` 无 ECS 漂移至国内节点 + 共享 IP 限流 + QUIC 穿 WireGuard 降速）且 `polaris*` 用 `REJECT` 触发 47 次/2.5s RST 风暴 | [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) / [Douyin.sgmodule](../modules/app/Douyin.sgmodule) |
+| 14 | 开启 WARP 后 Google 偶尔被识别到中国（「WARP 送中」） | 此前仅放行部分 Google AI/API 子域，`google.com` / `mtalk.google.com` / `youtube.com` 等仍落入 `FINAL -> WARP`，轮换抽中被 Google 标为 CN 的共享出口 IP | [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) / [direct_protect.conf](../rules/derived/direct_protect.conf) |
 
 ---
 
@@ -196,5 +197,21 @@
 - **最后怎么解决的**
   1. 在 [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) 第 `4.5` 节（**严格位于第 4 节去广告与 `Douyin.sgmodule` 之后、第 5 节 IP 规则之前**）新增抖音核心业务与音视频/图片 CDN 域名（`douyin.com`、`iesdouyin.com`、`amemv.com`、`snssdk.com`、`zijieapi.com`、`douyinvod.com`、`idouyinvod.com`、`zjcdn.com`、`douyincdn.com`、`douyinpic.com`、`byteimg.com`、`bytednsdoc.com`、`bytecdn.cn`、`toutiaovod.com`、`ixigua.com`、`pstatp.com` 等）的 `DIRECT` 直连保护：广告/穿山甲/Polaris/PCDN/遥测拦截与 MITM 去水印 100% 保持生效，同时干净视频流直接走本机美区住宅 IP 就近拉取并跳过 `RULE-SET,LAN` 多余 DNS 解析；
   2. 在 [modules/app/Douyin.sgmodule](../modules/app/Douyin.sgmodule) 第 `4` 节将 `polaris*-normal*.zijieapi.com`、`polaris.zijieapi.com`、`activity-ag.awemeughun.com`、`pitaya.bytedance.com` 改为 **`REJECT-DROP`**，首包即静默阻断重试风暴与耗电，同时保留 `dig.bdurl.net`（HTTPDNS）为 `REJECT` 确保毫秒级回退系统 DNS。
+
+---
+
+## 14. 开启 Cloudflare WARP 后 Google 偶尔被识别到中国（「WARP 送中」）
+
+- **问题是什么**
+  开启 **`🌐 隐私出口 = ☁️ Cloudflare WARP`** 后，日常使用 Google 服务时偶尔出现位置/区域被判定回中国大陆（或触发地区受限与验证码）。
+- **什么原因导致的**
+  核查 Surge 抓包 JSON 日志，确认配置内不存在任何回国规则，且 Google 目标节点 IP（`172.217.113.4`、`142.250.141.188`、`74.125.137.188`）均位于美国加州 Mountain View；真正诱因是**分裂分流 + WARP 共享出口 IP 被 Google 动态定位「送中」**：
+  1. **部分 Google 域名未纳入第 `4.5` 节直连保护**：此前仅放行了 `googleapis.com`、`gstatic.com`、`accounts.google.com`、`gemini.google.com`、`notebooklm.google.com` 等 AI/API 子域（如 `play.googleapis.com` 命中 `DIRECT`），而主域 `google.com`（搜索、Maps、Gmail、`mtalk.google.com`）与 `youtube.com` / `googlevideo.com` 仍落入 `FINAL -> ☁️ Cloudflare WARP`；
+  2. **Cloudflare WARP 共享出口池被 Google「送中」**：大量中国大陆用户通过美西（`SJC`/`LAX`）WARP 出口访问 Google，其设备定位/语言遥测会导致 Google 内部 GeoIP 将部分 WARP 出口 IP 标为 `CN`；网络切换或 WireGuard 重连轮换出口 IP 时即表现为“偶尔被识别回国内”。
+- **最后怎么解决的**
+  - 在 [rules/derived/direct_protect.conf](../rules/derived/direct_protect.conf)（由 [Surge-AdBlock-US.conf](../Surge-AdBlock-US.conf) 第 `4.5` 节以 O(1) `DOMAIN-SET` 引用，**严格位于第 3 节 YouTube QUIC 拦截及第 4 节去广告/防追踪之后、第 5 节 IP 规则之前**）补齐 Google 与 YouTube 核心域及静态/视频资源域（`.google.com`、`.g.co`、`.goo.gl`、`.google.dev`、`.gvt1.com`、`.youtube.com`、`.youtu.be`、`.googlevideo.com`、`.ytimg.com`、`.ggpht.com`）：
+    - `adservice.google.*`、`googleads.*`、`googlesyndication.com`、`doubleclick.net` 等广告/追踪规则及 YouTube QUIC 降级与 `YouTube.Enhance.sgmodule` 仍 100% 优先命中；
+    - 全部 Google / YouTube 业务统一走本机干净的美区住宅 IP，彻底消除 WARP「送中」与一半直连一半走 WARP 的分裂分流，同时补齐 [tools/test_jq_regression.py](../tools/test_jq_regression.py) 顺序与条目回归断言。
+
 
 

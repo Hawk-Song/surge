@@ -735,12 +735,14 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
         self.assertIn("IP-CIDR6,2606:4700:d0::/48,DIRECT,no-resolve", conf_text)
         self.assertIn("FINAL,🌐 隐私出口,dns-failed", conf_text)
 
-        # Financial, Xiaohongshu/Douyin CDN & Google AI direct protection MUST sit AFTER ad-blocking (Section 4) and BEFORE IP rules (Section 5)
+        # Financial, Xiaohongshu/Douyin CDN & Google/YouTube direct protection MUST sit AFTER ad-blocking (Section 4) and BEFORE IP rules (Section 5)
         direct_ds_rule = "DOMAIN-SET,https://raw.githubusercontent.com/Hawk-Song/surge/main/rules/derived/direct_protect.conf,DIRECT,extended-matching"
         idx_ad = conf_text.index("DOMAIN-SUFFIX,css-load.com,🔥 强力拦截,extended-matching")
+        idx_google_ad = conf_text.index("DOMAIN-WILDCARD,adservice.google.*,🛡️ 广告拦截,extended-matching")
         idx_direct_ds = conf_text.index(direct_ds_rule)
         idx_lan = conf_text.index("RULE-SET,LAN,DIRECT")
         self.assertLess(idx_ad, idx_direct_ds)
+        self.assertLess(idx_google_ad, idx_direct_ds)
         self.assertLess(idx_direct_ds, idx_lan)
         direct_entries = {
             l.strip().lower()
@@ -759,8 +761,19 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
             ".zjcdn.com",
             ".douyinpic.com",
             ".byteimg.com",
+            ".google.com",
             ".googleapis.com",
             ".gstatic.com",
+            ".googleusercontent.com",
+            ".g.co",
+            ".goo.gl",
+            ".google.dev",
+            ".gvt1.com",
+            ".youtube.com",
+            ".youtu.be",
+            ".googlevideo.com",
+            ".ytimg.com",
+            ".ggpht.com",
             ".clients6.google.com",
             ".accounts.google.com",
             ".gemini.google.com",
@@ -773,11 +786,13 @@ class TestNonJsAndHybridModuleRegressions(unittest.TestCase):
         self.assertIn("DOMAIN-WILDCARD,polaris*-normal*.zijieapi.com,REJECT-DROP,extended-matching,pre-matching", dy_mod)
         self.assertIn("DOMAIN-SUFFIX,polaris.zijieapi.com,REJECT-DROP,extended-matching,pre-matching", dy_mod)
         self.assertIn("DOMAIN-SUFFIX,dig.bdurl.net,REJECT,extended-matching,pre-matching", dy_mod)
-        # Merged QUIC block covering youtubei.googleapis.com & xhscdn.com MUST stay BEFORE Section 4.5 direct_protect DOMAIN-SET
+        # Merged QUIC block covering youtube/googlevideo/youtubei.googleapis.com & xhscdn.com MUST stay BEFORE Section 4.5 direct_protect DOMAIN-SET
         quic_line = next(
             (l for l in conf_text.splitlines() if l.startswith("AND,((PROTOCOL,UDP),(DEST-PORT,443),") and ",🚫 屏蔽QUIC" in l),
             "",
         )
+        self.assertIn("(DOMAIN-SUFFIX,googlevideo.com,extended-matching)", quic_line)
+        self.assertIn("(DOMAIN-SUFFIX,youtube.com,extended-matching)", quic_line)
         self.assertIn("(DOMAIN-SUFFIX,youtubei.googleapis.com,extended-matching)", quic_line)
         self.assertIn("(DOMAIN-SUFFIX,xhscdn.com,extended-matching)", quic_line)
         self.assertLess(conf_text.index(quic_line), idx_direct_ds)
